@@ -4,7 +4,7 @@ from django.db import models
 from django.utils import timezone
 from livekit import api
 from livekit.api import CreateRoomRequest
-from django.http import Http404
+
 # Create your models here.
 
 
@@ -40,7 +40,7 @@ class Evenements(models.Model):
     latitude = models.FloatField(default=0)
     longitude = models.FloatField(default=0)
     online_link = models.URLField(default="")
-    limit_participants_online = models.IntegerField(default=1)
+    nbr_participants = models.IntegerField(default=1)
     room_name = models.CharField(max_length=100,default="")
     room_sid = models.CharField(max_length=100,default="")
 
@@ -68,7 +68,7 @@ class Evenements(models.Model):
             room_req = CreateRoomRequest(
                 name=ROOM_NAME,
                 empty_timeout=10 * 60,
-                max_participants=self.limit_participants_online,
+                max_participants=self.nbr_participants,
             )
             try:
                 room = await lkapi.room.create_room(room_req)

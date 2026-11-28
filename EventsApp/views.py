@@ -2,6 +2,7 @@ from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import (
+    HttpRequest,
     JsonResponse,
 )
 from django.shortcuts import get_object_or_404
@@ -19,7 +20,7 @@ from livekit import api
 from .forms import *
 
 
-class EventsCreateView(EventParticipantFormSetMixin, CreateView):
+class EventsCreateView(LoginRequiredMixin, EventParticipantFormSetMixin, CreateView):
     model = Evenements
     form_class = EventsForm
     template_name = "Events/form.html"
@@ -44,7 +45,7 @@ class EventsViewList(ListView):
     context_object_name = "events"
 
 
-class EventsUpdateView(EventParticipantFormSetMixin, UpdateView):
+class EventsUpdateView(LoginRequiredMixin, EventParticipantFormSetMixin, UpdateView):
     model = Evenements
     form_class = EventsForm
     template_name = "Events/form.html"
@@ -52,7 +53,7 @@ class EventsUpdateView(EventParticipantFormSetMixin, UpdateView):
     success_url = reverse_lazy("events:liste")
 
 
-class EventsDeleteView(DeleteView):
+class EventsDeleteView(LoginRequiredMixin, DeleteView):
     model = Evenements
     template_name = "Events/confirm_delete.html"
     context_object_name = "event"
@@ -71,9 +72,9 @@ class EventMeetingView(DetailView):
 
 
 class MeetingTokenView(LoginRequiredMixin, View):
-    http_method_names: typing.ClassVar = ["post"]
+    http_method_names: typing.ClassVar = ["post"]  # noqa: RUF012
 
-    def post(self, request, pk):
+    def post(self, request: HttpRequest[Utilisateur], pk):
         event = get_object_or_404(
             Evenements.objects.filter(type_evenement="online").exclude(room_name=""),
             pk=pk,

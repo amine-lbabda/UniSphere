@@ -23,6 +23,7 @@ class EventsForm(forms.ModelForm):
             "longitude",
             "paid_event",
             "price_participation",
+            "nbr_participants"
         )
         widgets: typing.ClassVar = {
             "start_date": forms.DateInput(
@@ -52,6 +53,8 @@ EventParticipantFormSet = formset_factory(
 
 
 class EventParticipantFormSetMixin:
+    object: Evenements | None
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         if "participant_formset" not in context:
