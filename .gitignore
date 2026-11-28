@@ -64,3 +64,6 @@ htmlcov/
 *.swo
 .DS_Store
 Thumbs.db
+.django-stub-gen
+.env.*
+.env
