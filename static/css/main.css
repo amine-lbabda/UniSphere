@@ -1454,3 +1454,8 @@ table.data-table {
   .journey-grid, .teacher-grid { grid-template-columns: 1fr; }
   .student-banner, .module-banner, .quiz-topbar { flex-direction: column; align-items: flex-start; }
 }
+
+/* Petits écrans : le nom de l'utilisateur chevauchait le logo */
+@media (max-width: 640px) {
+  .nav-actions > span { display: none; }
+}

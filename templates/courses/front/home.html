@@ -1,165 +1,135 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}UniSphere — Campus numérique{% endblock %}
+{% block body_class %}page-home{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/home.css' %}">
+{% endblock %}
 
 {% block content %}
-<section class="hero hero-wow">
-  <div class="hero-orb hero-orb-1"></div>
-  <div class="hero-orb hero-orb-2"></div>
-  <div class="container hero-grid">
-    <div>
-      <div class="hero-kicker">
-        <span class="pulse-dot"></span>
-        Campus UniSphere · Espaces séparés
-      </div>
-      <h1>L’université,<br><em>réinventée</em></h1>
-      <p class="hero-lead">
-        Modules affectés par niveau, ressources vivantes, quiz chronométrés et notifications —
-        une expérience fluide pour étudiants et enseignants.
+{# ─── HERO : la sphère académique (données réelles) ─── #}
+<section class="uh-hero" aria-labelledby="uh-title">
+  <div class="uh-hero-glow" aria-hidden="true"></div>
+  <div class="container uh-hero-grid">
+    <div class="uh-hero-copy">
+      <p class="uh-kicker"><span class="uh-pulse" aria-hidden="true"></span>Campus numérique · {{ stats.classes }} classes actives</p>
+      <h1 id="uh-title">Toute l’université,<br><em>dans une seule sphère.</em></h1>
+      <p class="uh-lead">
+        Chaque point de la sphère est un vrai module, rangé dans sa classe et son département.
+        Les enseignants le construisent chapitre par chapitre, les étudiants de la classe le reçoivent automatiquement.
       </p>
-      <div class="hero-cta">
+      <div class="uh-cta">
         {% if is_admin %}
-        <a href="{% url 'courses:admin_dashboard' %}" class="btn btn-primary btn-glow">Console admin</a>
-        <a href="{% url 'courses:back_dashboard' %}" class="btn btn-secondary">Vue enseignant</a>
-        {% elif is_student %}
-        <a href="{% url 'courses:student_dashboard' %}" class="btn btn-primary btn-glow">Ouvrir mon espace</a>
-        <a href="{% url 'courses:front_catalog' %}" class="btn btn-secondary">Mes modules</a>
+        <a href="{% url 'courses:admin_dashboard' %}" class="btn btn-primary btn-glow">Ouvrir l’Academic Control Center</a>
         {% elif is_teacher %}
-        <a href="{% url 'courses:back_dashboard' %}" class="btn btn-primary btn-glow">Espace enseignant</a>
-        <a href="{% url 'courses:back_course_create' %}" class="btn btn-secondary">Nouveau module</a>
+        <a href="{% url 'courses:back_course_list' %}" class="btn btn-primary btn-glow">Ouvrir mes classes</a>
+        {% elif is_student %}
+        <a href="{% url 'courses:student_dashboard' %}" class="btn btn-primary btn-glow">Ouvrir mon Student Desk</a>
         {% else %}
         <a href="{% url 'login' %}" class="btn btn-primary btn-glow">Se connecter</a>
-        <a href="#parcours" class="btn btn-secondary">Découvrir le parcours</a>
         {% endif %}
+        <a href="#explorer" class="btn uh-btn-ghost">Explorer les parcours ↓</a>
       </div>
-      <div class="trust-row reveal">
-        <div><strong data-count="{{ stats.courses }}">0</strong><span>modules</span></div>
-        <div><strong data-count="{{ stats.quizzes }}">0</strong><span>quiz</span></div>
-        <div><strong data-count="{{ stats.resources }}">0</strong><span>ressources</span></div>
-      </div>
+      <dl class="uh-stats">
+        <div><dt>Modules</dt><dd data-count="{{ stats.modules }}">{{ stats.modules }}</dd></div>
+        <div><dt>Chapitres</dt><dd data-count="{{ stats.chapters }}">{{ stats.chapters }}</dd></div>
+        <div><dt>Classes</dt><dd data-count="{{ stats.classes }}">{{ stats.classes }}</dd></div>
+        <div><dt>Enseignants</dt><dd data-count="{{ stats.teachers }}">{{ stats.teachers }}</dd></div>
+        <div><dt>Étudiants</dt><dd data-count="{{ stats.students }}">{{ stats.students }}</dd></div>
+      </dl>
     </div>
-    <div class="hero-visual">
-      <div class="orbit-stage">
-        <div class="orbit-ring"></div>
-        <div class="orbit-ring orbit-ring-2"></div>
-        <div class="hero-panel glass-panel">
-          <div class="hero-panel-content">
-            <img src="{% static 'img/logo-unisphere.png' %}" alt="UniSphere" class="hero-logo">
-            <p class="hero-panel-label">Campus UniSphere</p>
-            <h2>Un module · un responsable</h2>
-            <p>L’enseignant publie. L’étudiant de ce niveau reçoit. Simple, clair, automatique.</p>
-            <div class="flow-mini">
-              <span>Niveau</span>
-              <span class="flow-arrow">→</span>
-              <span>Modules</span>
-              <span class="flow-arrow">→</span>
-              <span>Quiz</span>
-            </div>
-          </div>
-        </div>
+
+    <div class="uh-sphere-wrap">
+      <canvas id="uh-sphere" class="uh-sphere" role="img"
+              aria-label="Sphère interactive : {{ stats.modules }} modules publiés, colorés par département. Le même contenu est listé dans l’explorateur plus bas."></canvas>
+      <div class="uh-tip" id="uh-tip" hidden></div>
+      <div class="uh-legend" id="uh-legend" role="group" aria-label="Filtrer la sphère par département">
+        {% for d in campus %}
+        <button type="button" class="uh-legend-item" data-dept="{{ forloop.counter0 }}" aria-pressed="true">
+          <span class="uh-swatch" data-slot="{{ forloop.counter0 }}" aria-hidden="true"></span>{{ d.name }}
+        </button>
+        {% endfor %}
       </div>
+      <p class="uh-hint">Glissez pour faire tourner · survolez un point · cliquez pour ouvrir</p>
     </div>
   </div>
 </section>
 
-<section class="section" id="parcours">
-  <div class="container">
-    <div class="section-head reveal">
-      <div>
-        <h2>Comment ça déroule</h2>
-        <p>Un parcours pensé pour une faculté réelle — sans confusion de rôles.</p>
-      </div>
-    </div>
-    <div class="journey-grid">
-      <article class="journey-card reveal">
-        <div class="journey-num">01</div>
-        <h3>Connexion par rôle</h3>
-        <p>Étudiant → espace consultation. Enseignant → back office. Jamais les mêmes pouvoirs.</p>
-      </article>
-      <article class="journey-card reveal">
-        <div class="journey-num">02</div>
-        <h3>Affectation par niveau</h3>
-        <p>1ère, 2ème, 3ème année : les modules publiés arrivent automatiquement dans le bon parcours.</p>
-      </article>
-      <article class="journey-card reveal">
-        <div class="journey-num">03</div>
-        <h3>Ressources & quiz</h3>
-        <p>L’enseignant enrichit le module. L’étudiant consulte, passe les évaluations, suit sa progression.</p>
-      </article>
-      <article class="journey-card reveal">
-        <div class="journey-num">04</div>
-        <h3>Notifications live</h3>
-        <p>Nouvelle ressource, échéance quiz, résultat — tout remonte dans le centre d’alertes.</p>
-      </article>
-    </div>
+{# ─── Bandeau des modules ─── #}
+{% if ticker %}
+<div class="uh-ticker" aria-label="Quelques modules du campus">
+  <div class="uh-ticker-track">
+    {% for t in ticker %}<span>{{ t }}</span>{% endfor %}
+    {% for t in ticker %}<span aria-hidden="true">{{ t }}</span>{% endfor %}
   </div>
-</section>
-
-{% if categories %}
-<section class="section" style="padding-top:0;">
-  <div class="container">
-    <div class="section-head reveal">
-      <div>
-        <h2>Départements</h2>
-        <p>Explorez par filière académique.</p>
-      </div>
-    </div>
-    <div class="cat-strip reveal">
-      {% for cat in categories %}
-      <a class="cat-pill" href="{% url 'courses:front_catalog' %}?category={{ cat.pk }}">
-        <span class="cat-dot" style="background:{{ cat.color }}"></span>
-        {{ cat.name }}
-        <span style="opacity:0.5;font-size:0.8rem;">{{ cat.course_count }}</span>
-      </a>
-      {% endfor %}
-    </div>
-  </div>
-</section>
+</div>
 {% endif %}
 
-<section class="section" style="padding-top:0;">
+{# ─── Explorateur de la hiérarchie académique ─── #}
+<section class="uh-section" id="explorer" aria-labelledby="uh-explorer-title">
   <div class="container">
-    <div class="section-head reveal">
-      <div>
-        <h2>{% if is_student %}Vos modules{% else %}Modules à la une{% endif %}</h2>
-        <p>{% if is_student %}Contenu de votre niveau scolaire.{% else %}Parcours publiés sur UniSphere.{% endif %}</p>
-      </div>
-      <a href="{% url 'courses:front_catalog' %}" class="btn btn-ghost">Voir tout →</a>
-    </div>
+    <header class="uh-section-head reveal">
+      <p class="uh-eyebrow">Architecture académique</p>
+      <h2 id="uh-explorer-title">Département → Classe → Module → Chapitres</h2>
+      <p>La même organisation que celle qu’utilisent l’administration, les enseignants et les étudiants dans UniSphere.
+        {% if student_program %}Votre classe, <strong>{{ student_program_label }}</strong>, est ouverte par défaut.{% endif %}</p>
+    </header>
 
-    {% if featured %}
-    <div class="course-grid">
-      {% for course in featured %}
-      <a href="{{ course.get_absolute_url }}" class="course-card" data-tilt>
-        <div class="course-cover" {% if not course.cover %}style="background:linear-gradient(135deg, {{ course.category.color|default:'#3b5bdb' }}, #22b8cf 55%, #845ef7);"{% endif %}>
-          {% if course.cover %}
-          <img src="{{ course.cover.url }}" alt="{{ course.title }}">
-          {% else %}
-          <div class="course-cover-pattern"></div>
-          <span class="cover-code">{{ course.code }}</span>
-          {% endif %}
-        </div>
-        <div class="course-body">
-          <div class="course-meta">
-            <span class="chip">{{ course.get_level_display }}</span>
-            {% if course.category %}<span class="chip chip-amber">{{ course.category.name }}</span>{% endif %}
-          </div>
-          <h3>{{ course.title }}</h3>
-          <p class="excerpt">{{ course.short_description|default:course.description|truncatewords:18 }}</p>
-          <div class="course-footer">
-            <span>{{ course.instructor.get_full_name|default:course.instructor.username }}</span>
-            <span>{{ course.duration_hours }} h</span>
-          </div>
-        </div>
-      </a>
-      {% endfor %}
+    <div class="uh-explorer reveal" id="uh-explorer" data-student-class="{{ student_program|default:'' }}">
+      <div class="uh-col" data-col="dept">
+        <h3 class="uh-col-title">Départements</h3>
+        <ul class="uh-list" id="uh-depts"></ul>
+      </div>
+      <div class="uh-col" data-col="class">
+        <h3 class="uh-col-title">Classes</h3>
+        <ul class="uh-list" id="uh-classes"></ul>
+      </div>
+      <div class="uh-col" data-col="module">
+        <h3 class="uh-col-title">Modules</h3>
+        <ul class="uh-list" id="uh-modules"></ul>
+      </div>
+      <div class="uh-col uh-col-detail" data-col="detail" aria-live="polite">
+        <h3 class="uh-col-title">Chapitres</h3>
+        <div id="uh-detail"></div>
+      </div>
     </div>
-    {% else %}
-    <div class="empty-state reveal">
-      <div class="icon">📚</div>
-      <p>Aucun module publié pour le moment.</p>
-    </div>
-    {% endif %}
   </div>
 </section>
+
+{# ─── Les trois espaces ─── #}
+<section class="uh-section uh-spaces" aria-labelledby="uh-spaces-title">
+  <div class="container">
+    <header class="uh-section-head reveal">
+      <p class="uh-eyebrow">Un produit, trois espaces</p>
+      <h2 id="uh-spaces-title">Chacun entre dans l’espace pensé pour son rôle</h2>
+    </header>
+    <div class="uh-space-grid">
+      <article class="uh-space reveal" data-space="student">
+        <p class="uh-space-kicker">Étudiant</p>
+        <h3>Digital Student Desk</h3>
+        <p>Les modules de sa classe arrivent seuls. Priorité du jour, ressources, quiz, progression et certificats au même endroit.</p>
+        <ul><li>Modules affectés par classe</li><li>Quiz chronométrés et résultats</li><li>Parcours et certificats</li></ul>
+      </article>
+      <article class="uh-space reveal" data-space="teacher">
+        <p class="uh-space-kicker">Enseignant</p>
+        <h3>Academic Studio</h3>
+        <p>Ses classes, attribuées par l’administration. Il y construit chaque module chapitre par chapitre, puis le publie.</p>
+        <ul><li>Mes classes → modules</li><li>Éditeur de module par chapitres</li><li>Aperçu étudiant avant publication</li></ul>
+      </article>
+      <article class="uh-space reveal" data-space="admin">
+        <p class="uh-space-kicker">Administration</p>
+        <h3>Academic Control Center</h3>
+        <p>La vue d’ensemble : comptes, affectation des classes aux enseignants, supervision des modules et de l’activité.</p>
+        <ul><li>Utilisateurs et rôles</li><li>Affectations enseignant ↔ classes</li><li>Supervision de la plateforme</li></ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+{{ campus|json_script:"campus-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/home-sphere.js' %}"></script>
 {% endblock %}

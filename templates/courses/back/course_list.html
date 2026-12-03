@@ -65,7 +65,14 @@ Classes qui vous sont affectées par l’administration
       data-search="{{ card.code }} {{ card.label }}"
       data-accent="{{ forloop.counter0|add:1 }}"
     >
-      <span class="mc-class-ico" aria-hidden="true">🎓</span>
+      <div class="mc-ring" style="--p: {{ card.readiness }}" role="img"
+           aria-label="Préparation moyenne des modules : {{ card.readiness }} %">
+        <svg viewBox="0 0 44 44" aria-hidden="true">
+          <circle class="mc-ring-track" cx="22" cy="22" r="18" pathLength="100"></circle>
+          <circle class="mc-ring-fill" cx="22" cy="22" r="18" pathLength="100"></circle>
+        </svg>
+        <span>{{ card.readiness }}<small>%</small></span>
+      </div>
       <h3 class="mc-class-code">{{ card.code }}</h3>
       <p class="mc-class-label">{{ card.label }}</p>
       <div class="mc-class-meta">
@@ -75,6 +82,7 @@ Classes qui vous sont affectées par l’administration
       <div class="mc-class-stats">
         <span>{{ card.published_count }} publié</span>
         <span>{{ card.draft_count }} brouillon</span>
+        <span>{{ card.chapter_count }} chapitre{{ card.chapter_count|pluralize }}</span>
         <span>{{ card.resource_count }} ressources</span>
       </div>
       <span class="mc-class-cta">Ouvrir la classe <span aria-hidden="true">→</span></span>
@@ -115,6 +123,33 @@ Classes qui vous sont affectées par l’administration
     <div class="studio-course-stat"><span>Ressources</span><strong data-count="{{ stats.resources }}">0</strong></div>
     <div class="studio-course-stat"><span>Quiz</span><strong data-count="{{ stats.quizzes }}">0</strong></div>
   </section>
+
+  {% if class_map %}
+  <section class="mc-map" id="mc-map" aria-labelledby="mc-map-title">
+    <header class="mc-map-head">
+      <div>
+        <p class="mc-page-kicker">Carte de la classe</p>
+        <h3 id="mc-map-title">{{ active_level }} en un coup d’œil</h3>
+        <p class="mc-map-sub">Chaque module gravite autour de la classe. L’anneau indique la préparation du contenu ; le flux animé signale un module que les étudiants reçoivent déjà.</p>
+      </div>
+      <div class="mc-map-side">
+        <ul class="mc-map-legend" aria-label="Légende">
+          <li data-state="published"><i aria-hidden="true">●</i> Publié</li>
+          <li data-state="draft"><i aria-hidden="true">◐</i> Brouillon</li>
+          <li data-state="hidden"><i aria-hidden="true">○</i> Masqué</li>
+          <li data-state="archived"><i aria-hidden="true">◌</i> Archivé</li>
+        </ul>
+        <button type="button" class="btn btn-ghost btn-sm" id="mc-map-toggle" aria-expanded="true" aria-controls="mc-map-stage">Réduire</button>
+      </div>
+    </header>
+    <div class="mc-map-stage" id="mc-map-stage">
+      <svg id="mc-map-svg" class="mc-map-svg" viewBox="0 0 1000 440" role="group" data-level="{{ active_level }}"
+           aria-label="Carte des {{ class_map|length }} modules de {{ active_level }}"></svg>
+      <div class="mc-map-tip" id="mc-map-tip" hidden></div>
+    </div>
+  </section>
+  {{ class_map|json_script:"class-map-data" }}
+  {% endif %}
 
   <form method="get" class="studio-course-toolbar" id="studio-course-filters">
     <input type="hidden" name="level" value="{{ active_level }}">
@@ -239,4 +274,5 @@ Classes qui vous sont affectées par l’administration
 
 {% block teacher_js %}
 <script src="{% static 'js/my-classes.js' %}"></script>
+<script src="{% static 'js/class-map.js' %}"></script>
 {% endblock %}
