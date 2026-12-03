@@ -1,14 +1,24 @@
 {% load unisphere %}
 {% comment %}
 Academic Note — une notification typée.
-  {% include "partials/components/note.html" with n=notification %}
+  {% include "partials/components/note.html" with n=notification actionable=True %}
+  actionable : « Ouvrir » passe par front_notification_read (marque lue puis suit le lien).
 {% endcomment %}
 <article class="us-note{% if not n.is_read %} is-unread{% endif %}" data-kind="{{ n.kind|default:'info' }}">
   <p class="us-note-kind">{% icon n.kind|note_icon %}{{ n.get_kind_display|default:"Information" }}{% if not n.is_read %}<span class="us-sr"> (non lue)</span>{% endif %}</p>
   <h3 class="us-note-title">{{ n.title }}</h3>
   {% if n.message %}<p class="us-note-text">{{ n.message|truncatechars:140 }}</p>{% endif %}
-  <p class="us-note-foot">
+  <div class="us-note-foot">
     <time datetime="{{ n.created_at|date:'c' }}">{{ n.created_at|date:"j M, H:i" }}</time>
-    {% if n.link %}<a href="{{ n.link }}">Ouvrir {% icon "chevron-right" %}</a>{% endif %}
-  </p>
+    {% if actionable %}
+      {% if n.link or not n.is_read %}
+      <form method="post" action="{% url 'courses:front_notification_read' n.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="us-note-action">{% if n.link %}Ouvrir{% else %}Marquer comme lue{% endif %} {% icon "chevron-right" %}</button>
+      </form>
+      {% endif %}
+    {% elif n.link %}
+      <a href="{{ n.link }}">Ouvrir {% icon "chevron-right" %}</a>
+    {% endif %}
+  </div>
 </article>

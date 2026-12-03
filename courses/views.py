@@ -411,7 +411,10 @@ def front_catalog(request):
         courses = (
             _published_for_student(request.user)
             .select_related("category", "instructor")
-            .annotate(res_count=Count("resources", distinct=True))
+            .annotate(
+                res_count=Count("resources", distinct=True),
+                chapter_count=Count("chapters", distinct=True),
+            )
         )
         student_level = _student_program(request.user)
     else:
@@ -745,12 +748,22 @@ def _role_layout(user):
 
 @login_required
 def front_notifications(request):
-    notifs = Notification.objects.filter(recipient=request.user)
+    """Notes académiques : non lues d’abord, filtrables par type réel (Notification.kind)."""
+    base = Notification.objects.filter(recipient=request.user)
+    kind = (request.GET.get("kind") or "").strip()
+    valid = dict(Notification.Kind.choices)
+    counts = {k: c for k, c in base.values_list("kind").annotate(c=Count("id")).values_list("kind", "c")}
+    kinds = [(k, valid[k], counts[k]) for k in valid if counts.get(k)]
+    notifs = base.filter(kind=kind) if kind in valid else base
     return render(
         request,
         "courses/shared/notifications.html",
         {
-            "notifications": notifs,
+            "unread_list": list(notifs.filter(is_read=False)),
+            "read_list": list(notifs.filter(is_read=True)[:30]),
+            "kinds": kinds,
+            "active_kind": kind if kind in valid else "",
+            "total": base.count(),
             "layout": _role_layout(request.user),
         },
     )
@@ -783,6 +796,10 @@ def front_notifications_read_all(request):
 @login_required
 @student_required
 def student_dashboard(request):
+    """Aujourd’hui — la journée de l’étudiant, à partir des seules données réelles."""
+    from . import student_desk as desk
+    from .smart_features import maybe_issue_certificate
+
     profile = get_profile(request.user)
     newly = assign_modules_for_student(request.user)
     for course in newly:
@@ -795,219 +812,52 @@ def student_dashboard(request):
             course=course,
         )
 
-    enrollments = (
-        Enrollment.objects.filter(student=request.user)
-        .select_related("course", "course__category", "course__instructor")
-        .prefetch_related("course__resources", "course__quizzes")
-        .order_by("course__code")
-    )
     program = profile.academic_level
-    my_courses = [
-        e.course
-        for e in enrollments
-        if e.course.status == Course.Status.PUBLISHED
-        and e.course.is_visible
-        and e.course.level == program
-    ]
+    my_courses = list(
+        Course.objects.filter(
+            enrollments__student=request.user,
+            status=Course.Status.PUBLISHED,
+            is_visible=True,
+            level=program,
+        )
+        .select_related("category")
+        .prefetch_related("quizzes")
+        .annotate(chapter_count=Count("chapters", distinct=True))
+        .order_by("code")
+    )
+    work = desk.upcoming_work(request.user, my_courses)
+    busy = {w["course"].pk for w in work}
+
     course_cards = []
-    progress_labels, progress_values = [], []
     for course in my_courses:
-        quizzes_c = [q for q in course.quizzes.all() if q.is_published]
-        prog = _module_progress(request.user, course, quizzes_c)
-        course_cards.append({"course": course, "progress": prog})
-        if prog["measurable"]:  # le graphique n'affiche que du mesurable
-            progress_labels.append(course.code)
-            progress_values.append(prog["percent"])
-    avg_progress = _average_progress([c["progress"] for c in course_cards])
+        prog = _module_progress(request.user, course, list(course.quizzes.all()))
+        if prog["measurable"] and prog["percent"] >= 100:
+            maybe_issue_certificate(request.user, course, prog)
+        course_cards.append({"course": course, "progress": prog, "busy": course.pk in busy})
+    # Les modules avec une échéance à venir d’abord, puis ceux en cours
+    course_cards.sort(key=lambda c: (not c["busy"], not (c["progress"]["measurable"] and 0 < c["progress"]["percent"] < 100), c["course"].code))
 
-    quizzes = Quiz.objects.filter(
-        is_published=True,
-        course__in=my_courses,
-    ).select_related("course")
-    all_attempts = list(
-        QuizAttempt.objects.filter(student=request.user)
-        .select_related("quiz", "quiz__course")
-        .order_by("completed_at")
-    )
-    attempts = list(reversed(all_attempts[-8:]))
-    passed = sum(1 for a in all_attempts if a.passed)
-    failed = sum(1 for a in all_attempts if not a.passed)
-    score_labels = [a.completed_at.strftime("%d/%m") for a in all_attempts[-12:]]
-    score_values = [a.score for a in all_attempts[-12:]]
-    avg_score = (
-        round(sum(a.score for a in all_attempts) / len(all_attempts), 1)
-        if all_attempts else 0
-    )
-    upcoming = [
-        q for q in quizzes
-        if q.due_date and q.due_date >= timezone.now()
-    ][:4]
-
-    # Données desk / livre (réelles uniquement)
-    library_resources = []
-    for course in my_courses:
-        for r in course.resources.all():
-            if not r.is_available_to_students:
-                continue
-            target = r.target_level or course.level
-            if target == program:
-                library_resources.append({"resource": r, "course": course})
-    library_resources = library_resources[:24]
-    resource_total = sum(
-        1
-        for course in my_courses
-        for r in course.resources.all()
-        if r.is_available_to_students
-        and (r.target_level or course.level) == program
-    )
-    recent_notifications = list(
-        Notification.objects.filter(recipient=request.user).order_by("-created_at")[:5]
-    )
-    hour = timezone.localtime().hour
-    if hour < 12:
-        greeting = "Bonjour"
-    elif hour < 18:
-        greeting = "Bon après-midi"
-    else:
-        greeting = "Bonsoir"
-
-    unread = Notification.objects.filter(
-        recipient=request.user, is_read=False
-    ).count()
-    attention_count = len(upcoming) + unread
-    if upcoming:
-        contextual_message = (
-            f"Votre prochain quiz approche : « {upcoming[0].title} »."
-        )
-    elif unread:
-        contextual_message = (
-            f"Vous avez {unread} alerte{'s' if unread > 1 else ''} à consulter."
-        )
-    elif attention_count == 0:
-        contextual_message = "Vous êtes à jour pour aujourd’hui."
-    else:
-        contextual_message = (
-            f"Vous avez {attention_count} élément"
-            f"{'s' if attention_count > 1 else ''} qui mérite"
-            f"{'' if attention_count > 1 else ''} attention."
-        )
-
-    # Today's Focus — premier quiz à échéance, sinon 1re alerte, sinon None
-    focus = None
-    if upcoming:
-        q0 = upcoming[0]
-        focus = {
-            "kind": "quiz",
-            "title": q0.title,
-            "subtitle": (
-                f"{q0.course.code} · échéance "
-                f"{timezone.localtime(q0.due_date).strftime('%d/%m/%Y %H:%M')}"
-            ),
-            "url": reverse("courses:front_quiz_take", args=[q0.pk]),
-            # progression du module de ce quiz (None si non mesurable)
-            "percent": next(
-                (
-                    c["progress"]["percent"]
-                    for c in course_cards
-                    if c["course"].pk == q0.course_id and c["progress"]["measurable"]
-                ),
-                None,
-            ),
-            "cta": "Continuer →",
-        }
-    elif recent_notifications:
-        n0 = recent_notifications[0]
-        focus = {
-            "kind": "alert",
-            "title": n0.title,
-            "subtitle": n0.message[:120],
-            "url": n0.link or reverse("courses:front_notifications"),
-            "percent": None,
-            "cta": "Voir →",
-        }
-
-    # Academic journey — jalons réels uniquement
-    journey = []
-    for e in enrollments:
-        if (
-            e.course.status == Course.Status.PUBLISHED
-            and e.course.is_visible
-            and e.course.level == program
-        ):
-            journey.append(
-                {
-                    "label": e.course.code,
-                    "detail": "Module affecté",
-                    "when": e.enrolled_at,
-                }
-            )
-    for a in all_attempts[-6:]:
-        journey.append(
-            {
-                "label": a.quiz.title[:28],
-                "detail": f"Quiz · {a.score}%",
-                "when": a.completed_at,
-            }
-        )
-    for q in upcoming:
-        journey.append(
-            {
-                "label": q.title[:28],
-                "detail": "Échéance",
-                "when": q.due_date,
-            }
-        )
-    journey.sort(key=lambda x: x["when"] or timezone.now())
-    journey = journey[-8:]
-
-    from .models import Certificate
-    from .smart_features import (
-        maybe_issue_certificate,
-        recommend_courses,
-        send_deadline_reminders,
-    )
-
-    send_deadline_reminders()
-    for card in course_cards:
-        if card["progress"]["percent"] >= 100:
-            maybe_issue_certificate(request.user, card["course"], card["progress"])
-    certificates = Certificate.objects.filter(student=request.user).select_related(
-        "course"
-    )[:5]
-    recommendations = recommend_courses(request.user, limit=4)
-
+    unread = Notification.objects.filter(recipient=request.user, is_read=False).count()
+    measurable = [c for c in course_cards if c["progress"]["measurable"]]
     return render(
         request,
         "courses/student/dashboard.html",
         {
             "profile": profile,
-            "my_courses": my_courses,
+            "greeting": desk.greeting_now(),
+            "today": timezone.localtime(),
+            "subtitle": desk.day_subtitle(work, unread, desk.passed_this_week(request.user)),
+            "work": work,
+            "focus": work[0] if work else None,
             "course_cards": course_cards,
-            "avg_progress": avg_progress,
-            "avg_score": avg_score,
-            "quizzes": quizzes,
-            "attempts": attempts,
-            "upcoming": upcoming,
-            "resource_total": resource_total,
-            "library_resources": library_resources,
-            "recent_notifications": recent_notifications,
-            "greeting": greeting,
-            "today": timezone.localtime().date(),
-            "contextual_message": contextual_message,
-            "attention_count": attention_count,
-            "focus": focus,
-            "journey": journey,
-            "certificates": certificates,
-            "recommendations": recommendations,
-            "chart_progress": json.dumps(
-                {"labels": progress_labels, "data": progress_values}
-            ),
-            "chart_scores": json.dumps(
-                {"labels": score_labels, "data": score_values}
-            ),
-            "chart_pass": json.dumps(
-                {"labels": ["Réussis", "Échoués"], "data": [passed, failed]}
-            ),
+            "avg_progress": _average_progress([c["progress"] for c in course_cards]),
+            "measurable_count": len(measurable),
+            "finished_count": sum(1 for c in measurable if c["progress"]["percent"] >= 100),
+            "notes": desk.unread_notes(request.user),
+            "unread": unread,
+            "agenda": desk.agenda(work[:10]),
+            "path": desk.curriculum_path(program),
+            "milestones": desk.milestones(request.user, course_cards),
         },
     )
 
@@ -1044,15 +894,28 @@ def student_resources(request):
                 continue
             if q and q.lower() not in r.title.lower() and q.lower() not in course.code.lower():
                 continue
+            r.open_url = r.file.url if r.file else r.url
             items.append({"resource": r, "course": course})
+    # Hiérarchie visible : Module → ressources (dans l’ordre des chapitres)
+    groups = {}
+    for it in items:
+        groups.setdefault(it["course"].pk, {"course": it["course"], "resources": []})["resources"].append(it["resource"])
+    groups = sorted(groups.values(), key=lambda g: g["course"].code)
+    for g in groups:
+        g["resources"].sort(key=lambda r: ((r.chapter.order if r.chapter else 999), r.order, r.title))
+    present = {it["resource"].resource_type for it in items} if not type_filter else None
     return render(
         request,
         "courses/student/resources.html",
         {
-            "items": items,
+            "groups": groups,
+            "total": len(items),
             "q": q,
             "type_filter": type_filter,
-            "type_choices": Resource.ResourceType.choices,
+            "type_choices": [
+                (k, v) for k, v in Resource.ResourceType.choices
+                if present is None or k in present or k == type_filter
+            ],
         },
     )
 

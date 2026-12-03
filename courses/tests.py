@@ -493,3 +493,76 @@ class NotificationKindTests(BaseFixture):
                          {"title": "Fermeture", "message": "Campus fermé lundi", "audience": "students"})
         kinds = set(Notification.objects.filter(title="Fermeture").values_list("kind", flat=True))
         self.assertEqual(kinds, {"announcement"})
+
+
+# ─── Phase 4a : Digital Student Desk ─────────────────────────────────────
+from datetime import timedelta  # noqa: E402
+
+from django.utils import timezone  # noqa: E402
+
+from . import student_desk as desk  # noqa: E402
+
+
+class StudentDeskTests(BaseFixture):
+    def setUp(self):
+        self.s = self.student_1a
+        Enrollment.objects.get_or_create(student=self.s, course=self.course_1a)
+
+    def quiz(self, title, days, **kw):
+        return Quiz.objects.create(
+            course=self.course_1a, title=title, is_published=True,
+            due_date=timezone.now() + timedelta(days=days), **kw,
+        )
+
+    def test_upcoming_work_lists_only_unfinished_real_deadlines(self):
+        soon = self.quiz("Bientôt", 2)
+        done = self.quiz("Déjà réussi", 3)
+        self.quiz("Entraînement", 1, is_practice=True)
+        self.quiz("Passé", -1)
+        QuizAttempt.objects.create(quiz=done, student=self.s, score=90, passed=True)
+        work = desk.upcoming_work(self.s, [self.course_1a])
+        self.assertEqual([w["title"] for w in work], [soon.title])
+        self.assertEqual(work[0]["urgency"], "week")
+
+    def test_subtitle_follows_priorities(self):
+        self.assertIn("Rien d’urgent", desk.day_subtitle([], 0, 0)["rest"])
+        self.assertIn("note", desk.day_subtitle([], 2, 0)["lead"])
+        self.quiz("Demain", 0.5)
+        work = desk.upcoming_work(self.s, [self.course_1a])
+        sub = desk.day_subtitle(work, 5, 0)
+        self.assertIn("Demain", sub["lead"])  # l'échéance passe avant les notes
+
+    def test_curriculum_path_marks_current_class(self):
+        path = desk.curriculum_path("4A-FINTECH")
+        states = {s["title"]: s["state"] for s in path["steps"]}
+        self.assertEqual(states["4A-FINTECH"], "here")
+        self.assertEqual(states["5A-FINTECH"], "next")
+        self.assertEqual(states["1A"], "past")
+        self.assertIsNone(desk.curriculum_path(""))
+
+    def test_dashboard_renders_with_and_without_data(self):
+        self.client.force_login(self.s)
+        resp = self.client.get(reverse("courses:student_dashboard"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Rien à rendre")  # état vide honnête
+        self.quiz("CC1", 4)
+        resp = self.client.get(reverse("courses:student_dashboard"))
+        self.assertEqual(resp.context["focus"]["title"], "CC1")
+        self.assertContains(resp, "CC1")
+
+    def test_resources_grouped_by_module(self):
+        Resource.objects.create(course=self.course_1a, title="Doc A", resource_type="link", url="https://example.com/a")
+        self.client.force_login(self.s)
+        resp = self.client.get(reverse("courses:student_resources"))
+        self.assertEqual([g["course"].code for g in resp.context["groups"]], ["ALG1"])
+        self.assertContains(resp, 'target="_blank"')
+
+    def test_notes_filter_by_kind_and_open_marks_read(self):
+        n = Notification.objects.create(recipient=self.s, title="Nouveau quiz — ALG1", message="m", link="/etudiant/")
+        Notification.objects.create(recipient=self.s, title="Bienvenue en 1A", message="m")
+        self.client.force_login(self.s)
+        resp = self.client.get(reverse("courses:front_notifications") + "?kind=quiz")
+        self.assertEqual([x.pk for x in resp.context["unread_list"]], [n.pk])
+        self.client.post(reverse("courses:front_notification_read", args=[n.pk]))
+        n.refresh_from_db()
+        self.assertTrue(n.is_read)

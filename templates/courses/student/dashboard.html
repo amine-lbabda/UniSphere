@@ -1,334 +1,162 @@
 {% extends "layouts/student.html" %}
-{% load static %}
-{% block title %}Accueil — Digital Student Desk{% endblock %}
-{% block page_title %}Accueil{% endblock %}
-{% block page_sub %}{{ profile.get_academic_level_display }} · {{ profile.filiere_display }}{% endblock %}
+{% load static unisphere %}
+{% block title %}Aujourd’hui — Digital Student Desk{% endblock %}
+{% block page_title %}Aujourd’hui{% endblock %}
+{% block page_sub %}{{ profile.get_academic_level_display }} · {{ path.filiere|default:"" }}{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-today.css' %}">{% endblock %}
 
 {% block content %}
-<div class="home-desk">
-
-  {# A. Welcome #}
-  <section class="home-welcome reveal-up">
-    <div class="home-welcome-main">
-      <p class="home-kicker">Digital Student Desk</p>
-      <h2 class="home-hello">{{ greeting }}, {{ user.first_name|default:user.username }}</h2>
-      <p class="home-date">{{ today|date:"l d F Y" }}</p>
-      <p class="home-context">{{ contextual_message }}</p>
+{# ─── Academic Day : la journée, en une phrase fondée sur les données ─── #}
+<section class="td-day" aria-labelledby="td-greeting">
+  <div class="td-day-main">
+    <p class="td-date">{{ today|date:"l j F Y" }} · {{ profile.academic_level }}</p>
+    <h2 id="td-greeting" class="td-greeting">{{ greeting }}, {{ user.first_name|default:user.username }}</h2>
+    <p class="td-subtitle">{% if subtitle.lead %}<b>{{ subtitle.lead }}</b>{% endif %}{{ subtitle.rest }}</p>
+  </div>
+  <dl class="td-summary">
+    <div>
+      <dt>Progression</dt>
+      <dd>{% if avg_progress != None %}{{ avg_progress }}<small>%</small>{% else %}—{% endif %}</dd>
+      <span class="td-summary-note">{% if measurable_count %}sur {{ measurable_count }} module{{ measurable_count|pluralize }} évalué{{ measurable_count|pluralize }}{% else %}aucune évaluation publiée{% endif %}</span>
     </div>
-    <div class="home-welcome-side">
-      <div class="progress-ring-wrap" aria-label="{% if avg_progress != None %}Progression moyenne {{ avg_progress }} % sur les modules évalués{% else %}Progression : aucune évaluation publiée pour l’instant{% endif %}">
-        <svg class="progress-ring" data-percent="{{ avg_progress|default_if_none:0 }}" viewBox="0 0 96 96" width="96" height="96">
-          <circle class="progress-ring-bg" cx="48" cy="48" r="40" fill="none" stroke-width="8"/>
-          <circle class="progress-ring-value" cx="48" cy="48" r="40" fill="none" stroke-width="8"
-                  stroke-linecap="round" transform="rotate(-90 48 48)"/>
-        </svg>
-        <div class="progress-ring-label">
-          <strong>{% if avg_progress != None %}{{ avg_progress }}%{% else %}—{% endif %}</strong>
-          <span>Progression</span>
-        </div>
-      </div>
+    <div>
+      <dt>À faire</dt>
+      <dd>{{ work|length }}</dd>
+      <span class="td-summary-note">échéance{{ work|length|pluralize }} à venir</span>
     </div>
-  </section>
-
-  {# B. Quick stats #}
-  <section class="home-stats reveal-up" aria-label="Résumé académique">
-    <div class="home-stat">
-      <span>Modules</span>
-      <strong data-count-up="{{ course_cards|length }}">0</strong>
+    <div>
+      <dt>Notes</dt>
+      <dd>{{ unread }}</dd>
+      <span class="td-summary-note">non lue{{ unread|pluralize }}</span>
     </div>
-    <div class="home-stat">
-      <span>Ressources</span>
-      <strong data-count-up="{{ resource_total }}">0</strong>
-    </div>
-    <div class="home-stat">
-      <span>Progression</span>
-      {% if avg_progress != None %}
-      <strong data-count-up="{{ avg_progress }}" data-suffix="%">0%</strong>
-      {% else %}
-      <strong title="Aucune évaluation publiée dans vos modules">—</strong>
-      {% endif %}
-    </div>
-    <div class="home-stat">
-      <span>Quiz ouverts</span>
-      <strong data-count-up="{{ quizzes|length }}">0</strong>
-    </div>
-  </section>
+  </dl>
+</section>
 
-  {# C. Today's Focus #}
-  <section class="focus-card reveal-up">
-    <p class="focus-kicker">Priorité du jour</p>
-    {% if focus %}
-    <div class="focus-body">
-      <div>
-        <h3>{{ focus.title }}</h3>
-        <p>{{ focus.subtitle }}</p>
-        {% if focus.percent != None %}
-        <div class="focus-bar" aria-hidden="true">
-          <i style="width:{{ focus.percent }}%"></i>
-        </div>
-        {% endif %}
-      </div>
-      <a href="{{ focus.url }}" class="desk-btn desk-btn-primary">{{ focus.cta }}</a>
-    </div>
-    {% else %}
-    <div class="focus-body focus-body--calm">
-      <h3>Vous êtes à jour</h3>
-      <p>Aucune échéance urgente pour le moment. Explorez vos modules ou ouvrez le livre.</p>
-    </div>
-    {% endif %}
-  </section>
-
-  {# D. Interactive desk / book #}
-  <section class="home-desk-panel reveal-up" aria-label="Bureau académique interactif">
-    <div class="home-desk-panel-head">
-      <div>
-        <h3>Bureau interactif</h3>
-        <p>Résumé immersif — la navigation reste dans la sidebar.</p>
-      </div>
-      <div class="desk-book-actions">
-        <button type="button" class="desk-btn desk-btn-primary" id="desk-skip-open">Ouvrir le livre</button>
-        <button type="button" class="desk-btn desk-btn-ghost" id="desk-skip-close" hidden>Fermer le livre</button>
-      </div>
-    </div>
-
-    <div class="desk-surface desk-surface--contained">
-      <div class="desk-props desk-props--subtle" aria-hidden="true">
-        <div class="desk-prop desk-prop--laptop"><div class="prop-laptop"><div class="screen"></div><div class="base"></div></div></div>
-        <div class="desk-prop desk-prop--calendar">
-          <div class="prop-calendar">
-            <div class="cal-head">Jour</div>
-            <div class="cal-day">{{ today|date:"d" }}</div>
-            <div class="cal-month">{{ today|date:"M" }}</div>
-          </div>
-        </div>
-        <div class="desk-prop desk-prop--mug"><div class="prop-mug"><div class="steam"></div><div class="cup"></div><div class="handle"></div></div></div>
-      </div>
-
-      <div class="book-stage" id="book-stage">
-        <div class="book is-closed" id="academic-book" role="region" aria-label="Livre académique">
-          <div class="book-spine" aria-hidden="true"></div>
-          <div class="book-cover" role="button" tabindex="0" aria-label="Ouvrir le livre">
-            <span class="book-cover-badge">Journal académique</span>
-            <div>
-              <h2>Mon bureau<br>Academic Desk</h2>
-              <p>{{ profile.get_academic_level_display }}</p>
-            </div>
-            <span class="book-cover-cta">Ouvrir →</span>
-          </div>
-
-          <div class="book-interior">
-            <div class="book-spread is-active" data-page="1">
-              <div class="book-page book-page--left">
-                <h2 class="book-greeting">{{ greeting }}, {{ user.first_name|default:user.username }}</h2>
-                <p class="book-date">{{ today|date:"l d F Y" }}</p>
-                <div class="book-stats">
-                  <div class="book-stat"><span>Modules</span><strong>{{ course_cards|length }}</strong></div>
-                  <div class="book-stat"><span>Ressources</span><strong>{{ resource_total }}</strong></div>
-                  <div class="book-stat"><span>Progression</span><strong>{% if avg_progress != None %}{{ avg_progress }}%{% else %}—{% endif %}</strong></div>
-                  <div class="book-stat"><span>Quiz</span><strong>{{ quizzes|length }}</strong></div>
-                </div>
-              </div>
-              <div class="book-page book-page--right">
-                <p class="book-day-title">Votre journée</p>
-                <ul class="book-day-list">
-                  {% for q in upcoming %}
-                  <li>
-                    <a href="{% url 'courses:front_quiz_take' q.pk %}">{{ q.title }}</a>
-                    <small>Échéance · {{ q.course.code }} · {{ q.due_date|date:"d/m H:i" }}</small>
-                  </li>
-                  {% empty %}
-                  <li><strong>Aucune échéance proche</strong><small>{{ contextual_message }}</small></li>
-                  {% endfor %}
-                  {% for n in recent_notifications|slice:":2" %}
-                  <li>
-                    {% if n.link %}<a href="{{ n.link }}">{{ n.title }}</a>{% else %}<strong>{{ n.title }}</strong>{% endif %}
-                    <small>{{ n.created_at|date:"d/m" }} · {{ n.message|truncatewords:8 }}</small>
-                  </li>
-                  {% endfor %}
-                </ul>
-              </div>
-            </div>
-
-            <div class="book-spread" data-page="2">
-              <div class="book-page book-page--left">
-                <p class="book-day-title">Échéances à venir</p>
-                <ul class="book-day-list">
-                  {% for q in upcoming %}
-                  <li>
-                    <a href="{% url 'courses:front_quiz_take' q.pk %}">{{ q.title }}</a>
-                    <small>{{ q.course.title }} · {{ q.due_date|date:"d/m/Y H:i" }}</small>
-                  </li>
-                  {% empty %}
-                  <li><strong>Rien de prévu</strong><small>Pas d’échéance quiz</small></li>
-                  {% endfor %}
-                </ul>
-              </div>
-              <div class="book-page book-page--right">
-                <p class="book-day-title">Ressources récentes</p>
-                <ul class="book-day-list">
-                  {% for item in library_resources|slice:":4" %}
-                  <li>
-                    <a href="{% if item.resource.url %}{{ item.resource.url }}{% elif item.resource.file %}{{ item.resource.file.url }}{% else %}{{ item.course.get_absolute_url }}{% endif %}"
-                       {% if item.resource.url or item.resource.file %}target="_blank" rel="noopener"{% endif %}>
-                      {{ item.resource.title }}
-                    </a>
-                    <small>{{ item.course.code }} · {{ item.resource.get_resource_type_display }}</small>
-                  </li>
-                  {% empty %}
-                  <li><strong>Aucune ressource</strong><small>Elles apparaîtront ici</small></li>
-                  {% endfor %}
-                </ul>
-              </div>
-            </div>
-
-            <div class="book-pager">
-              <button type="button" class="book-pager-btn" id="book-prev">‹ Précédent</button>
-              <span class="book-pager-dots" id="book-dots">1 / 2</span>
-              <button type="button" class="book-pager-btn" id="book-next">Suivant ›</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  {# E. Activity + courses #}
-  <div class="home-below">
-    <section class="home-card reveal-up">
-      <div class="home-card-head">
-        <h3>Activité du jour</h3>
-        <a href="{% url 'courses:front_notifications' %}">Alertes →</a>
-      </div>
-      <ul class="home-activity">
-        {% for q in upcoming %}
+<div class="td-grid">
+  <div class="td-main">
+    {# ─── À faire ─── #}
+    <section class="td-block" aria-labelledby="td-work-title">
+      <header class="td-block-head">
+        <h3 id="td-work-title">À faire</h3>
+        {% if work %}<span class="td-count">{{ work|length }}</span>{% endif %}
+      </header>
+      {% if focus %}
+      <a class="td-focus" href="{{ focus.url }}" data-urgency="{{ focus.urgency }}">
+        <span class="td-focus-icon" aria-hidden="true">{% if focus.kind == "quiz" %}{% icon "quiz" %}{% else %}{% icon "exercise" %}{% endif %}</span>
+        <span class="td-focus-body">
+          <span class="td-focus-kicker">Priorité · {{ focus.kind_label }}</span>
+          <strong>{{ focus.title }}</strong>
+          <span class="td-focus-meta">{{ focus.course.code }} · {{ focus.course.title }}</span>
+        </span>
+        <span class="td-focus-when">
+          <span>À rendre</span>
+          <b>{{ focus.when }}</b>
+          <span class="us-btn us-btn-primary">{{ focus.cta }} {% icon "chevron-right" %}</span>
+        </span>
+      </a>
+      {% if work|length > 1 %}
+      <ul class="td-work">
+        {% for w in work|slice:"1:6" %}
         <li>
-          <span class="tag tag-deadline">Quiz</span>
-          <div>
-            <a href="{% url 'courses:front_quiz_take' q.pk %}">{{ q.title }}</a>
-            <small>{{ q.course.code }} · {{ q.due_date|date:"d/m/Y H:i" }}</small>
-          </div>
+          <a href="{{ w.url }}" data-urgency="{{ w.urgency }}">
+            <span class="td-work-icon" aria-hidden="true">{% if w.kind == "quiz" %}{% icon "quiz" %}{% else %}{% icon "exercise" %}{% endif %}</span>
+            <span class="td-work-main"><strong>{{ w.title }}</strong><small>{{ w.kind_label }} · {{ w.course.code }}</small></span>
+            <span class="td-work-when">{{ w.when }}</span>
+          </a>
         </li>
-        {% endfor %}
-        {% for n in recent_notifications|slice:":4" %}
-        <li>
-          <span class="tag tag-alert">Alerte</span>
-          <div>
-            {% if n.link %}<a href="{{ n.link }}">{{ n.title }}</a>{% else %}<strong>{{ n.title }}</strong>{% endif %}
-            <small>{{ n.created_at|date:"d/m/Y" }} · {{ n.message|truncatewords:12 }}</small>
-          </div>
-        </li>
-        {% empty %}
-        {% if not upcoming %}
-        <li><div><strong>Rien de nouveau</strong><small>Votre journée est claire</small></div></li>
-        {% endif %}
         {% endfor %}
       </ul>
+      {% endif %}
+      {% else %}
+      {% include "partials/components/empty_state.html" with icon="quiz" title="Rien à rendre pour l’instant" text="Aucun quiz ni série d’exercices n’a d’échéance à venir dans vos modules." %}
+      {% endif %}
     </section>
 
-    <section class="home-card reveal-up">
-      <div class="home-card-head">
-        <h3>Vos modules</h3>
-        <a href="{% url 'courses:front_catalog' %}">Voir tout →</a>
-      </div>
-      <div class="home-course-mini">
-        {% for item in course_cards|slice:":4" %}
-        <a href="{{ item.course.get_absolute_url }}" class="home-course-row">
-          <div>
-            <strong>{{ item.course.title }}</strong>
-            <small>{{ item.course.code }} · {{ item.progress.label }}</small>
-          </div>
-          <span>{% if item.progress.measurable %}{{ item.progress.percent }}%{% else %}—{% endif %}</span>
-        </a>
-        {% empty %}
-        <p class="home-empty">Aucun module affecté.</p>
+    {# ─── Vos livres ─── #}
+    <section class="td-block" aria-labelledby="td-books-title">
+      <header class="td-block-head">
+        <h3 id="td-books-title">Vos modules</h3>
+        <a class="td-more" href="{% url 'courses:front_catalog' %}">Toute l’étagère {% icon "chevron-right" %}</a>
+      </header>
+      {% if course_cards %}
+      <div class="us-shelf td-shelf">
+        {% for c in course_cards|slice:":6" %}
+          {% url 'courses:front_detail' c.course.slug as book_url %}
+          {% include "partials/components/book.html" with course=c.course href=book_url progress=c.progress variant="student" %}
         {% endfor %}
       </div>
+      {% else %}
+      {% include "partials/components/empty_state.html" with icon="books" title="Votre étagère est vide" text="Les modules de votre classe apparaîtront ici dès qu’un enseignant les publiera." %}
+      {% endif %}
     </section>
   </div>
 
-  {% if library_resources %}
-  <section class="home-card home-card--full reveal-up">
-    <div class="home-card-head">
-      <h3>Ressources récentes</h3>
-      <a href="{% url 'courses:student_resources' %}">Bibliothèque →</a>
-    </div>
-    <div class="library-grid library-grid--home">
-      {% for item in library_resources|slice:":6" %}
-      {% with r=item.resource %}
-      <a class="library-book" data-type="{{ r.resource_type }}"
-         href="{% if r.url %}{{ r.url }}{% elif r.file %}{{ r.file.url }}{% else %}{{ item.course.get_absolute_url }}{% endif %}"
-         {% if r.url or r.file %}target="_blank" rel="noopener"{% endif %}>
-        <span class="lib-type">{{ r.get_resource_type_display }}</span>
-        <p class="lib-title">{{ r.title|truncatechars:26 }}</p>
-        <span class="lib-course">{{ item.course.code }}</span>
-      </a>
-      {% endwith %}
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
+  <aside class="td-aside">
+    {# ─── Notes ─── #}
+    <section class="td-block" aria-labelledby="td-notes-title">
+      <header class="td-block-head">
+        <h3 id="td-notes-title">Notes</h3>
+        <a class="td-more" href="{% url 'courses:front_notifications' %}">Toutes {% icon "chevron-right" %}</a>
+      </header>
+      {% if notes %}
+      <div class="td-notes">
+        {% for n in notes %}{% include "partials/components/note.html" with n=n actionable=True %}{% endfor %}
+      </div>
+      {% else %}
+      <p class="td-calm">{% icon "bell" %} Aucune nouvelle note.</p>
+      {% endif %}
+    </section>
 
-  {% if recommendations %}
-  <section class="home-card home-card--full reveal-up">
-    <div class="home-card-head">
-      <h3>Recommandé pour vous</h3>
-      <a href="{% url 'courses:front_catalog' %}">Catalogue →</a>
-    </div>
-    <div class="home-list">
-      {% for course in recommendations %}
-      <a class="home-list-row" href="{{ course.get_absolute_url }}">
-        <div>
-          <strong>{{ course.title }}</strong>
-          <small>{{ course.code }} · {{ course.get_level_display }}</small>
-        </div>
-        <span>Voir</span>
-      </a>
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
-
-  {% if certificates %}
-  <section class="home-card home-card--full reveal-up">
-    <div class="home-card-head">
-      <h3>Certificats</h3>
-      <a href="{% url 'courses:student_certificates' %}">Tous →</a>
-    </div>
-    <div class="home-list">
-      {% for c in certificates %}
-      <a class="home-list-row" href="{% url 'courses:student_certificate_detail' c.pk %}">
-        <div>
-          <strong>{{ c.course.code }} — {{ c.course.title }}</strong>
-          <small>Émis le {{ c.issued_at|date:"d/m/Y" }} · {{ c.code }}</small>
-        </div>
-        <span>Ouvrir</span>
-      </a>
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
-
-  {# F. Academic journey — real milestones only #}
-  {% if journey %}
-  <section class="journey-card home-card home-card--full reveal-up">
-    <div class="home-card-head">
-      <h3>Votre parcours académique</h3>
-    </div>
-    <ol class="journey-track">
-      {% for step in journey %}
-      <li>
-        <span class="journey-dot" aria-hidden="true"></span>
-        <strong>{{ step.label }}</strong>
-        <small>{{ step.detail }} · {{ step.when|date:"d/m/Y" }}</small>
-      </li>
-      {% endfor %}
-    </ol>
-  </section>
-  {% endif %}
-
+    {# ─── Agenda ─── #}
+    <section class="td-block" aria-labelledby="td-agenda-title">
+      <header class="td-block-head"><h3 id="td-agenda-title">Agenda</h3></header>
+      {% if agenda %}
+      <div class="td-agenda">
+        {% for m in agenda %}
+        <p class="td-agenda-month">{{ m.label }}</p>
+        <ol>
+          {% for e in m.events %}
+          <li>
+            <span class="td-agenda-day"><b>{{ e.day }}</b><small>{{ e.weekday }}</small></span>
+            <a href="{{ e.url }}" class="td-agenda-ev"><strong>{{ e.title }}</strong><small>{{ e.course.code }} · {{ e.time }}</small></a>
+            <span class="td-agenda-type" data-kind="{{ e.kind }}">{{ e.kind_label }}</span>
+          </li>
+          {% endfor %}
+        </ol>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="td-calm">{% icon "deadline" %} Aucune échéance dans les semaines à venir.</p>
+      {% endif %}
+    </section>
+  </aside>
 </div>
-{% endblock %}
 
-{% block desk_js %}
-<script src="{% static 'js/book.js' %}"></script>
+{# ─── Parcours académique : position réelle dans le cursus de la filière ─── #}
+{% if path %}
+<section class="td-block td-journey" aria-labelledby="td-journey-title">
+  <header class="td-block-head">
+    <h3 id="td-journey-title">Votre parcours · {{ path.filiere }}</h3>
+  </header>
+  <ol class="td-path">
+    {% for s in path.steps %}
+    <li class="td-step" data-state="{{ s.state }}"{% if s.state == "here" %} aria-current="step"{% endif %}>
+      <span class="td-step-dot" aria-hidden="true">{{ s.year }}</span>
+      <strong>{{ s.title }}</strong>
+      <small>{{ s.detail }}</small>
+      {% if s.state == "here" %}<em>Vous êtes ici</em>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if milestones %}
+  <ul class="td-milestones" aria-label="Jalons obtenus">
+    {% for m in milestones %}
+    <li>{% icon "milestone" %}{% if m.url %}<a href="{{ m.url }}">{{ m.label }}</a>{% else %}{{ m.label }}{% endif %}{% if m.when %}<small>{{ m.when|date:"j M Y" }}</small>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="td-calm">Vos jalons (modules évalués terminés, certificats) s’afficheront ici au fil de l’année.</p>
+  {% endif %}
+</section>
+{% endif %}
 {% endblock %}

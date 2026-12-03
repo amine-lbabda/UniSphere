@@ -169,8 +169,10 @@
 .us-note-title { margin: 0.45rem 0 0.2rem; font: 600 0.95rem/1.3 var(--us-font); color: var(--us-ink); }
 .us-note.is-unread .us-note-title::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 0.4rem; border-radius: 50%; background: var(--us-primary); vertical-align: middle; }
 .us-note-text { margin: 0; font-size: 0.82rem; color: var(--us-text-2); }
-.us-note-foot { display: flex; justify-content: space-between; align-items: center; margin: 0.6rem 0 0; font-size: 0.72rem; color: var(--us-muted); }
-.us-note-foot a { display: inline-flex; align-items: center; gap: 0.1rem; font-weight: 600; color: var(--us-primary); text-decoration: none; }
+.us-note-foot { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin: 0.6rem 0 0; font-size: 0.72rem; color: var(--us-muted); }
+.us-note-foot form { margin: 0; }
+.us-note-foot a, .us-note-action { display: inline-flex; align-items: center; gap: 0.1rem; padding: 0; border: 0; background: none; font: 600 0.74rem/1.2 var(--us-font); color: var(--us-primary); text-decoration: none; cursor: pointer; }
+.us-note-action:focus-visible, .us-note-foot a:focus-visible { outline: 2px solid var(--us-primary); outline-offset: 2px; border-radius: 4px; }
 .us-note-foot .us-ico { width: 13px; height: 13px; }
 
 /* ─── Resource Document ─── */
@@ -219,3 +221,5 @@
   .us-book, .us-folder, .us-btn, .us-book-cta, .us-book-ribbon, .us-folder-cta .us-ico { transition: none; }
   .us-book:hover, .us-book:focus-visible, .us-folder:hover, .us-folder:focus-visible { transform: none; }
 }
+
+.us-docs.is-compact .us-doc { grid-template-columns: 34px minmax(0, 1fr) auto; }
