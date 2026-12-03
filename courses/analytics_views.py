@@ -64,7 +64,8 @@ def back_course_analytics(request, pk):
     student_rows = []
     for student in students:
         prog = _module_progress(student, course, published_quizzes)
-        progress_values.append(prog["percent"])
+        if prog["measurable"]:
+            progress_values.append(prog["percent"])
         last_attempt = (
             attempts_qs.filter(student=student)
             .order_by("-completed_at")
@@ -74,6 +75,7 @@ def back_course_analytics(request, pk):
             {
                 "name": student.get_full_name() or student.username,
                 "progress": prog["percent"],
+                "measurable": prog["measurable"],
                 "label": prog["label"],
                 "quizzes_passed": prog["quizzes_passed"],
                 "quiz_count": prog["quiz_count"],

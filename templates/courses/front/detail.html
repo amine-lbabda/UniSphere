@@ -55,8 +55,8 @@
       {% endif %}
     </div>
     {% if module_progress %}
-    <div class="manual-ring" style="--score: {{ module_progress.percent }}%;" aria-label="Progression {{ module_progress.percent }}%">
-      <strong>{{ module_progress.percent }}%</strong>
+    <div class="manual-ring" style="--score: {{ module_progress.percent }}%;" aria-label="{% if module_progress.measurable %}Progression {{ module_progress.percent }} %{% else %}{{ module_progress.label }}{% endif %}">
+      <strong>{% if module_progress.measurable %}{{ module_progress.percent }}%{% else %}—{% endif %}</strong>
     </div>
     {% endif %}
   </header>
@@ -346,11 +346,16 @@
       <h3>Votre progression</h3>
       {% if module_progress %}
       <div class="academic-card-progress">
-        <header><span>{{ module_progress.label }}</span><span>{{ module_progress.percent }}%</span></header>
+        <header><span>{{ module_progress.label }}</span><span>{% if module_progress.measurable %}{{ module_progress.percent }}%{% else %}—{% endif %}</span></header>
+        {% if module_progress.measurable %}
         <div class="track"><div class="fill" style="width:{{ module_progress.percent }}%"></div></div>
+        {% else %}
+        <p class="manual-progress-note">La progression se mesure sur les quiz et exercices publiés par l’enseignant. Ce module n’en a pas encore.</p>
+        {% endif %}
       </div>
       <small style="color:var(--desk-muted);display:block;margin-top:0.4rem;">
         {{ module_progress.quizzes_passed }}/{{ module_progress.quiz_count }} quiz réussis
+        {% if module_progress.series_count %}· {{ module_progress.series_done }}/{{ module_progress.series_count }} série{{ module_progress.series_count|pluralize }} rendue{{ module_progress.series_count|pluralize }}{% endif %}
         · {{ visible_resources|length }} ressource{{ visible_resources|length|pluralize }}
       </small>
       {% endif %}

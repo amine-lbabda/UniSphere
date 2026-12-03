@@ -17,7 +17,7 @@
   <section class="home-stats reveal-up" aria-label="Indicateurs">
     <div class="home-stat"><span>Modules</span><strong>{{ module_count }}</strong></div>
     <div class="home-stat"><span>Ressources</span><strong>{{ resource_total }}</strong></div>
-    <div class="home-stat"><span>Progression</span><strong>{{ avg_progress }}%</strong></div>
+    <div class="home-stat"><span>Progression</span><strong>{% if avg_progress != None %}{{ avg_progress }}%{% else %}—{% endif %}</strong></div>
     <div class="home-stat"><span>Quiz ouverts</span><strong>{{ quiz_count }}</strong></div>
     <div class="home-stat"><span>Score moyen</span><strong>{{ avg_score }}%</strong></div>
     <div class="home-stat"><span>Tentatives</span><strong>{{ attempt_count }}</strong></div>

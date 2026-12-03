@@ -124,50 +124,96 @@ def _assign_course_to_class(course, *, notify=True):
     )
 
 
+PROGRESS_NOT_MEASURABLE = "Aucune évaluation publiée"
+
+
 def _module_progress(user, course, quizzes=None):
-    """Progression étudiant : ressources + quiz officiels réussis (hors entraînement)."""
-    quizzes = list(
-        quizzes
-        if quizzes is not None
-        else course.quizzes.filter(is_published=True, is_practice=False)
+    """
+    Progression étudiant, uniquement à partir d'activité réellement enregistrée :
+    quiz officiels publiés réussis + séries d'exercices publiées rendues.
+
+    UniSphere ne suit pas la consultation des ressources : un module sans
+    évaluation publiée est « non mesurable » (measurable=False, percent=0),
+    jamais affiché comme commencé ou terminé.
+    """
+    from .models import ExerciseSeries, ExerciseSubmission
+
+    if quizzes is None:
+        quizzes = course.quizzes.filter(is_published=True, is_practice=False)
+    # Les appelants passent parfois tous les quiz publiés : on écarte ici
+    # les quiz d'entraînement (générés par les étudiants) et les brouillons.
+    quizzes = [q for q in quizzes if q.is_published and not q.is_practice]
+    series_ids = list(
+        ExerciseSeries.objects.filter(course=course, is_published=True).values_list(
+            "pk", flat=True
+        )
     )
-    resource_count = course.resources.count()
-    quiz_count = len(quizzes)
+    enrolled = bool(
+        user
+        and user.is_authenticated
+        and Enrollment.objects.filter(student=user, course=course).exists()
+    )
+
     passed = 0
     best_scores = {}
-    if quizzes:
+    if quizzes and enrolled:
         attempts = QuizAttempt.objects.filter(
             student=user, quiz__in=quizzes
         ).order_by("-score")
-        seen = set()
         for a in attempts:
-            if a.quiz_id in seen:
+            if a.quiz_id in best_scores:
                 continue
-            seen.add(a.quiz_id)
             best_scores[a.quiz_id] = a
             if a.passed:
                 passed += 1
-    # Pondération : présence ressources (40) + quiz (60)
-    resource_part = 40 if resource_count else 20
-    if quiz_count:
-        quiz_part = int((passed / quiz_count) * 60)
+
+    series_done = 0
+    started = bool(best_scores)
+    if series_ids and enrolled:
+        subs = ExerciseSubmission.objects.filter(student=user, series_id__in=series_ids)
+        series_done = subs.filter(
+            status__in=[
+                ExerciseSubmission.Status.SUBMITTED,
+                ExerciseSubmission.Status.GRADED,
+            ]
+        ).count()
+        started = started or subs.exists()
+
+    items_total = len(quizzes) + len(series_ids)
+    items_done = passed + series_done
+    measurable = enrolled and items_total > 0
+    percent = round(items_done * 100 / items_total) if measurable else 0
+
+    if not enrolled:
+        label = "Non inscrit"
+    elif not measurable:
+        label = PROGRESS_NOT_MEASURABLE
+    elif percent >= 100:
+        label = "Terminé"
+    elif items_done or started:
+        label = "En cours"
     else:
-        quiz_part = 60 if Enrollment.objects.filter(student=user, course=course).exists() else 0
-    percent = min(100, resource_part + quiz_part) if Enrollment.objects.filter(
-        student=user, course=course
-    ).exists() else 0
+        label = "À commencer"
+
     return {
         "percent": percent,
-        "resource_count": resource_count,
-        "quiz_count": quiz_count,
+        "measurable": measurable,
+        "label": label,
+        "items_total": items_total,
+        "items_done": items_done,
+        "resource_count": course.resources.count(),
+        "quiz_count": len(quizzes),
         "quizzes_passed": passed,
+        "series_count": len(series_ids),
+        "series_done": series_done,
         "best_scores": best_scores,
-        "label": (
-            "Terminé" if percent >= 100 else
-            "En cours" if percent > 0 else
-            "À commencer"
-        ),
     }
+
+
+def _average_progress(progress_list):
+    """Moyenne sur les seuls modules mesurables ; None si aucun ne l'est."""
+    values = [p["percent"] for p in progress_list if p.get("measurable")]
+    return round(sum(values) / len(values)) if values else None
 
 
 # ─── Front Office ───────────────────────────────────────────
@@ -762,16 +808,15 @@ def student_dashboard(request):
         and e.course.level == program
     ]
     course_cards = []
-    total_progress = 0
     progress_labels, progress_values = [], []
     for course in my_courses:
         quizzes_c = [q for q in course.quizzes.all() if q.is_published]
         prog = _module_progress(request.user, course, quizzes_c)
-        total_progress += prog["percent"]
         course_cards.append({"course": course, "progress": prog})
-        progress_labels.append(course.code)
-        progress_values.append(prog["percent"])
-    avg_progress = int(total_progress / len(course_cards)) if course_cards else 0
+        if prog["measurable"]:  # le graphique n'affiche que du mesurable
+            progress_labels.append(course.code)
+            progress_values.append(prog["percent"])
+    avg_progress = _average_progress([c["progress"] for c in course_cards])
 
     quizzes = Quiz.objects.filter(
         is_published=True,
@@ -857,7 +902,15 @@ def student_dashboard(request):
                 f"{timezone.localtime(q0.due_date).strftime('%d/%m/%Y %H:%M')}"
             ),
             "url": reverse("courses:front_quiz_take", args=[q0.pk]),
-            "percent": avg_progress,
+            # progression du module de ce quiz (None si non mesurable)
+            "percent": next(
+                (
+                    c["progress"]["percent"]
+                    for c in course_cards
+                    if c["course"].pk == q0.course_id and c["progress"]["measurable"]
+                ),
+                None,
+            ),
             "cta": "Continuer →",
         }
     elif recent_notifications:
@@ -867,7 +920,7 @@ def student_dashboard(request):
             "title": n0.title,
             "subtitle": n0.message[:120],
             "url": n0.link or reverse("courses:front_notifications"),
-            "percent": avg_progress,
+            "percent": None,
             "cta": "Voir →",
         }
 
@@ -1047,21 +1100,22 @@ def student_charts(request):
     ]
 
     progress_labels, progress_values = [], []
-    total_progress = 0
+    all_progress = []
     resource_total = 0
     for course in my_courses:
         quizzes_c = [q for q in course.quizzes.all() if q.is_published]
         prog = _module_progress(request.user, course, quizzes_c)
-        progress_labels.append(course.code)
-        progress_values.append(prog["percent"])
-        total_progress += prog["percent"]
+        all_progress.append(prog)
+        if prog["measurable"]:
+            progress_labels.append(course.code)
+            progress_values.append(prog["percent"])
         resource_total += sum(
             1
             for r in course.resources.all()
             if r.is_available_to_students
             and (r.target_level or course.level) == program
         )
-    avg_progress = int(total_progress / len(my_courses)) if my_courses else 0
+    avg_progress = _average_progress(all_progress)
 
     quizzes = Quiz.objects.filter(
         is_published=True, course__in=my_courses

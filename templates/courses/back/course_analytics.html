@@ -152,7 +152,7 @@
         <tr>
           <td>{{ row.name }}</td>
           <td>
-            <strong>{{ row.progress }}%</strong>
+            <strong>{% if row.measurable %}{{ row.progress }}%{% else %}—{% endif %}</strong>
             <div style="font-size:0.72rem;color:var(--studio-muted);">{{ row.label }}</div>
           </td>
           <td>{{ row.quizzes_passed }}/{{ row.quiz_count }}</td>
