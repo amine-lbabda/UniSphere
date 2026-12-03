@@ -1,0 +1,82 @@
+/* Pages de liste UniSphere (Mes modules, Ressources, Notes) : barre d’outils,
+   puces de filtre, groupes par module. Utilisable dans les trois espaces. */
+
+.dp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.4rem;
+}
+.dp-toolbar-end { margin: 0 0 0 auto; }
+.dp-search { position: relative; display: flex; align-items: center; flex: 0 1 340px; min-width: 200px; }
+.dp-search .us-ico { position: absolute; left: 0.8rem; color: var(--us-muted); pointer-events: none; }
+.dp-search input {
+  width: 100%;
+  height: 42px;
+  padding: 0 0.9rem 0 2.4rem;
+  border-radius: var(--us-radius);
+  border: 1px solid var(--us-border);
+  background: var(--us-surface);
+  color: var(--us-text);
+  font: 400 var(--us-text-sm) var(--us-font);
+}
+.dp-search input:focus { outline: 2px solid var(--us-primary); outline-offset: 1px; border-color: transparent; }
+.dp-hint { margin: 0; font-size: var(--us-text-sm); color: var(--us-muted); }
+
+.dp-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.dp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0 0.8rem;
+  border-radius: var(--us-radius-pill);
+  border: 1px solid var(--us-border);
+  background: var(--us-surface);
+  color: var(--us-text-2);
+  font: 500 0.82rem/1 var(--us-font);
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.dp-chip .us-ico { width: 15px; height: 15px; }
+.dp-chip:hover { border-color: var(--us-primary); color: var(--us-primary); }
+.dp-chip:focus-visible { outline: 2px solid var(--us-primary); outline-offset: 2px; }
+.dp-chip.is-on { background: var(--us-primary); border-color: var(--us-primary); color: #fff; }
+.dp-chip-count { padding: 0.05rem 0.4rem; border-radius: var(--us-radius-pill); background: var(--us-surface-3); color: var(--us-text-2); font-size: 0.7rem; font-weight: 700; }
+.dp-chip.is-on .dp-chip-count { background: rgba(255, 255, 255, 0.22); color: #fff; }
+
+.dp-shelf { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
+
+/* Ressources : Module → documents */
+.dp-groups { display: grid; gap: 1.5rem; }
+.dp-group-head { --spine: var(--us-dept-0); display: flex; align-items: center; gap: 0.8rem; margin-bottom: 0.6rem; }
+.dp-group-head[data-dept="1"] { --spine: var(--us-dept-1); }
+.dp-group-head[data-dept="2"] { --spine: var(--us-dept-2); }
+.dp-group-head[data-dept="3"] { --spine: var(--us-dept-3); }
+.dp-group-spine { width: 6px; height: 40px; border-radius: 3px; background: var(--spine); flex: none; }
+.dp-group-head > div { min-width: 0; flex: 1; }
+.dp-group-code { font: 600 0.68rem/1 var(--us-font); letter-spacing: 0.08em; color: var(--us-muted); }
+.dp-group-head h2 { margin: 0.2rem 0 0; font: 600 1.1rem/1.2 var(--us-font-display); }
+.dp-group-head h2 a { color: var(--us-ink); text-decoration: none; }
+.dp-group-head h2 a:hover { color: var(--us-primary); }
+.dp-group-count { font-size: 0.78rem; color: var(--us-muted); white-space: nowrap; }
+
+/* Notes */
+.dp-section-title { margin: 0 0 0.75rem; font: 600 1.05rem/1.2 var(--us-font-display); color: var(--us-ink); }
+.dp-read { margin-top: 1.75rem; }
+.dp-read .us-note { opacity: 0.85; }
+
+.theme-study .dp-search input, .theme-study .dp-chip { background: #151827; border-color: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+.theme-study .dp-chip.is-on { background: var(--us-primary); color: #fff; }
+.theme-study .dp-group-head h2 a, .theme-study .dp-section-title { color: #f8fafc; }
+.theme-study .us-docs, .theme-study .us-book { background: #151827; border-color: rgba(148, 163, 184, 0.14); }
+.theme-study .us-doc-main strong, .theme-study .us-book-title { color: #f8fafc; }
+
+@media (max-width: 640px) {
+  .dp-search { flex: 1 1 100%; }
+  .dp-toolbar-end { margin-left: 0; }
+  .dp-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.25rem; width: 100%; }
+  .dp-chip { flex: none; }
+}
+@media (prefers-reduced-motion: reduce) { .dp-chip { transition: none; } }

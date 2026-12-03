@@ -16,6 +16,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from courses.models import (
+    Enrollment,
+    ExerciseItem,
+    ExerciseSeries,
     Choice,
     Course,
     CourseChapter,
@@ -29,6 +32,7 @@ from courses.models import (
 )
 from courses.programs import PROGRAM_LABELS, department_slug_for_level, ensure_departments
 
+from ._course_content import CONTENT
 from ._curriculum import CURRICULUM, DRAFT_CODES, STUDENTS, TEACHERS
 
 ADMIN_PASSWORD = "Admin@2024"
@@ -115,6 +119,9 @@ class Command(BaseCommand):
         for student in students:
             assign_modules_for_student(student)
 
+        self.stdout.write("Contenu pédagogique (ressources, quiz, séries, prérequis)…")
+        self.seed_course_content(courses)
+
         self.notify(
             students[0], "Bienvenue en 1A",
             "Les modules du tronc commun 1A vous ont été affectés automatiquement.",
@@ -159,6 +166,60 @@ class Command(BaseCommand):
             f"({'créé' if created else 'mis à jour'})"
         )
         return user
+
+    def seed_course_content(self, courses):
+        """Ressources, quiz et séries d'enseignant ; échéances recalculées à chaque exécution."""
+        now = timezone.localtime()  # échéances exprimées en heure locale (Africa/Tunis)
+        n_res = n_quiz = n_series = 0
+        for code, content in CONTENT.items():
+            course = courses[code]
+            chapters = {c.title: c for c in course.chapters.all()}
+            for req in content.get("requires", []):
+                course.required_courses.add(courses[req])
+            for order, (chapter, title, rtype, url) in enumerate(content.get("resources", []), start=10):
+                Resource.objects.update_or_create(
+                    course=course, title=title,
+                    defaults={"chapter": chapters.get(chapter), "resource_type": rtype,
+                              "url": url, "order": order, "is_visible": True},
+                )
+                n_res += 1
+            for order, (title, chapter, days, questions) in enumerate(content.get("quizzes", []), start=1):
+                quiz, created = Quiz.objects.get_or_create(
+                    course=course, title=title,
+                    defaults={"chapter": chapters.get(chapter), "description": f"Évaluation — {course.title}.",
+                              "duration_minutes": 20, "passing_score": 60, "is_published": True,
+                              "order": order, "created_by": course.instructor},
+                )
+                quiz.due_date = (now + timedelta(days=days)).replace(hour=10, minute=0, second=0, microsecond=0)
+                quiz.save(update_fields=["due_date"])
+                if created:
+                    for q_order, (text, choices) in enumerate(questions, start=1):
+                        q = Question.objects.create(quiz=quiz, text=text, points=1, order=q_order)
+                        for choice_text, ok in choices:
+                            Choice.objects.create(question=q, text=choice_text, is_correct=ok)
+                # Ce que la publication d'un quiz produit dans l'application : une note par étudiant inscrit
+                for enr in Enrollment.objects.filter(course=course).select_related("student"):
+                    Notification.objects.get_or_create(
+                        recipient=enr.student, title=f"Nouveau quiz — {course.code}",
+                        message=f"Le quiz « {quiz.title} » est disponible.",
+                        defaults={"level": Notification.Level.DEADLINE, "course": course,
+                                  "link": f"/quiz/{quiz.pk}/", "kind": Notification.Kind.QUIZ},
+                    )
+                n_quiz += 1
+            for order, (title, chapter, days, instructions, items) in enumerate(content.get("series", []), start=1):
+                series, created = ExerciseSeries.objects.get_or_create(
+                    course=course, title=title,
+                    defaults={"chapter": chapters[chapter], "instructions": instructions, "max_score": 20,
+                              "is_published": True, "order": order, "created_by": course.instructor},
+                )
+                series.due_date = (now + timedelta(days=days)).replace(hour=23, minute=59, second=0, microsecond=0)
+                series.save(update_fields=["due_date"])
+                if created:
+                    for i_order, (item_title, prompt) in enumerate(items, start=1):
+                        ExerciseItem.objects.create(series=series, title=item_title, prompt=prompt,
+                                                    max_points=10, order=i_order)
+                n_series += 1
+        self.stdout.write(f"  · {n_res} ressources, {n_quiz} quiz, {n_series} séries")
 
     def notify(self, user, title, message, level, link):
         Notification.objects.get_or_create(

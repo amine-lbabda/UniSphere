@@ -30,7 +30,8 @@ def _owned_course(request, pk):
 @login_required
 @student_required
 def student_certificates(request):
-    send_deadline_reminders()
+    # Les rappels d’échéance ne sont plus envoyés pendant une simple consultation :
+    # commande `manage.py send_deadline_reminders` ou bouton du Studio.
     certs = (
         Certificate.objects.filter(student=request.user)
         .select_related("course", "course__category")

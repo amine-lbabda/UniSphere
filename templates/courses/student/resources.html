@@ -1,45 +1,50 @@
 {% extends "layouts/student.html" %}
-{% block title %}Ressources — UniSphere{% endblock %}
+{% load static unisphere %}
+{% block title %}Ressources — Digital Student Desk{% endblock %}
 {% block page_title %}Ressources{% endblock %}
-{% block page_sub %}Bibliothèque numérique de vos modules{% endblock %}
+{% block page_sub %}{{ total }} document{{ total|pluralize }} de vos modules · {{ user_profile.academic_level }}{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}">{% endblock %}
 
 {% block content %}
-<div class="academic-page">
-  <div class="academic-page-head reveal-up">
-    <div>
-      <h2>Ma bibliothèque</h2>
-      <p>Ressources publiées pour votre parcours — ouvrir ou télécharger.</p>
-    </div>
-    <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">← Accueil</a>
-  </div>
-
-  <form method="get" class="desk-filter reveal-up" style="grid-template-columns:1.5fr 1fr auto;">
-    <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Rechercher une ressource…">
-    <select class="form-control" name="type">
-      <option value="">Tous les types</option>
-      {% for value, label in type_choices %}
-      <option value="{{ value }}" {% if type_filter == value %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
-    <button type="submit" class="desk-btn desk-btn-primary">Filtrer</button>
-  </form>
-
-  {% if items %}
-  <div class="library-grid reveal-up">
-    {% for item in items %}
-    {% with r=item.resource %}
-    <a class="library-book" data-type="{{ r.resource_type }}"
-       href="{% if r.url %}{{ r.url }}{% elif r.file %}{{ r.file.url }}{% else %}{{ item.course.get_absolute_url }}{% endif %}"
-       {% if r.url or r.file %}target="_blank" rel="noopener"{% endif %}>
-      <span class="lib-type">{{ r.get_resource_type_display }}</span>
-      <p class="lib-title">{{ r.title|truncatechars:32 }}</p>
-      <span class="lib-course">{{ item.course.code }}</span>
-    </a>
-    {% endwith %}
+<form method="get" class="dp-toolbar" role="search">
+  <label class="dp-search">
+    {% icon "search" %}
+    <span class="us-sr">Rechercher une ressource ou un module</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="Titre ou code de module…">
+  </label>
+  {% if type_filter %}<input type="hidden" name="type" value="{{ type_filter }}">{% endif %}
+  <nav class="dp-chips" aria-label="Filtrer par type">
+    <a href="?{% if q %}q={{ q|urlencode }}{% endif %}" class="dp-chip{% if not type_filter %} is-on{% endif %}"{% if not type_filter %} aria-current="true"{% endif %}>Tous</a>
+    {% for key, label in type_choices %}
+    <a href="?type={{ key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" class="dp-chip{% if type_filter == key %} is-on{% endif %}"{% if type_filter == key %} aria-current="true"{% endif %}>{% icon key|resource_icon %}{{ label }}</a>
     {% endfor %}
-  </div>
-  {% else %}
-  <div class="empty-state"><p>Aucune ressource pour votre parcours.</p></div>
-  {% endif %}
+  </nav>
+</form>
+
+{% if groups %}
+<div class="dp-groups">
+  {% for g in groups %}
+  <section class="dp-group" aria-labelledby="dp-g-{{ g.course.pk }}">
+    <header class="dp-group-head" data-dept="{{ g.course|dept_slot }}">
+      <span class="dp-group-spine" aria-hidden="true"></span>
+      <div>
+        <span class="dp-group-code">{{ g.course.code }}</span>
+        <h2 id="dp-g-{{ g.course.pk }}"><a href="{{ g.course.get_absolute_url }}">{{ g.course.title }}</a></h2>
+      </div>
+      <span class="dp-group-count">{{ g.resources|length }} document{{ g.resources|length|pluralize }}</span>
+    </header>
+    <ul class="us-docs is-compact">
+      {% for r in g.resources %}
+        {% include "partials/components/resource_doc.html" with r=r href=r.open_url external=True hide_state=True %}
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
 </div>
+{% elif q or type_filter %}
+  {% url 'courses:student_resources' as reset_url %}
+  {% include "partials/components/empty_state.html" with icon="search" title="Aucune ressource ne correspond" text="Essayez un autre mot ou retirez le filtre de type." action_url=reset_url action_label="Tout afficher" %}
+{% else %}
+  {% include "partials/components/empty_state.html" with icon="library" title="Votre bibliothèque est encore vide" text="Les documents publiés par vos enseignants apparaîtront ici, rangés par module." %}
+{% endif %}
 {% endblock %}

@@ -1,31 +1,46 @@
 {% extends layout %}
-{% block title %}Notifications — UniSphere{% endblock %}
-{% block page_title %}Notifications{% endblock %}
-{% block page_sub %}Alertes liées à votre espace{% endblock %}
+{% load static unisphere %}
+{% block title %}Notes — UniSphere{% endblock %}
+{% block page_title %}Notes{% endblock %}
+{% block page_sub %}{{ total }} note{{ total|pluralize }} · {{ unread_list|length }} non lue{{ unread_list|length|pluralize }}{% if active_kind %} dans ce filtre{% endif %}{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}">{% endblock %}
 
 {% block content %}
-{% if notifications %}
-<form method="post" action="{% url 'courses:front_notifications_read_all' %}" style="margin-bottom:1rem;">
-  {% csrf_token %}
-  <button type="submit" class="btn btn-secondary btn-sm">Tout marquer comme lu</button>
-</form>
-<ul class="notif-list reveal">
-  {% for n in notifications %}
-  <li class="notif-item {% if not n.is_read %}unread{% endif %}">
-    <span class="notif-dot {{ n.level }}"></span>
-    <div style="flex:1;">
-      <strong>{{ n.title }}</strong>
-      <p style="margin:0.25rem 0;color:var(--slate);font-size:0.92rem;">{{ n.message }}</p>
-      <small style="color:var(--slate);">{{ n.created_at|date:"d/m/Y H:i" }}</small>
+<div class="dp-toolbar">
+  {% if kinds %}
+  <nav class="dp-chips" aria-label="Filtrer par type de note">
+    <a href="{% url 'courses:front_notifications' %}" class="dp-chip{% if not active_kind %} is-on{% endif %}"{% if not active_kind %} aria-current="true"{% endif %}>Toutes</a>
+    {% for key, label, count in kinds %}
+    <a href="?kind={{ key }}" class="dp-chip{% if active_kind == key %} is-on{% endif %}"{% if active_kind == key %} aria-current="true"{% endif %}>{% icon key|note_icon %}{{ label }}<span class="dp-chip-count">{{ count }}</span></a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% if unread_list %}
+  <form method="post" action="{% url 'courses:front_notifications_read_all' %}" class="dp-toolbar-end">
+    {% csrf_token %}
+    <button type="submit" class="us-btn us-btn-ghost">Tout marquer comme lu</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if unread_list or read_list %}
+  {% if unread_list %}
+  <section aria-labelledby="dp-unread">
+    <h2 class="dp-section-title" id="dp-unread">Non lues</h2>
+    <div class="us-notes">
+      {% for n in unread_list %}{% include "partials/components/note.html" with n=n actionable=True %}{% endfor %}
     </div>
-    <form method="post" action="{% url 'courses:front_notification_read' n.pk %}">
-      {% csrf_token %}
-      <button type="submit" class="btn btn-sm btn-secondary">{% if n.link %}Ouvrir{% else %}Lu{% endif %}</button>
-    </form>
-  </li>
-  {% endfor %}
-</ul>
+  </section>
+  {% endif %}
+  {% if read_list %}
+  <section aria-labelledby="dp-read" class="dp-read">
+    <h2 class="dp-section-title" id="dp-read">Déjà lues</h2>
+    <div class="us-notes">
+      {% for n in read_list %}{% include "partials/components/note.html" with n=n actionable=True %}{% endfor %}
+    </div>
+  </section>
+  {% endif %}
 {% else %}
-<div class="empty-state"><div class="icon">🔔</div><p>Aucune notification.</p></div>
+  {% include "partials/components/empty_state.html" with icon="bell" title="Aucune note" text="Les annonces, nouveaux quiz, résultats et jalons de vos modules arriveront ici." %}
 {% endif %}
 {% endblock %}
