@@ -1,15 +1,6 @@
 {% extends "layouts/app_shell.html" %}
 {% load static %}
 {% block body_class %}space-admin{% endblock %}
-{% block space_label %}Academic Control Center{% endblock %}
-{% block brand_url %}{% url 'courses:admin_dashboard' %}{% endblock %}
-
-{% block pre_shell %}
-<div class="living-bg" aria-hidden="true">
-  <span class="b1"></span><span class="b2"></span><span class="b3"></span>
-</div>
-<button type="button" class="studio-nav-backdrop" id="studio-nav-backdrop" aria-label="Fermer le menu"></button>
-{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/academic-studio.css' %}">
@@ -23,59 +14,7 @@
 {% block admin_css %}{% endblock %}
 {% endblock %}
 
-{% block nav_toggle %}
-<button type="button" class="studio-nav-toggle" id="studio-nav-toggle" aria-controls="app-sidebar" aria-expanded="false" aria-label="Ouvrir le menu">
-  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-    <path d="M4 7h16M4 12h16M4 17h16"/>
-  </svg>
-</button>
-{% endblock %}
-
-{% block sidebar %}
-<p class="nav-section-label">Academic Control Center</p>
-<a href="{% url 'courses:admin_dashboard' %}" class="{% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">📊</span> Tableau de bord
-</a>
-<a href="{% url 'courses:admin_users' %}" class="{% if 'admin_user' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">👥</span> Utilisateurs
-</a>
-<a href="{% url 'courses:admin_courses' %}" class="{% if 'admin_course' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">📚</span> Modules
-</a>
-<a href="{% url 'courses:admin_resources' %}" class="{% if 'admin_resource' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">📁</span> Ressources
-</a>
-<a href="{% url 'courses:admin_quizzes' %}" class="{% if 'admin_quiz' in request.resolver_match.url_name or 'admin_question' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">📝</span> Quiz
-</a>
-<a href="{% url 'courses:admin_enrollments' %}" class="{% if request.resolver_match.url_name == 'admin_enrollments' %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">🔗</span> Inscriptions
-</a>
-<a href="{% url 'courses:admin_categories' %}" class="{% if 'admin_categor' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">🏷️</span> Départements
-</a>
-<a href="{% url 'courses:admin_notifications' %}" class="{% if request.resolver_match.url_name == 'admin_notifications' %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">📣</span> Diffusion
-</a>
-<div class="side-divider" aria-hidden="true"></div>
-<p class="nav-section-label">Compte</p>
-<a href="{% url 'courses:profile' %}" class="{% if 'profile' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">👤</span> Profil
-</a>
-<a href="{% url 'courses:back_dashboard' %}">
-  <span class="nav-ico" aria-hidden="true">🎓</span> Academic Studio
-</a>
-<a href="/admin/" target="_blank" rel="noopener">
-  <span class="nav-ico" aria-hidden="true">⚙️</span> Django Admin
-</a>
-{% endblock %}
-
-{% block top_actions %}
-{% block admin_actions %}{% endblock %}
-<button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
-  <span aria-hidden="true">🌙</span> Mode nuit
-</button>
-{% endblock %}
+{% block top_actions %}{% block admin_actions %}{% endblock %}{% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'js/theme.js' %}"></script>

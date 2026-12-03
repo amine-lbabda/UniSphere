@@ -1,0 +1,25 @@
+{% load unisphere %}
+{% comment %}
+Class Folder — une classe est un contenant de modules.
+  {% include "partials/components/folder.html" with card=card href=url %}
+  card : code, label, course_count, student_count, chapter_count, readiness (facultatif), spines (liste de dept slots, facultatif)
+{% endcomment %}
+<a class="us-folder" href="{{ href }}" aria-label="Classe {{ card.code }} — {{ card.course_count }} module{{ card.course_count|pluralize }}, {{ card.student_count }} étudiant{{ card.student_count|pluralize }}">
+  <span class="us-folder-tab" aria-hidden="true">{% icon "folder" %} Classe</span>
+  {% if card.spines %}
+  <span class="us-folder-spines" aria-hidden="true">{% for s in card.spines|slice:":6" %}<span data-dept="{{ s }}" style="height:{% cycle '22' '17' '20' '15' '19' '16' %}px"></span>{% endfor %}</span>
+  {% endif %}
+  <span class="us-folder-code">{{ card.code }}</span>
+  <span class="us-folder-label">{{ card.label }}</span>
+  <span class="us-folder-facts">
+    <span><b>{{ card.course_count }}</b> module{{ card.course_count|pluralize }}</span>
+    <span><b>{{ card.student_count }}</b> étudiant{{ card.student_count|pluralize }}</span>
+    {% if card.chapter_count is not None %}<span><b>{{ card.chapter_count }}</b> chapitre{{ card.chapter_count|pluralize }}</span>{% endif %}
+  </span>
+  <span class="us-folder-foot">
+    {% if card.readiness is not None and card.course_count %}
+    <span class="us-folder-ready" title="Préparation moyenne du contenu"><i><b style="width:{{ card.readiness }}%"></b></i>{{ card.readiness }} % prêt</span>
+    {% else %}<span class="us-folder-ready is-muted">Aucun module</span>{% endif %}
+    <span class="us-folder-cta">Ouvrir {% icon "chevron-right" %}</span>
+  </span>
+</a>

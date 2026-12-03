@@ -86,3 +86,10 @@
 .space-student { --us-accent: var(--us-role-student); }
 .space-teacher { --us-accent: var(--us-role-teacher); }
 .space-admin { --us-accent: var(--us-role-admin); }
+
+/* Transitions de page entre documents : activées sur toutes les pages
+   (publiques et espaces) pour que chaque navigation ait les deux côtés. */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+}

@@ -389,3 +389,107 @@ class HonestProgressTests(BaseFixture):
         self.assertTrue(prerequisites_status(self.student, course_2)["ok"])
         self.quiz()  # le prérequis devient mesurable et n'est pas encore réussi
         self.assertFalse(prerequisites_status(self.student, course_2)["ok"])
+
+
+# ─── Phase 3 : coquille, contexte académique, composants ─────────────────
+from django.template.loader import render_to_string  # noqa: E402
+
+from .models import Notification, infer_notification_kind  # noqa: E402
+
+
+class ShellContextTests(BaseFixture):
+    def test_teacher_course_page_is_situated_in_its_class(self):
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:back_course_detail", args=[self.course_1a.pk]))
+        self.assertEqual(resp.context["us_space"], "teacher")
+        labels = [c["label"] for c in resp.context["us_trail"]]
+        self.assertEqual(labels, ["Mes classes", "1A"])
+        self.assertEqual(resp.context["us_current"], self.course_1a.title)
+        active = [it["label"] for s in resp.context["us_nav"] for it in s["items"] if it["active"]]
+        self.assertEqual(active, ["Mes classes"])
+        self.assertEqual(resp.context["us_quick_action"]["label"], "Créer un module en 1A")
+        self.assertContains(resp, 'class="us-context"')
+
+    def test_teacher_section_inside_course(self):
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:back_course_builder", args=[self.course_1a.pk]))
+        self.assertEqual([c["label"] for c in resp.context["us_trail"]], ["Mes classes", "1A", self.course_1a.title])
+        self.assertEqual(resp.context["us_current"], "Éditeur")
+
+    def test_quick_action_without_class_points_to_my_classes(self):
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:back_dashboard"))
+        self.assertEqual(resp.context["us_quick_action"]["url"], reverse("courses:back_course_list"))
+
+    def test_student_module_page_context(self):
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:front_detail", args=[self.course_1a.slug]))
+        self.assertEqual(resp.context["us_space"], "student")
+        self.assertEqual([c["label"] for c in resp.context["us_trail"]], ["Mes modules"])
+        active = [it["label"] for s in resp.context["us_nav"] for it in s["items"] if it["active"]]
+        self.assertEqual(active, ["Mes modules"])
+
+    def test_student_nav_has_no_teacher_entries(self):
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:student_dashboard"))
+        urls = [it["url"] for s in resp.context["us_nav"] for it in s["items"]]
+        self.assertFalse(any(u.startswith("/back/") or u.startswith("/console/") for u in urls))
+        self.assertIsNone(resp.context["us_quick_action"])
+
+    def test_admin_user_page_context_and_unread_badge(self):
+        Notification.objects.create(recipient=self.admin, title="Info", message="m")
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("courses:admin_user_detail", args=[self.teacher.pk]))
+        self.assertEqual(resp.context["us_space"], "admin")
+        self.assertEqual([c["label"] for c in resp.context["us_trail"]], ["Utilisateurs"])
+        resp = self.client.get(reverse("courses:back_dashboard"))  # admin dans le Studio
+        badges = [it["badge"] for s in resp.context["us_nav"] for it in s["items"] if it["badge"]]
+        self.assertEqual(badges, [1])
+
+
+class ComponentRenderTests(BaseFixture):
+    def test_components_render_with_real_objects(self):
+        res = Resource.objects.create(
+            course=self.course_1a, title="Slides", resource_type=Resource.ResourceType.PDF,
+            url="https://example.com",
+        )
+        note = Notification.objects.create(recipient=self.student_1a, title="Nouveau quiz — ALG1", message="m")
+        html = render_to_string("partials/components/book.html", {"course": self.course_1a, "href": "/x/"})
+        self.assertIn("ALG1", html)
+        self.assertIn('data-family="grid"', html)
+        html = render_to_string("partials/components/folder.html", {
+            "card": {"code": "1A", "label": "1A", "course_count": 2, "student_count": 3,
+                     "chapter_count": 4, "readiness": 60, "spines": [0, 1]}, "href": "/y/"})
+        self.assertIn("60 % prêt", html)
+        html = render_to_string("partials/components/note.html", {"n": note})
+        self.assertIn('data-kind="quiz"', html)
+        html = render_to_string("partials/components/resource_doc.html", {"r": res, "href": "/z/"})
+        self.assertIn("Lire", html)
+        html = render_to_string("partials/components/empty_state.html", {"title": "Vide", "icon": "books"})
+        self.assertIn("Vide", html)
+        self.assertNotIn("us-btn", html)  # pas d'action fournie → pas de bouton
+
+
+class NotificationKindTests(BaseFixture):
+    def test_kind_is_inferred_from_title_prefix(self):
+        cases = {
+            "Nouveau quiz — INF101": "quiz",
+            "Résultat quiz — CC": "result",
+            "Certificat — INF101": "milestone",
+            "Nouvelle ressource — INF101": "resource",
+            "Nouveau module — INF101": "module",
+            "Bienvenue en 1A": "announcement",
+            "Autre chose": "info",
+        }
+        for title, kind in cases.items():
+            self.assertEqual(infer_notification_kind(title), kind, title)
+        n = Notification.objects.create(recipient=self.student_1a, title="Quiz publié — X", message="m")
+        self.assertEqual(n.kind, "quiz")
+
+    def test_admin_broadcast_is_an_announcement(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("courses:admin_notifications"),
+                         {"title": "Fermeture", "message": "Campus fermé lundi", "audience": "students"})
+        kinds = set(Notification.objects.filter(title="Fermeture").values_list("kind", flat=True))
+        self.assertEqual(kinds, {"announcement"})

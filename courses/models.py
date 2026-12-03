@@ -785,12 +785,56 @@ class Certificate(models.Model):
         return reverse("courses:student_certificate_detail", kwargs={"pk": self.pk})
 
 
+def infer_notification_kind(title="", level="", link=""):
+    """
+    Déduit le type d'une note à partir des préfixes de titre utilisés par
+    UniSphere (« Nouveau quiz — », « Certificat — »…). Sert au rétro-remplissage
+    et de filet de sécurité quand un appelant ne précise pas `kind`.
+    """
+    t = (title or "").strip().lower()
+    rules = [
+        (("certificat",), "milestone"),
+        (("résultat quiz", "correction"), "result"),
+        (("rappel", "échéance"), "deadline"),
+        (("nouveau quiz", "quiz publié"), "quiz"),
+        (("nouvelle ressource",), "resource"),
+        (("rendu reçu", "série"), "exercise"),
+        (("nouveau module", "module affecté"), "module"),
+        (("bienvenue",), "announcement"),
+    ]
+    for prefixes, kind in rules:
+        if t.startswith(prefixes):
+            return kind
+    if level == "deadline" and "/quiz/" in (link or ""):
+        return "deadline"
+    return "info"
+
+
 class Notification(models.Model):
     class Level(models.TextChoices):
         INFO = "info", "Info"
         SUCCESS = "success", "Succès"
         WARNING = "warning", "Alerte"
         DEADLINE = "deadline", "Échéance"
+
+    class Kind(models.TextChoices):
+        MODULE = "module", "Module"
+        RESOURCE = "resource", "Ressource"
+        QUIZ = "quiz", "Quiz"
+        EXERCISE = "exercise", "Exercice"
+        DEADLINE = "deadline", "Échéance"
+        RESULT = "result", "Résultat"
+        MILESTONE = "milestone", "Jalon"
+        ANNOUNCEMENT = "announcement", "Annonce"
+        INFO = "info", "Information"
+
+    kind = models.CharField(
+        "Type",
+        max_length=20,
+        choices=Kind.choices,
+        blank=True,
+        help_text="Type de note académique (déduit du titre si vide).",
+    )
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -823,6 +867,11 @@ class Notification(models.Model):
 
     def __str__(self):
         return self.title
+
+    def save(self, *args, **kwargs):
+        if not self.kind:
+            self.kind = infer_notification_kind(self.title, self.level, self.link)
+        super().save(*args, **kwargs)
 
 
 class TeacherProgramAssignment(models.Model):

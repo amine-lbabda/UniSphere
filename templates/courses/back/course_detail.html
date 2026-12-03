@@ -8,17 +8,6 @@
 <a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-secondary btn-sm">Aperçu</a>
 {% endblock %}
 
-{% block breadcrumbs %}
-<nav class="studio-crumbs" aria-label="Fil d’Ariane">
-  <a href="{% url 'courses:back_dashboard' %}">Tableau de bord</a>
-  <span aria-hidden="true">/</span>
-  <a href="{% url 'courses:back_course_list' %}">Mes classes</a>
-  <span aria-hidden="true">/</span>
-  <a href="{% url 'courses:back_course_list' %}?level={{ course.level }}">{{ course.get_level_display }}</a>
-  <span aria-hidden="true">/</span>
-  <span aria-current="page">{{ course.title }}</span>
-</nav>
-{% endblock %}
 
 {% block content %}
 {% csrf_token %}

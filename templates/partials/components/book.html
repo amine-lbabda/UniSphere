@@ -1,0 +1,35 @@
+{% load unisphere %}
+{% comment %}
+Academic Book — représentation unique d'un module.
+  {% include "partials/components/book.html" with course=c href=url progress=prog variant="student" %}
+  variant : student (progression) · teacher (état + préparation) · admin (enseignant)
+  progress : dict de _module_progress (facultatif) · ready : préparation 0–100 (enseignant)
+{% endcomment %}
+<a class="us-book" href="{{ href }}" data-dept="{{ course|dept_slot }}"
+   aria-label="{{ course.code }} — {{ course.title }}, classe {{ course.level }}{% if progress and progress.measurable %}, progression {{ progress.percent }} %{% endif %}">
+  <span class="us-book-ribbon" aria-hidden="true"></span>
+  <span class="us-book-face" data-family="{{ course.code|subject_family }}" aria-hidden="true">
+    {% if course.cover %}<img src="{{ course.cover.url }}" alt="" loading="lazy">{% endif %}
+  </span>
+  <span class="us-book-body">
+    <span class="us-book-code">{{ course.code }}</span>
+    <span class="us-book-title">{{ course.title }}</span>
+    {% if variant == "teacher" %}
+      <span class="us-book-state" data-state="{{ course.studio_state }}">{{ course.studio_state_label }}</span>
+      {% if ready is not None %}<span class="us-book-bar" title="Préparation du contenu"><i style="width:{{ ready }}%"></i></span>{% endif %}
+    {% elif variant == "admin" %}
+      <span class="us-book-owner">{{ course.instructor.get_full_name|default:course.instructor.username }}</span>
+    {% elif progress %}
+      {% if progress.measurable %}
+      <span class="us-book-bar" data-done="{% if progress.percent >= 100 %}1{% endif %}"><i style="width:{{ progress.percent }}%"></i></span>
+      <span class="us-book-progress">{{ progress.label }} · {{ progress.percent }} %</span>
+      {% else %}
+      <span class="us-book-progress is-muted">{{ progress.label }}</span>
+      {% endif %}
+    {% endif %}
+    <span class="us-book-meta">
+      <span><b>{{ course.level }}</b>{% if course.chapter_count is not None %} · {{ course.chapter_count }} chapitre{{ course.chapter_count|pluralize }}{% endif %}</span>
+      <span class="us-book-cta">Ouvrir {% icon "chevron-right" %}</span>
+    </span>
+  </span>
+</a>

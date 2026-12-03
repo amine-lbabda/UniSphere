@@ -8,19 +8,6 @@
 <a href="{% url 'courses:back_course_builder' course.pk %}" class="btn btn-secondary btn-sm">Éditeur</a>
 {% endblock %}
 
-{% block breadcrumbs %}
-<nav class="studio-crumbs" aria-label="Fil d’Ariane">
-  <a href="{% url 'courses:back_dashboard' %}">Tableau de bord</a>
-  <span aria-hidden="true">/</span>
-  <a href="{% url 'courses:back_course_detail' course.pk %}">{{ course.title }}</a>
-  <span aria-hidden="true">/</span>
-  <a href="{% url 'courses:back_course_builder' course.pk %}">Éditeur</a>
-  <span aria-hidden="true">/</span>
-  <a href="{% url 'courses:back_chapter_detail' chapter.pk %}">{{ chapter.title }}</a>
-  <span aria-hidden="true">/</span>
-  <span aria-current="page">Modifier</span>
-</nav>
-{% endblock %}
 
 {% block teacher_css %}
 <link rel="stylesheet" href="{% static 'css/course-builder.css' %}">

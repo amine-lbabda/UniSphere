@@ -93,7 +93,8 @@ def _wants_json(request):
     )
 
 
-def _notify(recipient, title, message, level=Notification.Level.INFO, link="", course=None):
+def _notify(recipient, title, message, level=Notification.Level.INFO, link="", course=None, kind=""):
+    # `kind` vide : déduit du titre par Notification.save()
     return Notification.objects.create(
         recipient=recipient,
         title=title,
@@ -101,6 +102,7 @@ def _notify(recipient, title, message, level=Notification.Level.INFO, link="", c
         level=level,
         link=link,
         course=course,
+        kind=kind,
     )
 
 
