@@ -4,15 +4,45 @@
 {% block page_title %}Academic Studio{% endblock %}
 {% block page_sub %}Build, organize and publish your academic content{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_create' %}" class="btn btn-primary btn-sm btn-glow">+ Create course</a>
+<a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary btn-sm">My Classes</a>
+<a href="{% url 'courses:back_course_list' %}" class="btn btn-primary btn-sm btn-glow">+ Create course</a>
+{% endblock %}
+
+{% block breadcrumbs %}
+<nav class="studio-crumbs" aria-label="Breadcrumb">
+  <span aria-current="page">Dashboard</span>
+</nav>
 {% endblock %}
 
 {% block content %}
 <header class="studio-hero reveal">
   <p class="studio-eyebrow">UniSphere · Academic Studio</p>
-  <h2 class="studio-greeting">{{ greeting }}, {{ professor_name }} 👋</h2>
-  <p class="studio-lead">Create → Organize → Preview → Schedule → Publish → Monitor</p>
+  <h2 class="studio-greeting">{{ greeting }}, {{ professor_name }}</h2>
+  <p class="studio-lead">Your teaching workspace — pick a class, build a course, then publish to students.</p>
 </header>
+
+<section class="studio-start reveal" aria-label="Getting started">
+  <h3 class="studio-start-title">How to work here</h3>
+  <ol class="studio-start-steps">
+    <li>
+      <strong>1. Open a class</strong>
+      <span>Go to <a href="{% url 'courses:back_course_list' %}">My Classes</a> and choose a programme assigned to you.</span>
+    </li>
+    <li>
+      <strong>2. Create or open a course</strong>
+      <span>Add a course inside that class, then open it to manage content.</span>
+    </li>
+    <li>
+      <strong>3. Organize → Preview → Publish</strong>
+      <span>Use the Course Builder for chapters &amp; resources, preview as a student, then publish.</span>
+    </li>
+  </ol>
+  <div class="studio-start-actions">
+    <a href="{% url 'courses:back_course_list' %}" class="btn btn-primary">Go to My Classes</a>
+    <a href="{% url 'courses:back_resource_library' %}" class="btn btn-ghost">Resource Library</a>
+    <a href="{% url 'courses:back_quizzes' %}" class="btn btn-ghost">Quiz Center</a>
+  </div>
+</section>
 
 <section class="studio-kpi-row" aria-label="Key metrics">
   <article class="studio-kpi reveal" data-accent="courses" data-tilt>

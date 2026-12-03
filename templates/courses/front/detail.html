@@ -30,10 +30,10 @@
   </div>
 </div>
 {% elif is_student_view %}
-<div class="manual">
+<div class="manual learn-course">
   <header class="manual-cover reveal-up" style="background:linear-gradient(135deg, {{ course.category.color|default:'#3730a3' }} 0%, #5b5ce2 48%, #0891b2 100%);">
     <div>
-      <div class="manual-kicker">{% if is_preview %}Student Preview · Academic Manual{% else %}Academic Manual{% endif %}</div>
+      <div class="manual-kicker">{% if is_preview %}Student Preview{% else %}Parcours d’apprentissage{% endif %}</div>
       <h1>{{ course.title }}</h1>
       {% if course.short_description %}<p>{{ course.short_description }}</p>{% endif %}
       <div class="manual-chips">
@@ -42,6 +42,18 @@
         {% if course.category %}<span class="manual-chip">{{ course.category.name }}</span>{% endif %}
         <span class="manual-chip">{{ course.instructor.get_full_name|default:course.instructor.username }}</span>
       </div>
+      {% if learning_path and learning_path.next_step and not is_preview %}
+      <div class="learn-continue">
+        <a class="desk-btn desk-btn-primary" href="{{ learning_path.next_step.url }}" {% if learning_path.next_step.external %}target="_blank" rel="noopener"{% endif %}>
+          Continuer → {{ learning_path.next_step.label }}
+        </a>
+        <span class="learn-continue-hint">{{ learning_path.next_step.chapter }}</span>
+      </div>
+      {% elif learning_path and learning_path.certificate and not is_preview %}
+      <div class="learn-continue">
+        <a class="desk-btn desk-btn-primary" href="{% url 'courses:student_certificate_detail' learning_path.certificate.pk %}">Voir mon certificat</a>
+      </div>
+      {% endif %}
     </div>
     {% if module_progress %}
     <div class="manual-ring" style="--score: {{ module_progress.percent }}%;" aria-label="Progression {{ module_progress.percent }}%">
@@ -50,59 +62,206 @@
     {% endif %}
   </header>
 
+  <nav class="learn-jump reveal-up" aria-label="Sections du cours">
+    <a href="#chapters" class="is-primary">Ressources à ouvrir</a>
+    <a href="#series">Séries d’exercices</a>
+    <a href="#quizzes">Quiz</a>
+    <a href="#practice">Entraînement IA</a>
+    <a href="#overview">Présentation</a>
+    {% if not is_preview %}<a href="{% url 'courses:student_course_assistant' course.slug %}">Assistant</a>{% endif %}
+  </nav>
+
   <div class="manual-layout">
     <article class="manual-main">
-      <section class="manual-section reveal-up" id="overview">
-        <h2><span class="sec-ico" aria-hidden="true">◎</span> Course Overview</h2>
-        <div class="manual-prose">{{ course.description }}</div>
-      </section>
+      <section class="manual-section reveal-up" id="chapters">
+        <h2><span class="sec-ico" aria-hidden="true">▣</span> Ressources à ouvrir</h2>
+        <p class="learn-inline-howto">
+          Ouvrez chaque ressource ci-dessous (bouton <strong>Ouvrir</strong>), puis validez avec le quiz.
+        </p>
 
-      {% if course.prerequisites %}
-      <section class="manual-section reveal-up">
-        <h2><span class="sec-ico" aria-hidden="true">※</span> Prérequis</h2>
-        <div class="manual-prose">{{ course.prerequisites }}</div>
-      </section>
-      {% endif %}
-
-      <section class="manual-section reveal-up" id="resources">
-        <h2><span class="sec-ico" aria-hidden="true">▣</span> Resources</h2>
-        {% if resource_groups or unassigned_resources %}
-          {% for group in resource_groups %}
-          <div class="preview-chapter">
-            <p class="preview-chapter-title">Chapter · {{ group.title }}</p>
-            <div class="resource-visual-list">
-              {% for r in group.resources %}
-              {% include "courses/partials/resource_visual_row.html" with r=r %}
-              {% endfor %}
-            </div>
-          </div>
-          {% endfor %}
-          {% if unassigned_resources %}
-          <div class="preview-chapter">
-            {% if resource_groups %}<p class="preview-chapter-title">More resources</p>{% endif %}
-            <div class="resource-visual-list">
-              {% for r in unassigned_resources %}
-              {% include "courses/partials/resource_visual_row.html" with r=r %}
-              {% endfor %}
-            </div>
-          </div>
-          {% endif %}
-        {% elif visible_resources %}
-        <div class="resource-visual-list">
+        {% if visible_resources %}
+        <div class="learn-todo" aria-label="Liste des ressources">
           {% for r in visible_resources %}
-          {% include "courses/partials/resource_visual_row.html" with r=r %}
+          <div class="learn-todo-item">
+            <span class="learn-todo-n">{{ forloop.counter }}</span>
+            <div class="learn-todo-body">
+              <strong>{{ r.title }}</strong>
+              <small>{{ r.get_resource_type_display }}{% if r.chapter %} · {{ r.chapter.title }}{% endif %}</small>
+            </div>
+            {% if r.url %}
+            <a href="{{ r.url }}" target="_blank" rel="noopener" class="desk-btn desk-btn-primary">Ouvrir</a>
+            {% elif r.file %}
+            <a href="{{ r.file.url }}" target="_blank" class="desk-btn desk-btn-primary">Ouvrir</a>
+            {% endif %}
+          </div>
           {% endfor %}
         </div>
+        {% endif %}
+
+        {% if learning_path and learning_path.chapter_blocks %}
+          {% for block in learning_path.chapter_blocks %}
+          <article class="learn-chapter {% if block.done %}is-done{% endif %}" id="chapter-{{ block.chapter.pk }}">
+            <header class="learn-chapter-head">
+              <span class="learn-chapter-index">Chapitre {{ block.index }}</span>
+              <h3>{{ block.title }}</h3>
+              {% if block.done %}<span class="learn-badge">Terminé</span>{% endif %}
+            </header>
+            {% if block.summary %}
+            <div class="learn-summary">
+              <strong>Résumé</strong>
+              <p>{{ block.summary }}</p>
+            </div>
+            {% endif %}
+            {% if block.resources %}
+            <div class="resource-visual-list">
+              {% for r in block.resources %}
+              {% include "courses/partials/resource_visual_row.html" with r=r step_n=forloop.counter %}
+              {% endfor %}
+            </div>
+            {% else %}
+            <p class="help">Pas encore de ressource dans ce chapitre.</p>
+            {% endif %}
+            {% if block.quiz_cards %}
+            <div class="learn-chapter-quizzes">
+              {% for item in block.quiz_cards %}
+              <div class="manual-quiz">
+                <header>
+                  <div>
+                    <strong>{{ item.quiz.title }}</strong>
+                    <p>
+                      {{ item.quiz.question_count }} question{{ item.quiz.question_count|pluralize }}
+                      · seuil {{ item.quiz.passing_score }}%
+                      {% if item.attempt %} · dernier score {{ item.attempt.score }}%{% endif %}
+                    </p>
+                  </div>
+                  {% if is_preview %}
+                  <a href="{% url 'courses:back_quiz_preview' item.quiz.pk %}" class="desk-btn desk-btn-primary">Preview</a>
+                  {% else %}
+                  <a href="{% url 'courses:front_quiz_take' item.quiz.pk %}" class="desk-btn desk-btn-primary">{% if item.done %}Refaire{% else %}Passer le quiz{% endif %}</a>
+                  {% endif %}
+                </header>
+              </div>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </article>
+          {% endfor %}
+        {% endif %}
+
+        {% if learning_path and learning_path.unassigned_resources %}
+        <article class="learn-chapter">
+          <header class="learn-chapter-head">
+            <span class="learn-chapter-index">Contenu</span>
+            <h3>Autres ressources</h3>
+          </header>
+          <div class="resource-visual-list">
+            {% for r in learning_path.unassigned_resources %}
+            {% include "courses/partials/resource_visual_row.html" with r=r step_n=forloop.counter %}
+            {% endfor %}
+          </div>
+        </article>
+        {% endif %}
+
+        {% if not learning_path or not learning_path.has_content %}
+        <div class="empty-state" style="margin:0;">
+          <div class="icon">📘</div>
+          <p><strong>Ce cours n’a pas encore de contenu étudiable.</strong></p>
+          <p>L’enseignant doit ajouter des chapitres / ressources et publier un quiz dans Academic Studio.</p>
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="manual-section reveal-up" id="overview">
+        <h2><span class="sec-ico" aria-hidden="true">◎</span> Présentation</h2>
+        <div class="manual-prose">{{ course.description }}</div>
+        {% if course.required_courses.all or course.prerequisites %}
+        <h3 style="margin-top:1.25rem;font-size:1rem;">Prérequis</h3>
+        {% if course.required_courses.all %}
+        <ul>
+          {% for req in course.required_courses.all %}
+          <li><a href="{{ req.get_absolute_url }}">{{ req.code }} — {{ req.title }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if course.prerequisites %}
+        <div class="manual-prose">{{ course.prerequisites }}</div>
+        {% endif %}
+        {% endif %}
+      </section>
+
+      <section class="manual-section reveal-up" id="series">
+        <h2><span class="sec-ico" aria-hidden="true">✎</span> Séries d’exercices (après chapitre)</h2>
+        <p class="learn-inline-howto">Après avoir étudié un chapitre, ouvrez sa série, faites les exercices, puis soumettez votre travail (texte, PDF, image…).</p>
+        {% if chapter_series %}
+          {% for row in chapter_series %}
+          <div class="manual-quiz">
+            <header>
+              <div>
+                <strong>{{ row.series.title }}</strong>
+                <p>
+                  Chapitre {{ row.series.chapter.title }}
+                  · /{{ row.series.max_score }}
+                  {% if row.submission %} · {{ row.submission.get_status_display }}{% if row.submission.score is not None %} · {{ row.submission.score }}/{{ row.series.max_score }}{% endif %}{% else %} · Pas encore commencé{% endif %}
+                </p>
+              </div>
+              {% if is_preview %}
+              <span class="help">Preview</span>
+              {% else %}
+              <a href="{% url 'courses:student_series_detail' row.series.pk %}" class="desk-btn desk-btn-primary">Ouvrir / Rendre</a>
+              {% endif %}
+            </header>
+          </div>
+          {% endfor %}
         {% else %}
-        <p style="color:var(--desk-muted);">Aucune ressource disponible pour votre parcours.</p>
+        <p style="color:var(--desk-muted);">Aucune série publiée pour l’instant. L’enseignant peut en générer depuis chaque chapitre (Academic Studio).</p>
+        {% endif %}
+      </section>
+
+      <section class="manual-section reveal-up" id="practice">
+        <h2><span class="sec-ico" aria-hidden="true">◇</span> Entraînement IA</h2>
+        <p class="learn-inline-howto">
+          Générez un quiz d’entraînement à partir du contenu de ce cours.
+          Il ne compte pas dans la note officielle — uniquement pour progresser.
+        </p>
+        {% if not is_preview and enrolled %}
+        <form method="post" action="{% url 'courses:student_generate_practice_quiz' course.slug %}" class="learn-practice-form">
+          {% csrf_token %}
+          {% if learning_path and learning_path.chapter_blocks %}
+          <label for="practice-chapter">Chapitre ciblé (optionnel)</label>
+          <select id="practice-chapter" name="chapter">
+            <option value="">Tout le module</option>
+            {% for block in learning_path.chapter_blocks %}
+            <option value="{{ block.chapter.pk }}">{{ block.title }}</option>
+            {% endfor %}
+          </select>
+          {% endif %}
+          <button type="submit" class="desk-btn desk-btn-primary">Générer un quiz d’entraînement</button>
+        </form>
+        {% elif is_preview %}
+        <p class="help">Disponible pour les étudiants inscrits.</p>
+        {% else %}
+        <p class="help">Inscrivez-vous au module pour générer un entraînement.</p>
+        {% endif %}
+        {% if practice_quizzes %}
+        <div style="margin-top:1rem;">
+          <p class="help" style="margin-bottom:0.5rem;">Vos derniers entraînements :</p>
+          {% for q in practice_quizzes %}
+          <div class="manual-quiz">
+            <header>
+              <div><strong>{{ q.title }}</strong><p>{{ q.question_count }} questions · {{ q.created_at|date:"d/m H:i" }}</p></div>
+              <a href="{% url 'courses:front_quiz_take' q.pk %}" class="desk-btn desk-btn-ghost">Refaire</a>
+            </header>
+          </div>
+          {% endfor %}
+        </div>
         {% endif %}
       </section>
 
       <section class="manual-section reveal-up" id="quizzes">
-        <h2><span class="sec-ico" aria-hidden="true">✎</span> Quizzes</h2>
-        {% if quiz_cards %}
-          {% for item in quiz_cards %}
-          <div class="manual-quiz {% if is_preview %}preview-quiz-locked{% endif %}">
+        <h2><span class="sec-ico" aria-hidden="true">✎</span> Quiz du module</h2>
+        {% if learning_path and learning_path.unassigned_quiz_cards %}
+          {% for item in learning_path.unassigned_quiz_cards %}
+          <div class="manual-quiz">
             <header>
               <div>
                 <strong>{{ item.quiz.title }}</strong>
@@ -110,7 +269,7 @@
                   {{ item.quiz.question_count }} question{{ item.quiz.question_count|pluralize }}
                   · {{ item.quiz.duration_minutes }} min
                   · seuil {{ item.quiz.passing_score }}%
-                  {% if item.quiz.due_date %} · {{ item.quiz.due_date|date:"d/m/Y H:i" }}{% endif %}
+                  {% if item.quiz.due_date %} · échéance {{ item.quiz.due_date|date:"d/m/Y H:i" }}{% endif %}
                 </p>
                 {% if item.attempt %}
                 <p>Dernier score : <strong>{{ item.attempt.score }}%</strong>
@@ -121,19 +280,51 @@
               {% if is_preview %}
               <a href="{% url 'courses:back_quiz_preview' item.quiz.pk %}" class="desk-btn desk-btn-primary">Preview quiz</a>
               {% else %}
+              <a href="{% url 'courses:front_quiz_take' item.quiz.pk %}" class="desk-btn desk-btn-primary">{% if item.done %}Refaire{% else %}Passer le quiz{% endif %}</a>
+              {% endif %}
+            </header>
+          </div>
+          {% endfor %}
+        {% elif learning_path and learning_path.chapter_blocks %}
+        <p class="help">Les quiz de ce cours sont placés dans les chapitres ci-dessus — ouvrez un chapitre puis cliquez sur « Passer le quiz ».</p>
+        {% elif quiz_cards %}
+          {% for item in quiz_cards %}
+          <div class="manual-quiz">
+            <header>
+              <div>
+                <strong>{{ item.quiz.title }}</strong>
+                <p>{{ item.quiz.question_count }} questions · seuil {{ item.quiz.passing_score }}%</p>
+              </div>
+              {% if is_preview %}
+              <a href="{% url 'courses:back_quiz_preview' item.quiz.pk %}" class="desk-btn desk-btn-primary">Preview quiz</a>
+              {% else %}
               <a href="{% url 'courses:front_quiz_take' item.quiz.pk %}" class="desk-btn desk-btn-primary">Passer le quiz</a>
               {% endif %}
             </header>
           </div>
           {% endfor %}
         {% else %}
-        <p style="color:var(--desk-muted);">Aucun quiz publié pour ce module.</p>
+        <p style="color:var(--desk-muted);">Aucun quiz publié pour ce module pour le moment.</p>
         {% endif %}
       </section>
 
+      {% if not is_preview %}
+      <section class="manual-section reveal-up">
+        <h2><span class="sec-ico" aria-hidden="true">◇</span> Aide &amp; certificat</h2>
+        <div class="learn-tools">
+          <a class="desk-btn desk-btn-primary" href="{% url 'courses:student_course_assistant' course.slug %}">Assistant pédagogique</a>
+          {% if learning_path and learning_path.certificate %}
+          <a class="desk-btn desk-btn-ghost" href="{% url 'courses:student_certificate_detail' learning_path.certificate.pk %}">Mon certificat</a>
+          {% else %}
+          <span class="help">Certificat débloqué à 100&nbsp;% de progression.</span>
+          {% endif %}
+        </div>
+      </section>
+      {% endif %}
+
       {% if related %}
       <section class="manual-section reveal-up">
-        <h2><span class="sec-ico" aria-hidden="true">→</span> Même département</h2>
+        <h2><span class="sec-ico" aria-hidden="true">→</span> Recommandés</h2>
         <div class="academic-grid">
           {% for c in related %}
           <a href="{{ c.get_absolute_url }}" class="academic-card">
@@ -142,7 +333,7 @@
               <h3>{{ c.title }}</h3>
               <div class="academic-card-foot">
                 <span>{{ c.code }}</span>
-                <span class="academic-card-cta">Open →</span>
+                <span class="academic-card-cta">Ouvrir →</span>
               </div>
             </div>
           </a>
@@ -153,35 +344,58 @@
     </article>
 
     <aside class="manual-aside reveal-up">
-      <h3>Fiche module</h3>
-      <div class="manual-row"><span>Enseignant</span><strong>{{ course.instructor.get_full_name|default:course.instructor.username }}</strong></div>
+      <h3>Votre progression</h3>
+      {% if module_progress %}
+      <div class="academic-card-progress">
+        <header><span>{{ module_progress.label }}</span><span>{{ module_progress.percent }}%</span></header>
+        <div class="track"><div class="fill" style="width:{{ module_progress.percent }}%"></div></div>
+      </div>
+      <small style="color:var(--desk-muted);display:block;margin-top:0.4rem;">
+        {{ module_progress.quizzes_passed }}/{{ module_progress.quiz_count }} quiz réussis
+        · {{ visible_resources|length }} ressource{{ visible_resources|length|pluralize }}
+      </small>
+      {% endif %}
+
+      {% if visible_resources %}
+      <h3 style="margin-top:1.25rem;">À ouvrir ici</h3>
+      <ol class="learn-aside-list">
+        {% for r in visible_resources %}
+        <li>
+          {% if r.url %}
+          <a href="{{ r.url }}" target="_blank" rel="noopener">{{ forloop.counter }}. {{ r.title }}</a>
+          {% elif r.file %}
+          <a href="{{ r.file.url }}" target="_blank">{{ forloop.counter }}. {{ r.title }}</a>
+          {% else %}
+          <span>{{ forloop.counter }}. {{ r.title }}</span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% endif %}
+
+      <div class="manual-row" style="margin-top:1rem;"><span>Enseignant</span><strong>{{ course.instructor.get_full_name|default:course.instructor.username }}</strong></div>
       <div class="manual-row"><span>Parcours</span><strong>{{ course.get_level_display }}</strong></div>
       <div class="manual-row"><span>Volume</span><strong>{{ course.duration_hours }} h</strong></div>
-      <div class="manual-row"><span>Ressources</span><strong>{{ visible_resources|length }}</strong></div>
-      <div class="manual-row"><span>Quiz</span><strong>{{ published_quizzes|length }}</strong></div>
+      <div class="manual-row"><span>Chapitres</span><strong>{% if learning_path %}{{ learning_path.chapter_blocks|length }}{% else %}0{% endif %}</strong></div>
+      <div class="manual-row"><span>Quiz publiés</span><strong>{{ published_quizzes|length }}</strong></div>
+
+      {% if not is_preview %}
+      <a href="#chapters" class="desk-btn desk-btn-primary" style="width:100%;margin-top:1rem;">Voir les ressources</a>
+      {% endif %}
+
       {% if is_preview %}
-      <p style="margin:1rem 0 0;color:#047857;font-weight:650;font-size:0.9rem;">Preview · enrolled student view</p>
+      <p style="margin:1rem 0 0;color:#047857;font-weight:650;font-size:0.9rem;">Preview · vue étudiant</p>
+      <a href="{% url 'courses:back_course_detail' course.pk %}" class="desk-btn desk-btn-primary" style="width:100%;margin-top:1rem;">← Academic Studio</a>
+      <a href="{% url 'courses:back_course_builder' course.pk %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Course Builder</a>
       {% elif enrolled %}
-      <p style="margin:1rem 0 0;color:#047857;font-weight:650;font-size:0.9rem;">Affecté à votre parcours</p>
+      <p style="margin:1rem 0 0;color:#047857;font-weight:650;font-size:0.9rem;">Inscrit à ce module</p>
+      <a href="{% url 'courses:front_catalog' %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:1rem;">← Mes modules</a>
+      <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Mon bureau</a>
       {% else %}
       <form method="post" action="{% url 'courses:front_enroll' course.slug %}" style="margin-top:1rem;">
         {% csrf_token %}
         <button type="submit" class="desk-btn desk-btn-primary" style="width:100%;">Ajouter à mon parcours</button>
       </form>
-      {% endif %}
-      {% if module_progress %}
-      <div class="academic-card-progress" style="margin-top:1rem;">
-        <header><span>{{ module_progress.label }}</span><span>{{ module_progress.percent }}%</span></header>
-        <div class="track"><div class="fill" data-width="{{ module_progress.percent }}" style="width:{{ module_progress.percent }}%"></div></div>
-      </div>
-      <small style="color:var(--desk-muted);display:block;margin-top:0.4rem;">{{ module_progress.quizzes_passed }}/{{ module_progress.quiz_count }} quiz réussis</small>
-      {% endif %}
-      {% if is_preview %}
-      <a href="{% url 'courses:back_course_detail' course.pk %}" class="desk-btn desk-btn-primary" style="width:100%;margin-top:1rem;">← Back to Academic Studio</a>
-      <a href="{% url 'courses:back_course_builder' course.pk %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Course Builder</a>
-      {% else %}
-      <a href="{% url 'courses:front_catalog' %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:1rem;">← Modules</a>
-      <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Mon bureau</a>
       {% endif %}
     </aside>
   </div>

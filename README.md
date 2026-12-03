@@ -45,26 +45,30 @@ Après connexion, redirection automatique selon le rôle (`/espace/`).
 
 ## Comptes démo (id / mot de passe)
 
+> Mot de passe enseignant : **`edu2024`** · Mot de passe étudiant : **`etu2024`**
+
 ### Administrateur
 
-| Identifiant | Mot de passe | Rôle |
-|-------------|--------------|------|
-| `admin` | `Admin@2024` | Admin (front + back + `/admin/`) |
+| Identifiant | Mot de passe | Accès |
+|-------------|--------------|--------|
+| `admin` | `Admin@2024` | Console `/console/` + Django Admin `/admin/` |
 
-### Enseignants
+### Enseignants (Academic Studio `/back/`)
 
-| Identifiant | Mot de passe | Modules |
-|-------------|--------------|---------|
-| `enseignant` | `edu2024` | INF101, INF220, INF310 |
-| `enseignant2` | `edu2024` | MAT150, ANG110 (brouillon) |
+| Identifiant | Mot de passe | Classes affectées | Exemples de modules |
+|-------------|--------------|-------------------|---------------------|
+| `enseignant` | `edu2024` | **1A, 2A, 3A, 3IA** | INF101, INF210, INF310, IA320, PRJ101 (brouillon) |
+| `enseignant2` | `edu2024` | **1A, 1EM, 4EM-OGI, 1GC** | MAT150, EM110, OGI410, GC110, ANG110 (brouillon) |
+| `enseignant3` | `edu2024` | **2A, 3A, 4A-DAS, 4A-FINTECH** | INF220, INF320, DAS410, FIN410 |
+| `enseignant4` | `edu2024` | **1A, 2A, 3IA** | INF120, INF230, IA330 |
 
 ### Étudiants (parcours différents)
 
 | Identifiant | Mot de passe | Parcours | Ex. modules affectés |
 |-------------|--------------|----------|----------------------|
-| `etudiant1` | `etu2024` | **1A** (TC Info) | INF101, MAT150 |
-| `etudiant2` | `etu2024` | **2A** (TC Info) | INF210 |
-| `etudiant3` | `etu2024` | **3IA** | IA320 (ML) |
+| `etudiant1` | `etu2024` | **1A** (TC Info) | INF101, INF120, MAT150 |
+| `etudiant2` | `etu2024` | **2A** (TC Info) | INF210, INF220, INF230 |
+| `etudiant3` | `etu2024` | **3IA** | IA320, IA330 |
 | `etudiant4` | `etu2024` | **4A-FINTECH** | FIN410 |
 | `etudiant_em` | `etu2024` | **1EM** | EM110 |
 | `etudiant_gc` | `etu2024` | **1GC** | GC110 |

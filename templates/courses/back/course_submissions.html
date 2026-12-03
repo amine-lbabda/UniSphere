@@ -1,0 +1,52 @@
+{% extends "layouts/teacher.html" %}
+{% block title %}Rendus — {{ course.code }}{% endblock %}
+{% block page_title %}Rendus d’exercices{% endblock %}
+{% block page_sub %}{{ course.title }}{% endblock %}
+{% block studio_actions %}
+<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Module</a>
+{% endblock %}
+
+{% block content %}
+<section class="info-card reveal">
+  <h3 class="mod-section-title" style="margin-top:0;">Séries du module</h3>
+  {% if series_list %}
+  <ul>
+    {% for s in series_list %}
+    <li>
+      <a href="{% url 'courses:back_series_detail' s.pk %}">{{ s.title }}</a>
+      — {{ s.chapter.title }}
+      {% if s.is_published %}· Publiée{% else %}· Brouillon{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>Aucune série. Ouvrez un chapitre → « Générer série d’exercices ».</p>
+  {% endif %}
+</section>
+
+<section class="info-card reveal" style="margin-top:1rem;">
+  <h3 class="mod-section-title" style="margin-top:0;">Tous les rendus</h3>
+  {% if submissions %}
+  <div class="table-wrap" style="margin:0;">
+    <table class="data-table">
+      <thead>
+        <tr><th>Étudiant</th><th>Série</th><th>Statut</th><th>Note</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for s in submissions %}
+        <tr>
+          <td>{{ s.student.get_full_name|default:s.student.username }}</td>
+          <td>{{ s.series.title }}</td>
+          <td>{{ s.get_status_display }}</td>
+          <td>{% if s.score is not None %}{{ s.score }}/{{ s.series.max_score }}{% else %}—{% endif %}</td>
+          <td><a class="btn btn-sm btn-primary" href="{% url 'courses:back_submission_grade' s.pk %}">Corriger</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>Aucun rendu soumis.</p>
+  {% endif %}
+</section>
+{% endblock %}

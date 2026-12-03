@@ -4,7 +4,16 @@
 {% block page_title %}Quiz Center{% endblock %}
 {% block page_sub %}Manage questions, results and student attempts{% endblock %}
 {% block studio_actions %}
+<a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">My Classes</a>
 <a href="{% url 'courses:back_quiz_create_standalone' %}" class="btn btn-primary btn-sm btn-glow">+ New quiz</a>
+{% endblock %}
+
+{% block breadcrumbs %}
+<nav class="studio-crumbs" aria-label="Breadcrumb">
+  <a href="{% url 'courses:back_dashboard' %}">Dashboard</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">Quiz Center</span>
+</nav>
 {% endblock %}
 
 {% block teacher_css %}
@@ -13,6 +22,9 @@
 
 {% block content %}
 {% csrf_token %}
+<p class="help" style="margin:-0.25rem 0 1rem;">
+  All quizzes across your courses. Attach a quiz to a chapter from the course <strong>Course Builder</strong>.
+</p>
 <section class="qz-stats" aria-label="Quiz statistics">
   <div class="qz-stat"><span>Total</span><strong data-count="{{ stats.total }}">0</strong></div>
   <div class="qz-stat"><span>Published</span><strong data-count="{{ stats.published }}">0</strong></div>

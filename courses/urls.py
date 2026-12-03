@@ -1,6 +1,14 @@
 from django.urls import path
 
-from . import admin_views, analytics_views, builder_views, library_views, views
+from . import (
+    admin_views,
+    analytics_views,
+    builder_views,
+    exercise_views,
+    library_views,
+    smart_views,
+    views,
+)
 
 app_name = "courses"
 
@@ -37,6 +45,31 @@ urlpatterns = [
     path("etudiant/ressources/", views.student_resources, name="student_resources"),
     path("etudiant/quiz/", views.student_quizzes, name="student_quizzes"),
     path("etudiant/resultats/", views.student_results, name="student_results"),
+    path(
+        "etudiant/certificats/",
+        smart_views.student_certificates,
+        name="student_certificates",
+    ),
+    path(
+        "etudiant/certificats/<int:pk>/",
+        smart_views.student_certificate_detail,
+        name="student_certificate_detail",
+    ),
+    path(
+        "modules/<slug:slug>/assistant/",
+        smart_views.student_course_assistant,
+        name="student_course_assistant",
+    ),
+    path(
+        "modules/<slug:slug>/entrainement/",
+        exercise_views.student_generate_practice_quiz,
+        name="student_generate_practice_quiz",
+    ),
+    path(
+        "etudiant/series/<int:pk>/",
+        exercise_views.student_series_detail,
+        name="student_series_detail",
+    ),
     # Enseignant
     path("back/", views.back_dashboard, name="back_dashboard"),
     path("back/modules/", views.back_course_list, name="back_course_list"),
@@ -73,6 +106,46 @@ urlpatterns = [
         name="back_course_analytics",
     ),
     path(
+        "back/modules/<int:pk>/generer-quiz/",
+        smart_views.back_generate_quiz,
+        name="back_generate_quiz",
+    ),
+    path(
+        "back/chapters/<int:pk>/generer-serie/",
+        exercise_views.back_generate_exercise_series,
+        name="back_generate_exercise_series",
+    ),
+    path(
+        "back/series/<int:pk>/",
+        exercise_views.back_series_detail,
+        name="back_series_detail",
+    ),
+    path(
+        "back/series/<int:pk>/publier/",
+        exercise_views.back_series_toggle_publish,
+        name="back_series_toggle_publish",
+    ),
+    path(
+        "back/rendus/<int:pk>/",
+        exercise_views.back_submission_grade,
+        name="back_submission_grade",
+    ),
+    path(
+        "back/modules/<int:pk>/rendus/",
+        exercise_views.back_course_submissions,
+        name="back_course_submissions",
+    ),
+    path(
+        "back/chapters/<int:pk>/generer-resume/",
+        smart_views.back_generate_chapter_summary,
+        name="back_generate_chapter_summary",
+    ),
+    path(
+        "back/rappels-echeances/",
+        smart_views.back_send_deadline_reminders,
+        name="back_send_deadline_reminders",
+    ),
+    path(
         "back/ressources/<int:pk>/apercu/",
         views.back_resource_preview,
         name="back_resource_preview",
@@ -96,6 +169,16 @@ urlpatterns = [
         "back/modules/<int:pk>/builder/reorder/",
         builder_views.back_course_builder_reorder,
         name="back_course_builder_reorder",
+    ),
+    path(
+        "back/chapters/<int:pk>/",
+        builder_views.back_chapter_detail,
+        name="back_chapter_detail",
+    ),
+    path(
+        "back/chapters/<int:pk>/edit/",
+        builder_views.back_chapter_edit,
+        name="back_chapter_edit",
     ),
     path(
         "back/chapters/<int:pk>/rename/",
@@ -207,6 +290,11 @@ urlpatterns = [
         "console/utilisateurs/<int:pk>/statut/",
         admin_views.admin_user_toggle_active,
         name="admin_user_toggle_active",
+    ),
+    path(
+        "console/utilisateurs/<int:pk>/classes/",
+        admin_views.admin_user_assign_programs,
+        name="admin_user_assign_programs",
     ),
     path("console/modules/", admin_views.admin_courses, name="admin_courses"),
     path(

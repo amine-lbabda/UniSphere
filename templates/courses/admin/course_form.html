@@ -71,9 +71,15 @@
   </div>
 
   <div class="form-group">
-    <label for="{{ form.prerequisites.id_for_label }}">Prérequis (texte libre)</label>
+    <label for="{{ form.required_courses.id_for_label }}">Modules prérequis</label>
+    {{ form.required_courses }}
+    <p class="help">Prérequis structurés entre modules.</p>
+    {{ form.required_courses.errors }}
+  </div>
+  <div class="form-group">
+    <label for="{{ form.prerequisites.id_for_label }}">Prérequis (notes libres)</label>
     {{ form.prerequisites }}
-    <p class="help">L’enseignant (ou l’admin) décrit librement ce que le module exige.</p>
+    <p class="help">Compétences, outils, consignes libres.</p>
     {{ form.prerequisites.errors }}
   </div>
 

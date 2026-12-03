@@ -29,8 +29,20 @@ def _owned_chapter(request, pk):
     )
 
 
+def _resource_open_url(resource):
+    if resource.url:
+        return resource.url
+    if resource.file:
+        try:
+            return resource.file.url
+        except ValueError:
+            return ""
+    return ""
+
+
 def _item_payload(obj, itype):
     if itype == "resource":
+        open_url = _resource_open_url(obj)
         return {
             "type": "resource",
             "id": obj.pk,
@@ -39,6 +51,8 @@ def _item_payload(obj, itype):
             "meta": obj.get_resource_type_display(),
             "visible": obj.is_visible,
             "order": obj.order,
+            "open_url": open_url,
+            "view_url": reverse("courses:back_resource_preview", args=[obj.pk]),
             "edit_url": reverse("courses:back_resource_edit", args=[obj.pk]),
         }
     return {
@@ -49,6 +63,7 @@ def _item_payload(obj, itype):
         "meta": "Quiz",
         "visible": obj.is_published,
         "order": obj.order,
+        "view_url": reverse("courses:back_quiz_detail", args=[obj.pk]),
         "edit_url": reverse("courses:back_quiz_detail", args=[obj.pk]),
     }
 
@@ -71,6 +86,13 @@ def _builder_structure(course):
                 "order": ch.order,
                 "index": index,
                 "items": items,
+                "view_url": reverse("courses:back_chapter_detail", args=[ch.pk]),
+                "edit_url": reverse("courses:back_chapter_edit", args=[ch.pk]),
+                "add_resource_url": (
+                    reverse("courses:back_resource_create", args=[course.pk])
+                    + f"?chapter={ch.pk}&next="
+                    + reverse("courses:back_chapter_detail", args=[ch.pk])
+                ),
             }
         )
 
@@ -116,6 +138,17 @@ def back_chapter_create(request, course_pk):
     chapter = CourseChapter.objects.create(
         course=course, title=title[:200], order=next_order
     )
+    add_resource = (request.POST.get("add_resource") or "").strip() in (
+        "1",
+        "true",
+        "on",
+        "yes",
+    )
+    resource_create_url = (
+        reverse("courses:back_resource_create", args=[course.pk])
+        + f"?chapter={chapter.pk}&next="
+        + reverse("courses:back_chapter_detail", args=[chapter.pk])
+    )
     payload = {
         "ok": True,
         "message": f"Chapter « {chapter.title} » added.",
@@ -124,12 +157,70 @@ def back_chapter_create(request, course_pk):
             "title": chapter.title,
             "order": chapter.order,
             "items": [],
+            "view_url": reverse("courses:back_chapter_detail", args=[chapter.pk]),
+            "edit_url": reverse("courses:back_chapter_edit", args=[chapter.pk]),
+            "add_resource_url": resource_create_url,
         },
+        "add_resource_url": resource_create_url if add_resource else None,
     }
     if _wants_json(request):
         return JsonResponse(payload)
     messages.success(request, payload["message"])
+    if add_resource:
+        return redirect(resource_create_url)
     return redirect("courses:back_course_builder", pk=course.pk)
+
+
+@login_required
+@teacher_required
+def back_chapter_detail(request, pk):
+    chapter = _owned_chapter(request, pk)
+    course = chapter.course
+    resources = chapter.resources.select_related("course").order_by("order", "id")
+    quizzes = chapter.quizzes.order_by("order", "id")
+    return render(
+        request,
+        "courses/back/chapter_detail.html",
+        {
+            "course": course,
+            "chapter": chapter,
+            "resources": resources,
+            "quizzes": quizzes,
+            "unread_notifications": _unread_count(request.user),
+        },
+    )
+
+
+@login_required
+@teacher_required
+def back_chapter_edit(request, pk):
+    chapter = _owned_chapter(request, pk)
+    course = chapter.course
+    if request.method == "POST":
+        title = (request.POST.get("title") or "").strip()
+        if not title:
+            messages.error(request, "Chapter title is required.")
+        else:
+            chapter.title = title[:200]
+            chapter.save(update_fields=["title"])
+            messages.success(request, "Chapter updated.")
+            next_url = request.POST.get("next") or reverse(
+                "courses:back_chapter_detail", args=[chapter.pk]
+            )
+            return redirect(next_url)
+    resources = chapter.resources.select_related("course").order_by("order", "id")
+    quizzes = chapter.quizzes.order_by("order", "id")
+    return render(
+        request,
+        "courses/back/chapter_edit.html",
+        {
+            "course": course,
+            "chapter": chapter,
+            "resources": resources,
+            "quizzes": quizzes,
+            "unread_notifications": _unread_count(request.user),
+        },
+    )
 
 
 @login_required

@@ -262,6 +262,46 @@
   </section>
   {% endif %}
 
+  {% if recommendations %}
+  <section class="home-card home-card--full reveal-up">
+    <div class="home-card-head">
+      <h3>Recommended for you</h3>
+      <a href="{% url 'courses:front_catalog' %}">Catalogue →</a>
+    </div>
+    <div class="home-list">
+      {% for course in recommendations %}
+      <a class="home-list-row" href="{{ course.get_absolute_url }}">
+        <div>
+          <strong>{{ course.title }}</strong>
+          <small>{{ course.code }} · {{ course.get_level_display }}</small>
+        </div>
+        <span>Voir</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if certificates %}
+  <section class="home-card home-card--full reveal-up">
+    <div class="home-card-head">
+      <h3>Certificates</h3>
+      <a href="{% url 'courses:student_certificates' %}">Tous →</a>
+    </div>
+    <div class="home-list">
+      {% for c in certificates %}
+      <a class="home-list-row" href="{% url 'courses:student_certificate_detail' c.pk %}">
+        <div>
+          <strong>{{ c.course.code }} — {{ c.course.title }}</strong>
+          <small>Émis le {{ c.issued_at|date:"d/m/Y" }} · {{ c.code }}</small>
+        </div>
+        <span>Ouvrir</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
   {# F. Academic journey — real milestones only #}
   {% if journey %}
   <section class="journey-card home-card home-card--full reveal-up">

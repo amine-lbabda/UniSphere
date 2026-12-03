@@ -18,6 +18,8 @@
   {% csrf_token %}
   {% if standalone %}
   <input type="hidden" name="next" value="{% url 'courses:back_resource_library' %}">
+  {% elif next_url %}
+  <input type="hidden" name="next" value="{{ next_url }}">
   {% endif %}
 
   <section class="res-upload-section">
@@ -50,6 +52,14 @@
       <label for="{{ form.course.id_for_label }}">Course</label>
       {{ form.course }}
       {{ form.course.errors }}
+    </div>
+    {% endif %}
+    {% if form.chapter %}
+    <div class="form-group">
+      <label for="{{ form.chapter.id_for_label }}">Chapter</label>
+      {{ form.chapter }}
+      {{ form.chapter.errors }}
+      <p class="help">Attach this resource to a chapter in the Course Builder. Leave empty to keep it unassigned.</p>
     </div>
     {% endif %}
     <div class="form-group">

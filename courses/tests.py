@@ -1,3 +1,274 @@
-from django.test import TestCase
+"""
+Garde-fous de permissions UniSphere.
 
-# Create your tests here.
+Règle centrale : Admin affecte des classes (codes de parcours) aux enseignants ;
+cette affectation est la seule source de vérité pour ce qu'un enseignant voit
+et peut créer. Un cours appartient à une classe, ses ressources aussi.
+"""
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from .forms import CourseForm, ResourceForm
+from .models import (
+    Course,
+    Resource,
+    TeacherProgramAssignment,
+    UserProfile,
+    teacher_assigned_program_codes,
+)
+from .programs import ensure_departments
+
+User = get_user_model()
+
+
+def make_user(username, role, level=""):
+    user = User.objects.create_user(username=username, password="pw-test-123")
+    profile = user.profile
+    profile.role = role
+    profile.academic_level = level
+    profile.save()
+    return user
+
+
+class BaseFixture(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.depts = ensure_departments()
+        cls.admin = make_user("admin_t", UserProfile.Role.ADMIN)
+        cls.teacher = make_user("teacher_t", UserProfile.Role.TEACHER)
+        cls.other_teacher = make_user("teacher_o", UserProfile.Role.TEACHER)
+        cls.student_1a = make_user("student_1a", UserProfile.Role.STUDENT, "1A")
+        cls.student_2a = make_user("student_2a", UserProfile.Role.STUDENT, "2A")
+        TeacherProgramAssignment.objects.create(teacher=cls.teacher, program_code="1A")
+        TeacherProgramAssignment.objects.create(
+            teacher=cls.other_teacher, program_code="2A"
+        )
+        cls.course_1a = Course.objects.create(
+            title="Algorithmique",
+            code="ALG1",
+            description="d",
+            category=cls.depts["tronc-commun"],
+            instructor=cls.teacher,
+            level="1A",
+            status=Course.Status.PUBLISHED,
+        )
+        cls.course_2a = Course.objects.create(
+            title="Bases de données",
+            code="BD2",
+            description="d",
+            category=cls.depts["tronc-commun"],
+            instructor=cls.other_teacher,
+            level="2A",
+            status=Course.Status.PUBLISHED,
+        )
+
+    def course_post_data(self, **overrides):
+        data = {
+            "title": "Nouveau cours",
+            "code": "NEW1",
+            "short_description": "",
+            "description": "desc",
+            "category": self.depts["tronc-commun"].pk,
+            "status": Course.Status.DRAFT,
+            "is_visible": "on",
+            "level": "1A",
+            "duration_hours": 21,
+            "prerequisites": "",
+        }
+        data.update(overrides)
+        return data
+
+
+class TeacherClassScopeTests(BaseFixture):
+    def setUp(self):
+        self.client.force_login(self.teacher)
+
+    def test_my_classes_lists_only_assigned_classes(self):
+        resp = self.client.get(reverse("courses:back_course_list"))
+        self.assertEqual(resp.status_code, 200)
+        codes = [c["code"] for c in resp.context["class_cards"]]
+        self.assertEqual(codes, ["1A"])
+
+    def test_opening_unassigned_class_is_refused(self):
+        resp = self.client.get(reverse("courses:back_course_list") + "?level=2A")
+        self.assertRedirects(resp, reverse("courses:back_course_list"))
+
+    def test_create_form_in_unassigned_class_is_refused(self):
+        resp = self.client.get(reverse("courses:back_course_create") + "?level=2A")
+        self.assertRedirects(resp, reverse("courses:back_course_list"))
+
+    def test_create_post_in_unassigned_class_creates_nothing(self):
+        self.client.post(
+            reverse("courses:back_course_create"),
+            self.course_post_data(level="2A"),
+        )
+        self.assertFalse(Course.objects.filter(code="NEW1").exists())
+
+    def test_create_in_current_class_sets_class_automatically(self):
+        self.client.post(
+            reverse("courses:back_course_create") + "?level=1A",
+            self.course_post_data(level="1A"),
+        )
+        course = Course.objects.get(code="NEW1")
+        self.assertEqual(course.level, "1A")
+        self.assertEqual(course.instructor, self.teacher)
+
+    def test_cannot_open_another_teachers_course(self):
+        resp = self.client.get(
+            reverse("courses:back_course_detail", args=[self.course_2a.pk])
+        )
+        self.assertEqual(resp.status_code, 404)
+
+    def test_course_in_class_no_longer_assigned_is_locked(self):
+        TeacherProgramAssignment.objects.create(teacher=self.teacher, program_code="3A")
+        TeacherProgramAssignment.objects.filter(
+            teacher=self.teacher, program_code="1A"
+        ).delete()
+        resp = self.client.get(
+            reverse("courses:back_course_detail", args=[self.course_1a.pk])
+        )
+        self.assertRedirects(resp, reverse("courses:back_course_list"))
+
+
+class AssignmentIsSourceOfTruthTests(BaseFixture):
+    def test_removing_all_classes_revokes_access(self):
+        """Sans affectation, l'enseignant ne retrouve pas ses classes via ses cours."""
+        TeacherProgramAssignment.objects.filter(teacher=self.teacher).delete()
+        self.assertEqual(teacher_assigned_program_codes(self.teacher), [])
+
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:back_course_list"))
+        self.assertEqual(resp.context["class_cards"], [])
+        resp = self.client.get(
+            reverse("courses:back_course_detail", args=[self.course_1a.pk])
+        )
+        self.assertRedirects(resp, reverse("courses:back_course_list"))
+
+    def test_admin_assign_programs_replaces_assignments(self):
+        self.client.force_login(self.admin)
+        self.client.post(
+            reverse("courses:admin_user_assign_programs", args=[self.teacher.pk]),
+            {"programs": ["2A", "3A"]},
+        )
+        self.assertEqual(
+            sorted(teacher_assigned_program_codes(self.teacher)), ["2A", "3A"]
+        )
+
+    def test_admin_cannot_give_teacher_a_course_outside_their_classes(self):
+        form = CourseForm(
+            data=self.course_post_data(level="2A", instructor=self.teacher.pk),
+            user=self.admin,
+            include_instructor=True,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("level", form.errors)
+
+    def test_admin_can_create_course_in_teachers_class(self):
+        form = CourseForm(
+            data=self.course_post_data(level="1A", instructor=self.teacher.pk),
+            user=self.admin,
+            include_instructor=True,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_admin_course_create_view_rejects_unassigned_class(self):
+        self.client.force_login(self.admin)
+        self.client.post(
+            reverse("courses:admin_course_create"),
+            self.course_post_data(level="2A", instructor=self.teacher.pk),
+        )
+        self.assertFalse(Course.objects.filter(code="NEW1").exists())
+
+
+class ResourceFollowsCourseClassTests(BaseFixture):
+    def resource_data(self, **overrides):
+        data = {
+            "title": "Slides",
+            "resource_type": Resource.ResourceType.LINK,
+            "description": "",
+            "url": "https://example.com/slides",
+            "target_level": "1A",
+            "order": 0,
+            "is_visible": "on",
+            "publish_mode": "visible",
+        }
+        data.update(overrides)
+        return data
+
+    def test_resource_targeting_another_class_is_rejected(self):
+        form = ResourceForm(
+            data=self.resource_data(target_level="2A"), course=self.course_1a
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("target_level", form.errors)
+
+    def test_resource_in_course_class_is_accepted(self):
+        form = ResourceForm(data=self.resource_data(), course=self.course_1a)
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_standalone_resource_checks_selected_course_class(self):
+        form = ResourceForm(
+            data=self.resource_data(target_level="2A", course=self.course_1a.pk),
+            include_course=True,
+            user=self.teacher,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("target_level", form.errors)
+
+    def test_resource_saved_with_mismatched_level_is_realigned(self):
+        res = Resource.objects.create(
+            course=self.course_1a,
+            title="r",
+            resource_type=Resource.ResourceType.LINK,
+            url="https://example.com",
+            target_level="2A",
+        )
+        self.assertEqual(res.target_level, "1A")
+
+    def test_changing_course_class_moves_its_resources(self):
+        res = Resource.objects.create(
+            course=self.course_1a,
+            title="r",
+            resource_type=Resource.ResourceType.LINK,
+            url="https://example.com",
+        )
+        self.course_1a.level = "2A"
+        self.course_1a.save()
+        res.refresh_from_db()
+        self.assertEqual(res.target_level, "2A")
+
+
+class RoleBoundaryTests(BaseFixture):
+    def test_student_is_kept_out_of_studio_and_console(self):
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:back_dashboard"))
+        self.assertRedirects(
+            resp, reverse("courses:student_dashboard"), fetch_redirect_response=False
+        )
+        resp = self.client.get(reverse("courses:admin_dashboard"))
+        self.assertRedirects(
+            resp, reverse("courses:student_dashboard"), fetch_redirect_response=False
+        )
+
+    def test_teacher_is_kept_out_of_console(self):
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:admin_users"))
+        self.assertRedirects(
+            resp, reverse("courses:back_dashboard"), fetch_redirect_response=False
+        )
+
+    def test_student_cannot_open_course_of_another_class(self):
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(
+            reverse("courses:front_detail", args=[self.course_2a.slug])
+        )
+        self.assertRedirects(
+            resp, reverse("courses:student_dashboard"), fetch_redirect_response=False
+        )
+
+    def test_anonymous_is_sent_to_login(self):
+        resp = self.client.get(reverse("courses:back_dashboard"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("login"), resp["Location"])

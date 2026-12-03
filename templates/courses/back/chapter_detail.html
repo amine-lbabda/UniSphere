@@ -1,0 +1,124 @@
+{% extends "layouts/teacher.html" %}
+{% load static %}
+{% block title %}{{ chapter.title }} — Course Builder{% endblock %}
+{% block page_title %}Chapter{% endblock %}
+{% block page_sub %}{{ course.code }} · {{ chapter.title }}{% endblock %}
+{% block studio_actions %}
+<a href="{% url 'courses:back_course_builder' course.pk %}" class="btn btn-ghost btn-sm">← Builder</a>
+<a href="{% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+<a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm">+ Resource</a>
+{% endblock %}
+
+{% block breadcrumbs %}
+<nav class="studio-crumbs" aria-label="Breadcrumb">
+  <a href="{% url 'courses:back_dashboard' %}">Dashboard</a>
+  <span aria-hidden="true">/</span>
+  <a href="{% url 'courses:back_course_list' %}?level={{ course.level }}">{{ course.get_level_display }}</a>
+  <span aria-hidden="true">/</span>
+  <a href="{% url 'courses:back_course_detail' course.pk %}">{{ course.title }}</a>
+  <span aria-hidden="true">/</span>
+  <a href="{% url 'courses:back_course_builder' course.pk %}">Builder</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">{{ chapter.title }}</span>
+</nav>
+{% endblock %}
+
+{% block teacher_css %}
+<link rel="stylesheet" href="{% static 'css/course-builder.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="builder-hero reveal">
+  <div>
+    <p class="builder-eyebrow">Chapter · View</p>
+    <h2>{{ chapter.title }}</h2>
+    <p>{{ course.code }} — {{ course.title }} · Order {{ chapter.order }}</p>
+  </div>
+  <div class="builder-hero-actions">
+    <a href="{% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-secondary btn-sm">Edit chapter</a>
+    <form method="post" action="{% url 'courses:back_generate_chapter_summary' chapter.pk %}" style="display:inline;">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{% url 'courses:back_chapter_detail' chapter.pk %}">
+      <button type="submit" class="btn btn-secondary btn-sm">Generate summary</button>
+    </form>
+    <form method="post" action="{% url 'courses:back_generate_exercise_series' chapter.pk %}" style="display:inline;">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-secondary btn-sm">Générer série d’exercices (IA)</button>
+    </form>
+    <form method="post" action="{% url 'courses:back_generate_quiz' course.pk %}" style="display:inline;">
+      {% csrf_token %}
+      <input type="hidden" name="chapter" value="{{ chapter.pk }}">
+      <button type="submit" class="btn btn-secondary btn-sm">Générer quiz chapitre (IA)</button>
+    </form>
+    <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm">+ Add resource</a>
+  </div>
+</section>
+
+{% if chapter.summary %}
+<section class="info-card reveal" style="margin-top:1rem;">
+  <h3 class="mod-section-title" style="margin-top:0;">Chapter summary</h3>
+  <p style="white-space:pre-line;margin:0;">{{ chapter.summary }}</p>
+</section>
+{% endif %}
+
+<section class="info-card reveal" style="margin-top:1rem;">
+  <h3 class="mod-section-title" style="margin-top:0;">Resources in this chapter</h3>
+  {% if resources %}
+  <div class="table-wrap" style="margin:0;">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Order</th>
+          <th>Title</th>
+          <th>Type</th>
+          <th>Visibility</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in resources %}
+        <tr>
+          <td>{{ r.order }}</td>
+          <td>{{ r.type_icon }} {{ r.title }}</td>
+          <td>{{ r.get_resource_type_display }}</td>
+          <td>{{ r.visibility_label }}</td>
+          <td class="actions">
+            {% if r.url %}
+            <a href="{{ r.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Open</a>
+            {% elif r.file %}
+            <a href="{{ r.file.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Open</a>
+            {% endif %}
+            <a href="{% url 'courses:back_resource_preview' r.pk %}" class="btn btn-sm btn-ghost">Preview</a>
+            <a href="{% url 'courses:back_resource_edit' r.pk %}?next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-sm btn-secondary">Edit</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state" style="margin:0.5rem 0 0;">
+    <div class="icon">📎</div>
+    <p><strong>No resources in this chapter yet.</strong></p>
+    <p>Add a PDF, video, link or document linked to this chapter.</p>
+    <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm" style="margin-top:0.75rem;">+ Add resource</a>
+  </div>
+  {% endif %}
+</section>
+
+{% if quizzes %}
+<section class="info-card reveal" style="margin-top:1rem;">
+  <h3 class="mod-section-title" style="margin-top:0;">Quizzes in this chapter</h3>
+  <ul class="studio-attention-list" style="margin:0;">
+    {% for q in quizzes %}
+    <li>
+      <a href="{% url 'courses:back_quiz_detail' q.pk %}">
+        <strong>🧠 {{ q.title }}</strong>
+        <span>{% if q.is_published %}Published{% else %}Draft{% endif %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -14,6 +14,7 @@ from courses.models import (
     Question,
     Quiz,
     Resource,
+    TeacherProgramAssignment,
     UserProfile,
     assign_modules_for_student,
 )
@@ -87,6 +88,16 @@ class Command(BaseCommand):
             "karim.trabelsi@unisphere.local",
             role=UserProfile.Role.TEACHER, staff=True, groups=[teachers_g],
         )
+        teacher3 = upsert_user(
+            "enseignant3", "edu2024", "Sami", "Jlassi",
+            "sami.jlassi@unisphere.local",
+            role=UserProfile.Role.TEACHER, staff=True, groups=[teachers_g],
+        )
+        teacher4 = upsert_user(
+            "enseignant4", "edu2024", "Leila", "Hammami",
+            "leila.hammami@unisphere.local",
+            role=UserProfile.Role.TEACHER, staff=True, groups=[teachers_g],
+        )
 
         # Étudiants — différents parcours
         s_1a = upsert_user(
@@ -139,14 +150,28 @@ class Command(BaseCommand):
         Resource.objects.all().delete()
         Enrollment.objects.all().delete()
         Notification.objects.all().delete()
+        TeacherProgramAssignment.objects.all().delete()
         Course.objects.all().delete()
 
         def pub(**kwargs):
             kwargs.setdefault("status", Course.Status.PUBLISHED)
+            kwargs.setdefault("is_visible", True)
             kwargs.setdefault("published_at", timezone.now())
             return Course.objects.create(**kwargs)
 
-        # Info TC
+        def assign_classes(teacher, codes):
+            for code in codes:
+                TeacherProgramAssignment.objects.get_or_create(
+                    teacher=teacher, program_code=code
+                )
+
+        # Classes affectées par l’admin
+        assign_classes(teacher1, ["1A", "2A", "3A", "3IA"])
+        assign_classes(teacher2, ["1A", "1EM", "4EM-OGI", "1GC"])
+        assign_classes(teacher3, ["2A", "3A", "4A-DAS", "4A-FINTECH"])
+        assign_classes(teacher4, ["1A", "2A", "3IA"])
+
+        # Info TC — teacher1 + teacher4
         c_1a = pub(
             title="Programmation Python", code="INF101",
             short_description="Bases Python — 1A tronc commun Info.",
@@ -154,6 +179,14 @@ class Command(BaseCommand):
             category=cats["Tronc-Commun"], instructor=teacher1,
             level="1A", duration_hours=42,
             prerequisites="Notions de logique et d’algorithmique de base.",
+        )
+        pub(
+            title="Introduction aux bases de données", code="INF120",
+            short_description="SQL & modèle relationnel — 1A.",
+            description="Tables, requêtes SELECT, jointures simples.",
+            category=cats["Tronc-Commun"], instructor=teacher4,
+            level="1A", duration_hours=28,
+            prerequisites="Notions d’informatique de base.",
         )
         pub(
             title="Algèbre linéaire", code="MAT150",
@@ -171,6 +204,21 @@ class Command(BaseCommand):
             level="2A", duration_hours=42,
             prerequisites="INF101 — Programmation Python ; bases d’algorithmique.",
         )
+        pub(
+            title="Programmation Orientée Objet", code="INF220",
+            short_description="Classes, héritage, design patterns — 2A.",
+            description="POO en Java/Python pour le tronc commun 2A.",
+            category=cats["Tronc-Commun"], instructor=teacher3,
+            level="2A", duration_hours=42,
+            prerequisites="INF101 — Programmation Python.",
+        )
+        pub(
+            title="Réseaux informatiques", code="INF230",
+            short_description="TCP/IP, routage — 2A.",
+            description="Fondamentaux réseaux pour 2A Info.",
+            category=cats["Tronc-Commun"], instructor=teacher4,
+            level="2A", duration_hours=36,
+        )
         # 3A / 3IA
         pub(
             title="Génie logiciel", code="INF310",
@@ -180,6 +228,14 @@ class Command(BaseCommand):
             level="3A", duration_hours=42,
             prerequisites="INF210 — Structures de données ; travail en équipe.",
         )
+        pub(
+            title="Développement Web", code="INF320",
+            short_description="HTML, CSS, Django — 3A.",
+            description="Applications web full-stack pour 3A.",
+            category=cats["Informatique"], instructor=teacher3,
+            level="3A", duration_hours=48,
+            prerequisites="INF220 — POO.",
+        )
         c_3ia = pub(
             title="Machine Learning", code="IA320",
             short_description="Apprentissage automatique — 3IA.",
@@ -188,12 +244,20 @@ class Command(BaseCommand):
             level="3IA", duration_hours=63,
             prerequisites="Python, algèbre linéaire, probabilités ; idéalement INF210.",
         )
+        pub(
+            title="Deep Learning", code="IA330",
+            short_description="Réseaux de neurones — 3IA.",
+            description="CNN, RNN et frameworks modernes.",
+            category=cats["Informatique"], instructor=teacher4,
+            level="3IA", duration_hours=48,
+            prerequisites="IA320 — Machine Learning.",
+        )
         # 4A spécialités Info
         c_4fin = pub(
             title="Blockchain & Fintech", code="FIN410",
             short_description="Finance digitale — 4A Fintech.",
             description="Spécialité Fintech 4ème année.",
-            category=cats["Informatique"], instructor=teacher1,
+            category=cats["Informatique"], instructor=teacher3,
             level="4A-FINTECH", duration_hours=42,
             prerequisites="Bases de cryptographie et d’architecture distribuée.",
         )
@@ -201,7 +265,7 @@ class Command(BaseCommand):
             title="Data Architecture", code="DAS410",
             short_description="Architectures data — 4A DAS-info.",
             description="Spécialité DAS-info 4ème année.",
-            category=cats["Informatique"], instructor=teacher1,
+            category=cats["Informatique"], instructor=teacher3,
             level="4A-DAS", duration_hours=42,
         )
         # EM
@@ -232,7 +296,14 @@ class Command(BaseCommand):
             short_description="Brouillon enseignant.",
             description="Module en préparation.",
             category=cats["Tronc-Commun"], instructor=teacher2,
-            status=Course.Status.DRAFT, level="1A", duration_hours=21,
+            status=Course.Status.DRAFT, is_visible=False, level="1A", duration_hours=21,
+        )
+        Course.objects.create(
+            title="Projet intégrateur 1A", code="PRJ101",
+            short_description="Projet de fin de semestre — brouillon.",
+            description="Travail d’équipe 1A en préparation.",
+            category=cats["Tronc-Commun"], instructor=teacher1,
+            status=Course.Status.DRAFT, is_visible=False, level="1A", duration_hours=21,
         )
 
         Resource.objects.create(

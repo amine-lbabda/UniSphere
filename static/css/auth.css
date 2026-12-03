@@ -445,6 +445,40 @@
   color: #0f766e;
 }
 
+.auth-demo-hint {
+  margin-top: 1.15rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 14px;
+  background: rgba(11, 79, 108, 0.06);
+  border: 1px solid rgba(11, 79, 108, 0.14);
+  font-size: 0.82rem;
+  color: #475569;
+  text-align: left;
+}
+.auth-demo-hint strong {
+  display: block;
+  color: #0b1f2a;
+  margin-bottom: 0.2rem;
+}
+.auth-demo-hint > span {
+  display: block;
+  margin-bottom: 0.45rem;
+  color: #64748b;
+}
+.auth-demo-hint ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.auth-demo-hint li {
+  margin: 0.2rem 0;
+}
+.auth-demo-hint code {
+  font-size: 0.78rem;
+  background: rgba(15, 23, 42, 0.06);
+  padding: 0.05rem 0.3rem;
+  border-radius: 6px;
+}
+
 .auth-foot {
   margin-top: 1.35rem;
   text-align: center;

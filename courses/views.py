@@ -32,8 +32,10 @@ from .models import (
     assign_modules_for_student,
     make_course_available_to_program,
     sync_program_enrollments,
+    teacher_assigned_program_codes,
+    teacher_can_teach_program,
 )
-from .programs import PROGRAM_DEFS, Filiere, dept_levels_by_category_id
+from .programs import PROGRAM_DEFS, PROGRAM_LABELS, Filiere, dept_levels_by_category_id
 from .roles import (
     get_profile,
     student_required,
@@ -122,8 +124,12 @@ def _assign_course_to_class(course, *, notify=True):
 
 
 def _module_progress(user, course, quizzes=None):
-    """Progression étudiant : ressources + quiz réussis."""
-    quizzes = list(quizzes if quizzes is not None else course.quizzes.filter(is_published=True))
+    """Progression étudiant : ressources + quiz officiels réussis (hors entraînement)."""
+    quizzes = list(
+        quizzes
+        if quizzes is not None
+        else course.quizzes.filter(is_published=True, is_practice=False)
+    )
     resource_count = course.resources.count()
     quiz_count = len(quizzes)
     passed = 0
@@ -315,21 +321,14 @@ def front_catalog(request):
 
     form = CourseFilterForm(request.GET or None)
     if form.is_valid():
-        q = form.cleaned_data.get("q")
-        category = form.cleaned_data.get("category")
-        level = form.cleaned_data.get("level")
-        if q:
-            courses = courses.filter(
-                Q(title__icontains=q)
-                | Q(description__icontains=q)
-                | Q(code__icontains=q)
-                | Q(short_description__icontains=q)
-            )
-        if category:
-            courses = courses.filter(category=category)
-        # Les étudiants ne peuvent pas changer de parcours via le filtre
-        if level and not user_is_student(request.user):
-            courses = courses.filter(level=level)
+        from .smart_features import apply_advanced_course_filters
+
+        cleaned = dict(form.cleaned_data)
+        # Students stay locked to their programme
+        if user_is_student(request.user):
+            cleaned.pop("level", None)
+            cleaned.pop("status", None)
+        courses = apply_advanced_course_filters(courses, cleaned)
     context = {
         "courses": courses,
         "form": form,
@@ -358,7 +357,7 @@ def front_catalog(request):
 def front_detail(request, slug):
     course = get_object_or_404(
         Course.objects.select_related("category", "instructor").prefetch_related(
-            "resources", "quizzes"
+            "resources", "quizzes", "required_courses", "chapters"
         ),
         slug=slug,
         status=Course.Status.PUBLISHED,
@@ -377,32 +376,50 @@ def front_detail(request, slug):
             return redirect("courses:student_dashboard")
         assign_modules_for_student(request.user)
 
-    related_qs = Course.objects.filter(
-        status=Course.Status.PUBLISHED,
-        is_visible=True,
-        category=course.category,
-    ).exclude(pk=course.pk)
     if user_is_student(request.user):
-        related_qs = related_qs.filter(level=_student_program(request.user))
-    related = related_qs[:3]
+        from .smart_features import recommend_courses
+
+        related = [
+            c for c in recommend_courses(request.user, limit=4) if c.pk != course.pk
+        ][:3]
+    else:
+        related_qs = Course.objects.filter(
+            status=Course.Status.PUBLISHED,
+            is_visible=True,
+            category=course.category,
+        ).exclude(pk=course.pk)
+        related = list(related_qs[:3])
 
     # Ressources : parcours + is_visible pour étudiants
     if user_is_student(request.user):
+        from .learning import build_learning_path, ensure_course_has_intro_chapter
+
+        # Structure minimale si le cours a du contenu mais aucun chapitre
+        ensure_course_has_intro_chapter(course)
         program = _student_program(request.user)
         visible_resources = _student_visible_resources(course, program)
     else:
         visible_resources = list(course.resources.all())
 
-    published_quizzes = list(course.quizzes.filter(is_published=True))
+    published_quizzes = list(
+        course.quizzes.filter(is_published=True, is_practice=False).order_by(
+            "order", "id"
+        )
+    )
     enrolled = False
     module_progress = None
     quiz_cards = []
+    learning_path = None
+    resource_groups = []
+    unassigned_resources = []
+    practice_quizzes = []
+    chapter_series = []
     if request.user.is_authenticated and user_is_student(request.user):
         enrolled = Enrollment.objects.filter(
             student=request.user, course=course
         ).exists()
         attempts = QuizAttempt.objects.filter(
-            student=request.user, quiz__course=course
+            student=request.user, quiz__course=course, quiz__is_practice=False
         ).order_by("-completed_at")
         latest = {}
         for a in attempts:
@@ -410,8 +427,54 @@ def front_detail(request, slug):
         module_progress = _module_progress(request.user, course, published_quizzes)
         for q in published_quizzes:
             quiz_cards.append({"quiz": q, "attempt": latest.get(q.id)})
+        from .learning import build_learning_path
+        from .models import ExerciseSeries, ExerciseSubmission
+        from .smart_features import maybe_issue_certificate
+
+        learning_path = build_learning_path(
+            course,
+            request.user,
+            visible_resources,
+            published_quizzes,
+            latest,
+        )
+        practice_quizzes = list(
+            course.quizzes.filter(
+                is_practice=True, is_published=True, created_by=request.user
+            ).order_by("-created_at")[:5]
+        )
+        series_qs = (
+            ExerciseSeries.objects.filter(course=course, is_published=True)
+            .select_related("chapter")
+            .prefetch_related("items")
+            .order_by("chapter__order", "order")
+        )
+        sub_map = {
+            s.series_id: s
+            for s in ExerciseSubmission.objects.filter(
+                student=request.user, series__course=course
+            )
+        }
+        chapter_series = [
+            {"series": s, "submission": sub_map.get(s.pk)} for s in series_qs
+        ]
+        resource_groups, unassigned_resources = _preview_resource_groups(
+            visible_resources
+        )
+        if module_progress and module_progress["percent"] >= 100:
+            maybe_issue_certificate(request.user, course, module_progress)
+            learning_path = build_learning_path(
+                course,
+                request.user,
+                visible_resources,
+                published_quizzes,
+                latest,
+            )
     else:
         quiz_cards = [{"quiz": q, "attempt": None} for q in published_quizzes]
+        resource_groups, unassigned_resources = _preview_resource_groups(
+            visible_resources
+        )
 
     layout = (
         _role_layout(request.user)
@@ -425,11 +488,16 @@ def front_detail(request, slug):
             "course": course,
             "related": related,
             "visible_resources": visible_resources,
+            "resource_groups": resource_groups,
+            "unassigned_resources": unassigned_resources,
             "published_quizzes": published_quizzes,
             "quiz_cards": quiz_cards,
+            "learning_path": learning_path,
             "enrolled": enrolled,
             "is_student_view": user_is_student(request.user),
             "module_progress": module_progress,
+            "practice_quizzes": practice_quizzes,
+            "chapter_series": chapter_series,
             "layout": layout,
         },
     )
@@ -477,6 +545,19 @@ def front_quiz_take(request, pk):
     if quiz.course.level != profile.academic_level:
         messages.error(request, "Ce quiz ne correspond pas à votre niveau.")
         return redirect("courses:student_dashboard")
+    if quiz.is_practice and quiz.created_by_id not in (None, request.user.id):
+        messages.error(request, "Ce quiz d’entraînement ne vous est pas destiné.")
+        return redirect("courses:front_detail", slug=quiz.course.slug)
+    from .smart_features import maybe_issue_certificate, prerequisites_status
+
+    prereq = prerequisites_status(request.user, quiz.course)
+    if not prereq["ok"] and not quiz.is_practice:
+        missing = ", ".join(c.code for c in prereq["missing"])
+        messages.error(
+            request,
+            f"Prérequis non satisfaits pour ce module : {missing}.",
+        )
+        return redirect("courses:front_detail", slug=quiz.course.slug)
     if not Enrollment.objects.filter(student=request.user, course=quiz.course).exists():
         assign_modules_for_student(request.user)
     questions = list(quiz.questions.all())
@@ -509,6 +590,13 @@ def front_quiz_take(request, pk):
             link=f"/quiz/{quiz.pk}/resultat/{attempt.pk}/",
             course=quiz.course,
         )
+        if not quiz.is_practice:
+            cert = maybe_issue_certificate(request.user, quiz.course)
+            if cert:
+                messages.success(
+                    request,
+                    f"Certificat de réussite disponible pour {quiz.course.code}.",
+                )
         return redirect("courses:front_quiz_result", quiz_pk=quiz.pk, attempt_pk=attempt.pk)
 
     return render(
@@ -762,6 +850,22 @@ def student_dashboard(request):
     journey.sort(key=lambda x: x["when"] or timezone.now())
     journey = journey[-8:]
 
+    from .models import Certificate
+    from .smart_features import (
+        maybe_issue_certificate,
+        recommend_courses,
+        send_deadline_reminders,
+    )
+
+    send_deadline_reminders()
+    for card in course_cards:
+        if card["progress"]["percent"] >= 100:
+            maybe_issue_certificate(request.user, card["course"], card["progress"])
+    certificates = Certificate.objects.filter(student=request.user).select_related(
+        "course"
+    )[:5]
+    recommendations = recommend_courses(request.user, limit=4)
+
     return render(
         request,
         "courses/student/dashboard.html",
@@ -783,6 +887,8 @@ def student_dashboard(request):
             "attention_count": attention_count,
             "focus": focus,
             "journey": journey,
+            "certificates": certificates,
+            "recommendations": recommendations,
             "chart_progress": json.dumps(
                 {"labels": progress_labels, "data": progress_values}
             ),
@@ -849,7 +955,9 @@ def student_quizzes(request):
         "course_id", flat=True
     )
     quizzes = Quiz.objects.filter(
-        is_published=True, course_id__in=course_ids
+        is_published=True,
+        is_practice=False,
+        course_id__in=course_ids,
     ).select_related("course")
     latest = {}
     for a in QuizAttempt.objects.filter(student=request.user, quiz__in=quizzes).order_by(
@@ -1335,7 +1443,16 @@ def back_students(request):
 @login_required
 @teacher_required
 def back_course_list(request):
-    courses = (
+    assigned_codes = teacher_assigned_program_codes(request.user)
+    active_level = (request.GET.get("level") or "").strip()
+    if active_level and active_level not in assigned_codes:
+        messages.error(
+            request,
+            "Cette classe ne vous a pas été affectée.",
+        )
+        return redirect("courses:back_course_list")
+
+    base_qs = (
         Course.objects.filter(instructor=request.user)
         .select_related("category")
         .annotate(
@@ -1345,54 +1462,106 @@ def back_course_list(request):
         )
         .order_by("-updated_at")
     )
-    form = CourseFilterForm(request.GET or None)
-    if form.is_valid():
-        q = form.cleaned_data.get("q")
-        category = form.cleaned_data.get("category")
-        level = form.cleaned_data.get("level")
-        status = form.cleaned_data.get("status")
-        if q:
-            courses = courses.filter(
-                Q(title__icontains=q) | Q(code__icontains=q) | Q(description__icontains=q)
+
+    # My Classes cards (always from assigned programmes)
+    class_cards = []
+    for code in assigned_codes:
+        qs = base_qs.filter(level=code)
+        course_n = qs.count()
+        student_n = (
+            Enrollment.objects.filter(
+                course__instructor=request.user, course__level=code
             )
-        if category:
-            courses = courses.filter(category=category)
-        if level:
-            courses = courses.filter(level=level)
-        if status:
-            courses = courses.filter(status=status)
-    # Filtre visibilité (GET visibility=visible|hidden)
-    visibility = (request.GET.get("visibility") or "").strip()
-    if visibility == "visible":
-        courses = courses.filter(
-            status=Course.Status.PUBLISHED, is_visible=True
+            .values("student")
+            .distinct()
+            .count()
         )
-    elif visibility == "hidden":
-        courses = courses.exclude(
+        published_n = qs.filter(
             status=Course.Status.PUBLISHED, is_visible=True
+        ).count()
+        draft_n = qs.filter(status=Course.Status.DRAFT).count()
+        res_n = Resource.objects.filter(
+            course__instructor=request.user, course__level=code
+        ).count()
+        class_cards.append(
+            {
+                "code": code,
+                "label": PROGRAM_LABELS.get(code, code),
+                "course_count": course_n,
+                "student_count": student_n,
+                "published_count": published_n,
+                "draft_count": draft_n,
+                "resource_count": res_n,
+            }
         )
 
-    # Needs Attention: courses that have at least one hidden resource
-    resource_filter = (request.GET.get("resource") or "").strip()
-    if resource_filter == "hidden":
-        courses = courses.filter(resources__is_visible=False).distinct()
-
-    courses = list(courses)
+    courses = []
     stats = {
-        "total": len(courses),
-        "published": sum(1 for c in courses if c.status == Course.Status.PUBLISHED),
-        "draft": sum(1 for c in courses if c.status == Course.Status.DRAFT),
-        "archived": sum(1 for c in courses if c.status == Course.Status.ARCHIVED),
-        "visible": sum(1 for c in courses if c.is_student_accessible),
-        "hidden": sum(1 for c in courses if not c.is_student_accessible),
-        "students": sum(c.student_count for c in courses),
-        "resources": sum(c.res_count for c in courses),
-        "quizzes": sum(c.quiz_count for c in courses),
+        "total": 0,
+        "published": 0,
+        "draft": 0,
+        "archived": 0,
+        "visible": 0,
+        "hidden": 0,
+        "students": 0,
+        "resources": 0,
+        "quizzes": 0,
     }
+    form = CourseFilterForm(request.GET or None)
+    visibility = (request.GET.get("visibility") or "").strip()
+    resource_filter = (request.GET.get("resource") or "").strip()
+
+    if active_level:
+        courses = base_qs.filter(level=active_level)
+        if form.is_valid():
+            q = form.cleaned_data.get("q")
+            category = form.cleaned_data.get("category")
+            status = form.cleaned_data.get("status")
+            if q:
+                courses = courses.filter(
+                    Q(title__icontains=q)
+                    | Q(code__icontains=q)
+                    | Q(description__icontains=q)
+                )
+            if category:
+                courses = courses.filter(category=category)
+            if status:
+                courses = courses.filter(status=status)
+        if visibility == "visible":
+            courses = courses.filter(
+                status=Course.Status.PUBLISHED, is_visible=True
+            )
+        elif visibility == "hidden":
+            courses = courses.exclude(
+                status=Course.Status.PUBLISHED, is_visible=True
+            )
+        if resource_filter == "hidden":
+            courses = courses.filter(resources__is_visible=False).distinct()
+
+        courses = list(courses)
+        stats = {
+            "total": len(courses),
+            "published": sum(
+                1 for c in courses if c.status == Course.Status.PUBLISHED
+            ),
+            "draft": sum(1 for c in courses if c.status == Course.Status.DRAFT),
+            "archived": sum(
+                1 for c in courses if c.status == Course.Status.ARCHIVED
+            ),
+            "visible": sum(1 for c in courses if c.is_student_accessible),
+            "hidden": sum(1 for c in courses if not c.is_student_accessible),
+            "students": sum(c.student_count for c in courses),
+            "resources": sum(c.res_count for c in courses),
+            "quizzes": sum(c.quiz_count for c in courses),
+        }
+
     return render(
         request,
         "courses/back/course_list.html",
         {
+            "class_cards": class_cards,
+            "active_level": active_level,
+            "active_level_label": PROGRAM_LABELS.get(active_level, active_level),
             "courses": courses,
             "form": form,
             "stats": stats,
@@ -1417,14 +1586,48 @@ def _course_form_context(**extra):
 @login_required
 @teacher_required
 def back_course_create(request):
+    locked_level = (
+        request.POST.get("level") or request.GET.get("level") or ""
+    ).strip()
+    if locked_level and not teacher_can_teach_program(request.user, locked_level):
+        messages.error(request, "Cette classe ne vous a pas été affectée.")
+        return redirect("courses:back_course_list")
+    if not locked_level:
+        assigned = teacher_assigned_program_codes(request.user)
+        if len(assigned) == 1:
+            locked_level = assigned[0]
+        elif not assigned:
+            messages.warning(
+                request,
+                "Aucune classe ne vous a été affectée. Contactez l’administrateur.",
+            )
+            return redirect("courses:back_course_list")
+        else:
+            messages.info(
+                request,
+                "Ouvrez d’abord une classe, puis créez un cours dedans.",
+            )
+            return redirect("courses:back_course_list")
+
     if request.method == "POST":
-        form = CourseForm(request.POST, request.FILES, user=request.user)
+        form = CourseForm(
+            request.POST,
+            request.FILES,
+            user=request.user,
+            locked_level=locked_level or None,
+        )
         if form.is_valid():
             course = form.save(commit=False)
             course.instructor = request.user
+            if locked_level:
+                course.level = locked_level
             if course.status == Course.Status.PUBLISHED and not course.published_at:
                 course.published_at = timezone.now()
+            if not teacher_can_teach_program(request.user, course.level):
+                messages.error(request, "Cette classe ne vous a pas été affectée.")
+                return redirect("courses:back_course_list")
             course.save()
+            form.save_m2m()
             newly = _assign_course_to_class(course, notify=True)
             if course.is_student_accessible:
                 messages.success(
@@ -1438,9 +1641,11 @@ def back_course_create(request):
                     f"Module « {course.title} » créé. Publiez-le et rendez-le visible "
                     f"pour l’affecter aux étudiants de {course.get_level_display()}.",
                 )
-            return redirect("courses:back_course_detail", pk=course.pk)
+            return redirect(
+                f"{reverse('courses:back_course_list')}?level={course.level}"
+            )
     else:
-        form = CourseForm(user=request.user)
+        form = CourseForm(user=request.user, locked_level=locked_level or None)
     return render(
         request,
         "courses/back/course_form.html",
@@ -1448,6 +1653,8 @@ def back_course_create(request):
             form=form,
             title="Nouveau module",
             mode="create",
+            locked_level=locked_level,
+            locked_level_label=PROGRAM_LABELS.get(locked_level, locked_level),
             unread_notifications=_unread_count(request.user),
         ),
     )
@@ -1458,15 +1665,21 @@ def back_course_create(request):
 def back_course_detail(request, pk):
     course = get_object_or_404(
         Course.objects.select_related("category", "instructor")
-        .prefetch_related("resources", "quizzes", "enrollments__student")
+        .prefetch_related(
+            "resources__chapter", "quizzes", "chapters", "enrollments__student"
+        )
         .annotate(
             res_count=Count("resources", distinct=True),
             quiz_count=Count("quizzes", distinct=True),
             student_count=Count("enrollments", distinct=True),
+            chapter_count=Count("chapters", distinct=True),
         ),
         pk=pk,
         instructor=request.user,
     )
+    if not teacher_can_teach_program(request.user, course.level):
+        messages.error(request, "Cette classe ne vous a pas été affectée.")
+        return redirect("courses:back_course_list")
     return render(
         request,
         "courses/back/course_detail.html",
@@ -1483,15 +1696,27 @@ def back_course_detail(request, pk):
 @teacher_required
 def back_course_edit(request, pk):
     course = get_object_or_404(Course, pk=pk, instructor=request.user)
+    if not teacher_can_teach_program(request.user, course.level):
+        messages.error(request, "Cette classe ne vous a pas été affectée.")
+        return redirect("courses:back_course_list")
     if request.method == "POST":
         form = CourseForm(
-            request.POST, request.FILES, instance=course, user=request.user
+            request.POST,
+            request.FILES,
+            instance=course,
+            user=request.user,
+            locked_level=course.level,
         )
         if form.is_valid():
             course = form.save(commit=False)
+            course.level = form.cleaned_data.get("level") or course.level
+            if not teacher_can_teach_program(request.user, course.level):
+                messages.error(request, "Cette classe ne vous a pas été affectée.")
+                return redirect("courses:back_course_list")
             if course.status == Course.Status.PUBLISHED and not course.published_at:
                 course.published_at = timezone.now()
             course.save()
+            form.save_m2m()
             newly = _assign_course_to_class(course, notify=True)
             if newly:
                 messages.success(
@@ -1503,7 +1728,9 @@ def back_course_edit(request, pk):
                 messages.success(request, "Module mis à jour.")
             return redirect("courses:back_course_detail", pk=course.pk)
     else:
-        form = CourseForm(instance=course, user=request.user)
+        form = CourseForm(
+            instance=course, user=request.user, locked_level=course.level
+        )
     return render(
         request,
         "courses/back/course_form.html",
@@ -1512,6 +1739,8 @@ def back_course_edit(request, pk):
             title=f"Modifier — {course.title}",
             mode="edit",
             course=course,
+            locked_level=course.level,
+            locked_level_label=course.get_level_display(),
             unread_notifications=_unread_count(request.user),
         ),
     )
@@ -1655,12 +1884,27 @@ def back_course_preview(request, pk):
     else:
         visible_resources = _student_visible_resources(course, program)
         published_quizzes = list(
-            course.quizzes.filter(is_published=True).order_by("order", "id")
+            course.quizzes.filter(is_published=True, is_practice=False).order_by(
+                "order", "id"
+            )
+        )
+    from .learning import build_learning_path, ensure_course_has_intro_chapter
+
+    if not preview_blocked:
+        ensure_course_has_intro_chapter(course)
+        visible_resources = _student_visible_resources(course, program)
+        published_quizzes = list(
+            course.quizzes.filter(is_published=True, is_practice=False).order_by(
+                "order", "id"
+            )
         )
     resource_groups, unassigned_resources = _preview_resource_groups(
         visible_resources
     )
     quiz_cards = [{"quiz": q, "attempt": None} for q in published_quizzes]
+    learning_path = build_learning_path(
+        course, request.user, visible_resources, published_quizzes, {}
+    )
     return render(
         request,
         "courses/front/detail.html",
@@ -1673,11 +1917,14 @@ def back_course_preview(request, pk):
             "unassigned_resources": unassigned_resources,
             "published_quizzes": published_quizzes,
             "quiz_cards": quiz_cards,
+            "learning_path": learning_path,
             "enrolled": True,
             "is_student_view": True,
             "is_preview": True,
             "preview_blocked": preview_blocked,
             "module_progress": None,
+            "practice_quizzes": [],
+            "chapter_series": [],
             "layout": "layouts/preview_student.html",
         },
     )
@@ -1771,13 +2018,28 @@ def back_quiz_preview(request, pk):
 @teacher_required
 def back_resource_create(request, course_pk):
     course = get_object_or_404(Course, pk=course_pk, instructor=request.user)
+    from .models import CourseChapter
+
+    chapter = None
+    chapter_raw = request.POST.get("chapter") or request.GET.get("chapter")
+    if chapter_raw:
+        try:
+            chapter = CourseChapter.objects.get(pk=int(chapter_raw), course=course)
+        except (CourseChapter.DoesNotExist, TypeError, ValueError):
+            chapter = None
+
     if request.method == "POST":
-        form = ResourceForm(request.POST, request.FILES, course=course)
+        form = ResourceForm(
+            request.POST, request.FILES, course=course, chapter=chapter
+        )
         if form.is_valid():
             resource = form.save(commit=False)
             resource.course = course
             if not resource.target_level:
                 resource.target_level = course.level
+            # Respect selected chapter (already on form); fall back to query context
+            if resource.chapter_id is None and chapter is not None:
+                resource.chapter = chapter
             resource.save()
             # Notifier seulement si effectivement visible aux étudiants
             if resource.is_available_to_students:
@@ -1807,6 +2069,7 @@ def back_resource_create(request, course_pk):
                             "type_key": resource.resource_type,
                             "icon": resource.type_icon,
                             "order": resource.order,
+                            "chapter_id": resource.chapter_id,
                             "is_visible": resource.is_visible,
                             "visibility_label": resource.visibility_label,
                             "is_required": resource.is_required,
@@ -1832,25 +2095,39 @@ def back_resource_create(request, course_pk):
                 request,
                 f"Resource « {resource.title} » created successfully.",
             )
-            next_url = request.POST.get("next") or reverse(
-                "courses:back_course_detail", args=[course.pk]
-            )
+            next_url = request.POST.get("next") or request.GET.get("next")
+            if not next_url:
+                if resource.chapter_id:
+                    next_url = reverse(
+                        "courses:back_chapter_detail", args=[resource.chapter_id]
+                    )
+                else:
+                    next_url = reverse(
+                        "courses:back_course_detail", args=[course.pk]
+                    )
             return redirect(next_url)
         if _wants_json(request):
             return JsonResponse(
                 {"ok": False, "errors": form.errors}, status=400
             )
     else:
-        form = ResourceForm(course=course)
+        form = ResourceForm(course=course, chapter=chapter)
     return render(
         request,
         "courses/back/resource_form.html",
         {
             "form": form,
             "course": course,
+            "chapter": chapter,
             "title": "Add resource",
             "mode": "create",
             "standalone": False,
+            "next_url": request.GET.get("next")
+            or (
+                reverse("courses:back_chapter_detail", args=[chapter.pk])
+                if chapter
+                else ""
+            ),
             "unread_notifications": _unread_count(request.user),
         },
     )
@@ -1902,11 +2179,16 @@ def back_resource_edit(request, pk):
             request.POST, request.FILES, instance=resource, course=resource.course
         )
         if form.is_valid():
-            form.save()
+            resource = form.save()
             messages.success(request, "Resource updated successfully.")
-            next_url = request.POST.get("next") or reverse(
-                "courses:back_resource_library"
-            )
+            next_url = request.POST.get("next") or request.GET.get("next")
+            if not next_url:
+                if resource.chapter_id:
+                    next_url = reverse(
+                        "courses:back_chapter_detail", args=[resource.chapter_id]
+                    )
+                else:
+                    next_url = reverse("courses:back_resource_library")
             return redirect(next_url)
     else:
         form = ResourceForm(instance=resource, course=resource.course)
@@ -1916,10 +2198,17 @@ def back_resource_edit(request, pk):
         {
             "form": form,
             "course": resource.course,
+            "chapter": resource.chapter,
             "title": f"Edit — {resource.title}",
             "resource": resource,
             "mode": "edit",
             "standalone": False,
+            "next_url": request.GET.get("next")
+            or (
+                reverse("courses:back_chapter_detail", args=[resource.chapter_id])
+                if resource.chapter_id
+                else ""
+            ),
             "unread_notifications": _unread_count(request.user),
         },
     )

@@ -47,9 +47,18 @@
         {{ form.category.errors }}
       </div>
       <div class="form-group">
-        <label for="{{ form.level.id_for_label }}">Target programme *</label>
+        <label for="{{ form.level.id_for_label }}">Class / programme *</label>
+        {% if locked_level %}
+        <input type="hidden" name="level" value="{{ locked_level }}">
+        <p class="form-control" style="display:flex;align-items:center;gap:0.5rem;margin:0;">
+          <span aria-hidden="true">🎓</span>
+          <strong>{{ locked_level_label|default:locked_level }}</strong>
+        </p>
+        <p class="help">Locked to the class you opened. Assigned by your administrator.</p>
+        {% else %}
         {{ form.level }}
-        <p class="help">Levels depend on the selected department.</p>
+        <p class="help">Only classes assigned to you are listed.</p>
+        {% endif %}
         {{ form.level.errors }}
       </div>
     </div>
@@ -65,9 +74,15 @@
       </div>
     </div>
     <div class="form-group">
-      <label for="{{ form.prerequisites.id_for_label }}">Prerequisites</label>
+      <label for="{{ form.required_courses.id_for_label }}">Required courses</label>
+      {{ form.required_courses }}
+      <p class="help">Structured prerequisites — students must progress in these modules first.</p>
+      {{ form.required_courses.errors }}
+    </div>
+    <div class="form-group">
+      <label for="{{ form.prerequisites.id_for_label }}">Prerequisites notes</label>
       {{ form.prerequisites }}
-      <p class="help">Free text — skills, prior courses, tools…</p>
+      <p class="help">Free text — skills, tools, optional guidance…</p>
       {{ form.prerequisites.errors }}
     </div>
   </section>

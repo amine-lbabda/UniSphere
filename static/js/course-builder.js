@@ -274,23 +274,35 @@
       el.dataset.chapterId = ch.id;
       el.dataset.renameUrl = (root.dataset.renameUrlTemplate || "").replace("/0/", "/" + ch.id + "/");
       el.dataset.deleteUrl = (root.dataset.deleteUrlTemplate || "").replace("/0/", "/" + ch.id + "/");
+      const viewUrl = ch.view_url || "";
+      const editUrl = ch.edit_url || "";
+      const addResUrl = ch.add_resource_url || data.add_resource_url || "";
       el.innerHTML = `
         <div class="builder-chapter-head">
           <span class="builder-chapter-handle" aria-hidden="true">☰</span>
           <span class="builder-chapter-label">Chapter ${index}</span>
           <input class="builder-chapter-title" type="text" value="${escapeAttr(ch.title)}" aria-label="Chapter title">
           <div class="builder-chapter-actions">
+            ${viewUrl ? `<a class="btn btn-ghost btn-sm" href="${escapeAttr(viewUrl)}">View</a>` : ""}
+            ${editUrl ? `<a class="btn btn-ghost btn-sm" href="${escapeAttr(editUrl)}">Edit</a>` : ""}
+            ${addResUrl ? `<a class="btn btn-secondary btn-sm" href="${escapeAttr(addResUrl)}">+ Resource</a>` : ""}
             <button type="button" class="btn btn-ghost btn-sm" data-delete-chapter>Remove</button>
           </div>
         </div>
         <ul class="builder-item-list" data-list="chapter">
-          <li class="builder-empty-hint">Drop resources or quizzes here</li>
+          <li class="builder-empty-hint">Drop resources or quizzes here — or use + Resource</li>
         </ul>`;
       chaptersHost.appendChild(el);
       wireChapter(el);
       if (input) input.value = "";
+      const addResCheck = form.querySelector('[name="add_resource"]');
+      if (addResCheck) addResCheck.checked = false;
       if (window.TeacherToast) TeacherToast(data.message || "Chapter added", "ok");
       scheduleSave();
+      if (data.add_resource_url) {
+        window.location.href = data.add_resource_url;
+        return;
+      }
     } catch (err) {
       if (window.TeacherToast) TeacherToast(err.message || "Could not add chapter", "err");
     }

@@ -1,0 +1,54 @@
+{% extends "layouts/student.html" %}
+{% block title %}Certificats — UniSphere{% endblock %}
+{% block page_title %}Certificats{% endblock %}
+{% block page_sub %}Attestations de réussite de vos modules{% endblock %}
+
+{% block content %}
+<section class="info-card reveal-up">
+  <h2 style="margin-top:0;">Vos certificats</h2>
+  {% if certificates %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Module</th>
+          <th>Code vérification</th>
+          <th>Score moyen</th>
+          <th>Émis le</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in certificates %}
+        <tr>
+          <td>{{ c.course.code }} — {{ c.course.title }}</td>
+          <td><code>{{ c.code }}</code></td>
+          <td>{{ c.score_average }}%</td>
+          <td>{{ c.issued_at|date:"d/m/Y" }}</td>
+          <td><a class="desk-btn desk-btn-primary" href="{% url 'courses:student_certificate_detail' c.pk %}">Ouvrir</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>Aucun certificat pour le moment. Terminez un module (progression 100 %) pour en générer un automatiquement.</p>
+  {% endif %}
+</section>
+
+{% if recommendations %}
+<section class="info-card reveal-up" style="margin-top:1.25rem;">
+  <h3 style="margin-top:0;">Recommandés pour vous</h3>
+  <ul class="studio-attention-list" style="margin:0;">
+    {% for course in recommendations %}
+    <li>
+      <a href="{{ course.get_absolute_url }}">
+        <strong>{{ course.code }} — {{ course.title }}</strong>
+        <span>{{ course.get_level_display }}{% if course.category %} · {{ course.category.name }}{% endif %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends "layouts/student.html" %}
+{% load static %}
+{% block title %}{{ series.title }} — UniSphere{% endblock %}
+{% block page_title %}Série d’exercices{% endblock %}
+{% block page_sub %}{{ course.code }} · {{ chapter.title }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/academic-desk.css' %}">
+<link rel="stylesheet" href="{% static 'css/courses.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="manual learn-course">
+  <header class="manual-cover reveal-up" style="background:linear-gradient(135deg,#0f766e,#0891b2 55%,#5b5ce2);">
+    <div>
+      <div class="manual-kicker">Après le chapitre · À rendre</div>
+      <h1>{{ series.title }}</h1>
+      <p>{{ course.title }} — {{ chapter.title }}</p>
+      <div class="manual-chips">
+        <span class="manual-chip">Note / {{ series.max_score }}</span>
+        <span class="manual-chip">{{ submission.get_status_display }}</span>
+        {% if series.due_date %}<span class="manual-chip">Échéance {{ series.due_date|date:"d/m/Y H:i" }}</span>{% endif %}
+      </div>
+    </div>
+  </header>
+
+  <div class="manual-layout" style="margin-top:1.25rem;">
+    <article class="manual-main">
+      {% if series.instructions %}
+      <section class="manual-section">
+        <h2>Consignes</h2>
+        <div class="manual-prose">{{ series.instructions }}</div>
+      </section>
+      {% endif %}
+
+      <section class="manual-section">
+        <h2>Exercices de la série</h2>
+        {% for item in items %}
+        <article class="learn-chapter" style="margin-bottom:0.85rem;">
+          <header class="learn-chapter-head">
+            <span class="learn-chapter-index">Ex. {{ forloop.counter }}</span>
+            <h3>{{ item.title }}</h3>
+            <span class="learn-badge" style="background:#e0e7ff;color:#3730a3;">{{ item.max_points }} pts</span>
+          </header>
+          <div class="manual-prose">{{ item.prompt }}</div>
+          {% if item.hints %}
+          <p class="help" style="margin-top:0.5rem;"><strong>Conseil :</strong> {{ item.hints }}</p>
+          {% endif %}
+        </article>
+        {% empty %}
+        <p class="help">Aucun exercice dans cette série.</p>
+        {% endfor %}
+      </section>
+
+      <section class="manual-section" id="rendu">
+        <h2>Votre rendu</h2>
+        {% if submission.teacher_feedback or submission.score is not None %}
+        <div class="learn-summary" style="margin-bottom:1rem;">
+          <strong>Correction enseignant</strong>
+          {% if submission.score is not None %}
+          <p><strong>Note :</strong> {{ submission.score }} / {{ series.max_score }}</p>
+          {% endif %}
+          {% if submission.teacher_feedback %}
+          <p style="white-space:pre-line;">{{ submission.teacher_feedback }}</p>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {% if can_edit %}
+        <form method="post" enctype="multipart/form-data" class="learn-submit-form">
+          {% csrf_token %}
+          <label for="text_answer"><strong>Réponse écrite</strong></label>
+          <textarea id="text_answer" name="text_answer" rows="8" placeholder="Rédigez vos réponses, justifications, code…">{{ submission.text_answer }}</textarea>
+
+          <label for="files" style="margin-top:0.85rem;display:block;"><strong>Fichiers</strong> (PDF, image, document…)</label>
+          <input id="files" type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.doc,.docx,.txt,.zip">
+
+          {% if submission.files.exists %}
+          <ul class="learn-aside-list" style="margin-top:0.75rem;">
+            {% for f in submission.files.all %}
+            <li><a href="{{ f.file.url }}" target="_blank">{{ f.original_name|default:f.file.name }}</a></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+
+          <div class="learn-tools" style="margin-top:1rem;">
+            <button type="submit" name="action" value="save" class="desk-btn desk-btn-ghost">Enregistrer brouillon</button>
+            <button type="submit" name="action" value="submit" class="desk-btn desk-btn-primary">Soumettre à l’enseignant</button>
+          </div>
+        </form>
+        {% else %}
+        <div class="manual-prose" style="white-space:pre-line;background:#f8fafc;padding:1rem;border-radius:12px;">{{ submission.text_answer|default:"(pas de texte)" }}</div>
+        {% if submission.files.exists %}
+        <ul class="learn-aside-list" style="margin-top:0.75rem;">
+          {% for f in submission.files.all %}
+          <li><a href="{{ f.file.url }}" target="_blank">{{ f.original_name|default:f.file.name }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        <p class="help" style="margin-top:0.75rem;">Statut : {{ submission.get_status_display }}. Vous ne pouvez plus modifier tant que l’enseignant n’a pas renvoyé le travail.</p>
+        {% endif %}
+      </section>
+    </article>
+
+    <aside class="manual-aside">
+      <h3>Parcours</h3>
+      <a href="{% url 'courses:front_detail' course.slug %}#chapters" class="desk-btn desk-btn-ghost" style="width:100%;">← Retour au cours</a>
+      <a href="{% url 'courses:front_detail' course.slug %}#practice" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Quiz d’entraînement</a>
+    </aside>
+  </div>
+</div>
+{% endblock %}

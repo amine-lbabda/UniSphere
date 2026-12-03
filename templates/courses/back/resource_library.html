@@ -4,7 +4,16 @@
 {% block page_title %}Resource Library{% endblock %}
 {% block page_sub %}Search, filter, publish and schedule academic materials{% endblock %}
 {% block studio_actions %}
+<a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">My Classes</a>
 <a href="{% url 'courses:back_resource_create_standalone' %}" class="btn btn-primary btn-sm btn-glow">+ Add resource</a>
+{% endblock %}
+
+{% block breadcrumbs %}
+<nav class="studio-crumbs" aria-label="Breadcrumb">
+  <a href="{% url 'courses:back_dashboard' %}">Dashboard</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">Resource Library</span>
+</nav>
 {% endblock %}
 
 {% block teacher_css %}
@@ -13,6 +22,9 @@
 
 {% block content %}
 {% csrf_token %}
+<p class="help" style="margin:-0.25rem 0 1rem;">
+  Global view of all your materials. To place a resource inside a chapter, open the course → <strong>Course Builder</strong>.
+</p>
 <section class="reslib-stats" aria-label="Resource statistics">
   <div class="reslib-stat"><span>Total</span><strong data-count="{{ stats.total }}">0</strong></div>
   <div class="reslib-stat"><span>Visible</span><strong data-count="{{ stats.visible }}">0</strong></div>
