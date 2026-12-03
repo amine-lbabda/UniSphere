@@ -1,121 +1,84 @@
 {% extends "layouts/admin.html" %}
+{% load static unisphere %}
 {% block title %}Modules — Academic Control Center{% endblock %}
 {% block page_title %}Modules{% endblock %}
-{% block page_sub %}Tous les modules, tous enseignants confondus{% endblock %}
+{% block page_sub %}{% if shown != total %}{{ shown }} sur {% endif %}{{ total }} modules · rangés par département puis par classe{% endblock %}
 {% block admin_actions %}
-<a href="{% url 'courses:admin_course_create' %}" class="btn btn-primary btn-sm btn-glow">+ Nouveau module</a>
+<a href="{% url 'courses:admin_course_create' %}" class="us-btn us-btn-primary">{% icon "plus" %}Nouveau module</a>
 {% endblock %}
+{% block admin_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/studio-library.css' %}"><link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
 
 {% block content %}
-{% if courses %}
-<section class="studio-course-stats" aria-label="Nombre de modules">
-  <div class="studio-course-stat">
-    <span>Total</span>
-    <strong data-count="{{ courses|length }}">0</strong>
-  </div>
-</section>
-
-<form class="studio-course-toolbar" id="admin-course-filters" onsubmit="return false;">
-  <input
-    type="search"
-    id="mod-live-q"
-    class="form-control"
-    placeholder="Rechercher un module, un enseignant…"
-    autocomplete="off"
-    aria-label="Rechercher un module"
-  >
+<form method="get" class="dp-toolbar" role="search">
+  <label class="dp-search">
+    {% icon "search" %}<span class="us-sr">Rechercher un module</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="Code, titre ou enseignant…">
+  </label>
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <select name="classe" class="sl-select" onchange="this.form.submit()" aria-label="Filtrer par classe">
+    <option value="">Toutes les classes</option>
+    {% for group, items in program_groups %}<optgroup label="{{ group }}">{% for code, label in items %}<option value="{{ code }}"{% if level == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</optgroup>{% endfor %}
+  </select>
+  <nav class="dp-chips" aria-label="Filtrer par statut">
+    <a class="dp-chip{% if not status %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;classe={{ level }}">Tous</a>
+    {% for val, label in status_choices %}
+    <a class="dp-chip{% if status == val %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;status={{ val }}&amp;classe={{ level }}">{{ label }}{% for k, n in counts.items %}{% if k == val %}<span class="dp-chip-count">{{ n }}</span>{% endif %}{% endfor %}</a>
+    {% endfor %}
+  </nav>
 </form>
 
-<div class="studio-course-grid" id="mod-grid">
-  {% for c in courses %}
-  {% with ready=c.readiness_score %}
-  <article
-    class="studio-course-card reveal"
-    data-status="{{ c.status }}"
-    data-search="{{ c.code }} {{ c.title }} {{ c.get_level_display }} {{ c.category.name|default:'' }} {{ c.instructor.get_full_name|default:c.instructor.username }}"
-  >
-    <div
-      class="studio-course-cover"
-      {% if c.cover %}style="background-image:linear-gradient(135deg, rgba(132,94,247,0.55), rgba(109,40,217,0.35)), url('{{ c.cover.url }}');"{% endif %}
-      aria-hidden="true"
-    ></div>
-    <div class="studio-course-body">
-      <div class="studio-course-meta">
-        <span class="studio-course-code">{{ c.code }}</span>
-        <span class="studio-state" data-state="{{ c.studio_state }}">
-          {{ c.studio_state_label }}
-        </span>
-        <span class="chip">{{ c.get_level_display }}</span>
-      </div>
-      <h3 class="studio-course-title">
-        <a href="{% url 'courses:admin_course_edit' c.pk %}">{{ c.title }}</a>
-      </h3>
-      <p class="admin-course-instructor">
-        {{ c.instructor.get_full_name|default:c.instructor.username }}
-        {% if c.category %} · {{ c.category.name }}{% endif %}
-      </p>
-      <div class="studio-course-facts">
-        <div class="studio-course-fact"><strong>{{ c.student_count }}</strong><span>Étudiants</span></div>
-        <div class="studio-course-fact"><strong>{{ c.res_count }}</strong><span>Ressources</span></div>
-        <div class="studio-course-fact"><strong>{{ c.quiz_count }}</strong><span>Quiz</span></div>
-      </div>
-      {% if ready != None %}
-      <div class="studio-course-progress" aria-hidden="true">
-        <span class="studio-course-progress-bar"><i style="width:{{ ready }}%;"></i></span>
-        <span>{{ ready }}% prêt</span>
-      </div>
-      {% endif %}
-      <div class="studio-course-actions">
-        <a href="{% url 'courses:admin_course_edit' c.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
-        {% for val, label in c.Status.choices %}
-        {% if c.status != val %}
-        <form method="post" action="{% url 'courses:admin_course_status' c.pk %}" style="display:inline;">
-          {% csrf_token %}
-          <input type="hidden" name="status" value="{{ val }}">
-          <button class="btn btn-sm btn-ghost" type="submit">{{ label }}</button>
-        </form>
-        {% endif %}
+{% if groups %}
+  {% for d in groups %}
+  <section class="cc-corridor" data-dept="{{ d.slot }}" aria-labelledby="am-d-{{ d.slot }}">
+    <header class="cc-corridor-head"><h2 id="am-d-{{ d.slot }}">{{ d.name }}</h2></header>
+    {% for cl in d.classes %}
+    <section class="dp-group" aria-labelledby="am-c-{{ cl.code }}">
+      <header class="dp-group-head" data-dept="{{ d.slot }}">
+        <span class="dp-group-spine" aria-hidden="true"></span>
+        <div>
+          <span class="dp-group-code">{{ cl.courses|length }} module{{ cl.courses|length|pluralize }}</span>
+          <h3 id="am-c-{{ cl.code }}"><a href="{% url 'courses:admin_class_detail' cl.code %}">{{ cl.label }}</a></h3>
+        </div>
+        <a class="dp-group-count" href="{% url 'courses:admin_class_detail' cl.code %}">{% icon "users" %}Salle</a>
+      </header>
+      <ul class="us-docs">
+        {% for c in cl.courses %}
+        <li class="us-doc sl-doc am-row">
+          <span class="cr-ava is-book" data-dept="{{ c|dept_slot }}" aria-hidden="true">{% icon "book" %}</span>
+          <span class="us-doc-main">
+            <strong><a href="{% url 'courses:admin_course_edit' c.pk %}">{{ c.code }} · {{ c.title }}</a></strong>
+            <small>{% if c.instructor %}{{ c.instructor.get_full_name|default:c.instructor.username }}{% if c.off_assignment %} · <em class="is-warn">non affecté à {{ c.level }}</em>{% endif %}{% else %}<em class="is-warn">sans enseignant</em>{% endif %} · {{ c.chapter_count }} chapitre{{ c.chapter_count|pluralize }} · {{ c.res_count }} ressource{{ c.res_count|pluralize }} · {{ c.quiz_count }} quiz · {{ c.student_count }} inscrit{{ c.student_count|pluralize }}</small>
+          </span>
+          <span class="us-book-state" data-state="{{ c.studio_state }}">{{ c.studio_state_label }}</span>
+          <span class="sl-actions">
+            <a class="sl-btn" href="{% url 'courses:admin_course_edit' c.pk %}">{% icon "edit" %}Modifier</a>
+            <details class="studio-menu">
+              <summary class="sl-btn" aria-label="Plus d’actions pour {{ c.code }}">⋯</summary>
+              <div class="studio-menu-panel">
+                {% for val, label in status_choices %}{% if c.status != val %}
+                <form method="post" action="{% url 'courses:admin_course_status' c.pk %}">
+                  {% csrf_token %}<input type="hidden" name="status" value="{{ val }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit">Passer en « {{ label }} »</button>
+                </form>
+                {% endif %}{% endfor %}
+                <form method="post" action="{% url 'courses:admin_course_delete' c.pk %}" data-confirm="Supprimer définitivement {{ c.code }} ?">
+                  {% csrf_token %}<button type="submit" class="is-danger">Supprimer</button>
+                </form>
+              </div>
+            </details>
+          </span>
+        </li>
         {% endfor %}
-        <form method="post" action="{% url 'courses:admin_course_delete' c.pk %}" style="display:inline;" data-confirm="Supprimer définitivement {{ c.code }} ?">
-          {% csrf_token %}
-          <button class="btn btn-sm btn-danger" type="submit">Supprimer</button>
-        </form>
-      </div>
-    </div>
-  </article>
-  {% endwith %}
+      </ul>
+    </section>
+    {% endfor %}
+  </section>
   {% endfor %}
-</div>
-<p id="mod-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucun module ne correspond à votre recherche.</p>
+{% elif q or status or level %}
+  {% url 'courses:admin_courses' as reset_url %}
+  {% include "partials/components/empty_state.html" with icon="search" title="Aucun module ne correspond" text="Modifiez la recherche ou retirez un filtre." action_url=reset_url action_label="Tout afficher" %}
 {% else %}
-<div class="empty-state reveal">
-  <div class="icon">📚</div>
-  <p><strong>Aucun module pour l’instant.</strong></p>
-  <p>Créez le premier module d’un enseignant.</p>
-  <a href="{% url 'courses:admin_course_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Nouveau module</a>
-</div>
+  {% url 'courses:admin_course_create' as add_url %}
+  {% include "partials/components/empty_state.html" with icon="books" title="Aucun module pour l’instant" text="Créez le premier module et confiez-le à un enseignant affecté à la classe." action_url=add_url action_label="Nouveau module" %}
 {% endif %}
-{% endblock %}
-
-{% block admin_js %}
-<script>
-document.addEventListener("DOMContentLoaded", () => {
-  const cards = [...document.querySelectorAll("#mod-grid .studio-course-card")];
-  const qInput = document.getElementById("mod-live-q");
-  const empty = document.getElementById("mod-empty-filter");
-  if (!qInput) return;
-  const filter = () => {
-    const q = (qInput.value || "").toLowerCase().trim();
-    let shown = 0;
-    cards.forEach((card) => {
-      const hay = (card.getAttribute("data-search") || "").toLowerCase();
-      const ok = !q || hay.includes(q);
-      card.hidden = !ok;
-      if (ok) shown += 1;
-    });
-    if (empty) empty.hidden = shown > 0 || !cards.length;
-  };
-  qInput.addEventListener("input", filter);
-});
-</script>
 {% endblock %}

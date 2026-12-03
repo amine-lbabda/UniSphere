@@ -1,105 +1,86 @@
 {% extends "layouts/admin.html" %}
+{% load static unisphere %}
 {% block title %}Utilisateurs — Academic Control Center{% endblock %}
 {% block page_title %}Utilisateurs{% endblock %}
-{% block page_sub %}Étudiants · enseignants · administrateurs{% endblock %}
+{% block page_sub %}{{ total }} compte{{ total|pluralize }}{% for val, label in roles %}{% for k, n in role_counts.items %}{% if k == val %} · {{ n }} {{ label|lower }}{{ n|pluralize }}{% endif %}{% endfor %}{% endfor %}{% if inactive_count %} · {{ inactive_count }} désactivé{{ inactive_count|pluralize }}{% endif %}{% endblock %}
 {% block admin_actions %}
-<a href="{% url 'courses:admin_user_create' %}" class="btn btn-primary btn-sm btn-glow">+ Ajouter un utilisateur</a>
+<a href="{% url 'courses:admin_classes' %}" class="us-btn us-btn-ghost">{% icon "folder" %}Par classe</a>
+<a href="{% url 'courses:admin_user_create' %}" class="us-btn us-btn-primary">{% icon "plus" %}Ajouter</a>
 {% endblock %}
+{% block admin_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/studio-library.css' %}"><link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
 
 {% block content %}
-<form method="get" class="user-toolbar reveal">
-  <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Rechercher un nom, un e-mail, un téléphone…" style="max-width:280px;" aria-label="Rechercher un utilisateur">
-  <select name="role" class="form-control" style="width:auto;min-width:180px;" aria-label="Filtrer par rôle">
-    <option value="">Tous les rôles</option>
+<form method="get" class="dp-toolbar" role="search">
+  <label class="dp-search">
+    {% icon "search" %}<span class="us-sr">Rechercher un utilisateur</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="Nom, identifiant, e-mail, téléphone…">
+  </label>
+  {% if role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}
+  {% if statut %}<input type="hidden" name="statut" value="{{ statut }}">{% endif %}
+  <nav class="dp-chips" aria-label="Filtrer par rôle">
+    <a class="dp-chip{% if not role %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;statut={{ statut }}">Tous</a>
     {% for val, label in roles %}
-    <option value="{{ val }}" {% if role == val %}selected{% endif %}>{{ label }}</option>
+    <a class="dp-chip{% if role == val %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;role={{ val }}&amp;statut={{ statut }}">{{ label }}{% for k, n in role_counts.items %}{% if k == val %}<span class="dp-chip-count">{{ n }}</span>{% endif %}{% endfor %}</a>
     {% endfor %}
-  </select>
-  <button type="submit" class="btn btn-secondary btn-sm">Filtrer</button>
-  {% if q or role %}<a href="{% url 'courses:admin_users' %}" class="btn btn-ghost btn-sm">Réinitialiser</a>{% endif %}
+  </nav>
+  <nav class="dp-chips" aria-label="Filtrer par statut">
+    <a class="dp-chip{% if statut == 'inactif' %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;role={{ role }}{% if statut != 'inactif' %}&amp;statut=inactif{% endif %}"{% if statut == 'inactif' %} aria-current="true"{% endif %}>Désactivés{% if inactive_count %}<span class="dp-chip-count">{{ inactive_count }}</span>{% endif %}</a>
+  </nav>
 </form>
 
 {% if users %}
-<div class="table-wrap reveal">
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th>ID</th>
-        <th>Photo</th>
-        <th>Nom</th>
-        <th>Email</th>
-        <th>Téléphone</th>
-        <th>Rôle</th>
-        <th>Statut</th>
-        <th>Inscrit le</th>
-        <th>Actions</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for u in users %}
-      <tr>
-        <td>{{ u.pk }}</td>
-        <td>
-          {% if u.profile.photo %}
-          <img src="{{ u.profile.photo.url }}" alt="" class="user-table-avatar">
-          {% else %}
-          <span class="user-table-avatar fallback">{{ u.first_name|default:u.username|slice:":1"|upper }}</span>
-          {% endif %}
-        </td>
-        <td>
-          <strong>{{ u.get_full_name|default:u.username }}</strong>
-          {% if u.get_full_name %}<br><small style="color:var(--studio-muted);">{{ u.username }}</small>{% endif %}
-        </td>
-        <td>{{ u.email|default:"—" }}</td>
-        <td>{% if u.profile and u.profile.phone %}{{ u.profile.phone }}{% else %}—{% endif %}</td>
-        <td>{% if u.profile %}<span class="chip">{{ u.profile.get_role_display }}</span>{% else %}—{% endif %}</td>
-        <td>
-          {% if u.is_active %}
-          <span class="badge badge-published">Actif</span>
-          {% else %}
-          <span class="badge badge-archived">Inactif</span>
-          {% endif %}
-        </td>
-        <td>{{ u.date_joined|date:"d/m/Y" }}</td>
-        <td>
-          <div class="ml-actions">
-            <a href="{% url 'courses:admin_user_detail' u.pk %}" class="btn btn-sm btn-ghost">Voir</a>
-            <a href="{% url 'courses:admin_user_edit' u.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
-            {% if u.pk != request.user.pk %}
-            <form method="post" action="{% url 'courses:admin_user_toggle_active' u.pk %}" data-confirm="{% if u.is_active %}Désactiver{% else %}Activer{% endif %} « {{ u.get_full_name|default:u.username }} » ?">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm {% if u.is_active %}btn-ghost{% else %}btn-primary{% endif %}">{% if u.is_active %}Désactiver{% else %}Activer{% endif %}</button>
-            </form>
-            <form method="post" action="{% url 'courses:admin_user_delete' u.pk %}" data-confirm="Supprimer définitivement « {{ u.get_full_name|default:u.username }} » ?">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
-            </form>
-            {% endif %}
-          </div>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-{% else %}
-<div class="empty-state reveal">
-  <div class="icon">👥</div>
-  <p><strong>Aucun utilisateur trouvé.</strong></p>
-  <p>Essayez une autre recherche ou ajoutez un compte.</p>
-  <a href="{% url 'courses:admin_user_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Ajouter un utilisateur</a>
-</div>
-{% endif %}
-
+<ul class="au-list">
+  {% for u in users %}
+  <li class="au-row">
+    <span class="cr-ava" data-role="{{ u.profile.role }}" aria-hidden="true">{% if u.profile.photo %}<img src="{{ u.profile.photo.url }}" alt="">{% else %}{{ u.first_name|default:u.username|slice:":1"|upper }}{{ u.last_name|slice:":1"|upper }}{% endif %}</span>
+    <span class="au-main">
+      <a href="{% url 'courses:admin_user_detail' u.pk %}">{{ u.get_full_name|default:u.username }}</a>
+      <small>@{{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}{% if u.profile.phone %} · {{ u.profile.phone }}{% endif %}</small>
+    </span>
+    <span class="au-ctx">
+      {% if u.profile.role == "student" %}
+        {% if u.profile.academic_level %}<span>Classe <a href="{% url 'courses:admin_class_detail' u.profile.academic_level %}">{{ u.profile.academic_level }}</a></span>{% else %}<span>Sans classe</span>{% endif %}
+        <small>{{ u.profile.student_id|default:"matricule non renseigné" }}</small>
+      {% elif u.profile.role == "teacher" %}
+        {% with n=u.program_assignments.all|length %}<span>{% if n %}{{ n }} classe{{ n|pluralize }}{% else %}<em class="is-warn">aucune classe</em>{% endif %}</span>{% endwith %}
+        <small>{% for a in u.program_assignments.all|slice:":4" %}{{ a.program_code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if u.program_assignments.all|length > 4 %}…{% endif %}</small>
+      {% else %}
+        <span>Administration</span><small>depuis le {{ u.date_joined|date:"j M Y" }}</small>
+      {% endif %}
+    </span>
+    <span><span class="au-role" data-role="{{ u.profile.role }}">{{ u.profile.get_role_display }}</span>{% if not u.is_active %}<span class="au-off">désactivé</span>{% endif %}</span>
+    <span class="sl-actions">
+      <a class="sl-btn" href="{% url 'courses:admin_user_edit' u.pk %}">{% icon "edit" %}Modifier</a>
+      {% if u.pk != request.user.pk %}
+      <details class="studio-menu">
+        <summary class="sl-btn" aria-label="Plus d’actions pour {{ u.get_full_name|default:u.username }}">⋯</summary>
+        <div class="studio-menu-panel">
+          <a href="{% url 'courses:admin_user_detail' u.pk %}">Fiche complète</a>
+          <form method="post" action="{% url 'courses:admin_user_toggle_active' u.pk %}" data-confirm="{% if u.is_active %}Désactiver{% else %}Activer{% endif %} « {{ u.get_full_name|default:u.username }} » ?">
+            {% csrf_token %}<button type="submit">{% if u.is_active %}Désactiver le compte{% else %}Réactiver le compte{% endif %}</button>
+          </form>
+          <form method="post" action="{% url 'courses:admin_user_delete' u.pk %}" data-confirm="Supprimer définitivement « {{ u.get_full_name|default:u.username }} » ?">
+            {% csrf_token %}<button type="submit" class="is-danger">Supprimer</button>
+          </form>
+        </div>
+      </details>
+      {% endif %}
+    </span>
+  </li>
+  {% endfor %}
+</ul>
 {% if page.paginator.num_pages > 1 %}
-<nav class="user-pagination">
-  {% if page.has_previous %}
-  <a class="btn btn-sm btn-secondary" href="?page={{ page.previous_page_number }}&q={{ q }}&role={{ role }}">← Précédent</a>
-  {% endif %}
+<nav class="au-pages" aria-label="Pages">
+  {% if page.has_previous %}<a class="sl-btn" href="?page={{ page.previous_page_number }}&amp;q={{ q|urlencode }}&amp;role={{ role }}&amp;statut={{ statut }}">{% icon "chevron-left" %}Précédent</a>{% endif %}
   <span>Page {{ page.number }} / {{ page.paginator.num_pages }}</span>
-  {% if page.has_next %}
-  <a class="btn btn-sm btn-secondary" href="?page={{ page.next_page_number }}&q={{ q }}&role={{ role }}">Suivant →</a>
-  {% endif %}
+  {% if page.has_next %}<a class="sl-btn" href="?page={{ page.next_page_number }}&amp;q={{ q|urlencode }}&amp;role={{ role }}&amp;statut={{ statut }}">Suivant{% icon "chevron-right" %}</a>{% endif %}
 </nav>
+{% endif %}
+{% elif q or role or statut %}
+  {% url 'courses:admin_users' as reset_url %}
+  {% include "partials/components/empty_state.html" with icon="search" title="Aucun utilisateur ne correspond" text="Modifiez la recherche ou retirez un filtre." action_url=reset_url action_label="Tout afficher" %}
+{% else %}
+  {% url 'courses:admin_user_create' as add_url %}
+  {% include "partials/components/empty_state.html" with icon="users" title="Aucun utilisateur" text="Ajoutez un premier compte." action_url=add_url action_label="Ajouter un utilisateur" %}
 {% endif %}
 {% endblock %}
