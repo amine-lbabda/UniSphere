@@ -603,3 +603,11 @@
 @media (max-width: 640px) {
   .desk-filter { grid-template-columns: 1fr; }
 }
+
+/* Module sans évaluation publiée : progression non mesurable (pas de faux %) */
+.manual-progress-note {
+  margin: 0.45rem 0 0;
+  font-size: var(--us-text-xs);
+  line-height: 1.5;
+  color: var(--us-muted);
+}

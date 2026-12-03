@@ -16,14 +16,14 @@
       <p class="home-context">{{ contextual_message }}</p>
     </div>
     <div class="home-welcome-side">
-      <div class="progress-ring-wrap" aria-label="Progression moyenne {{ avg_progress }}%">
-        <svg class="progress-ring" data-percent="{{ avg_progress }}" viewBox="0 0 96 96" width="96" height="96">
+      <div class="progress-ring-wrap" aria-label="{% if avg_progress != None %}Progression moyenne {{ avg_progress }} % sur les modules évalués{% else %}Progression : aucune évaluation publiée pour l’instant{% endif %}">
+        <svg class="progress-ring" data-percent="{{ avg_progress|default_if_none:0 }}" viewBox="0 0 96 96" width="96" height="96">
           <circle class="progress-ring-bg" cx="48" cy="48" r="40" fill="none" stroke-width="8"/>
           <circle class="progress-ring-value" cx="48" cy="48" r="40" fill="none" stroke-width="8"
                   stroke-linecap="round" transform="rotate(-90 48 48)"/>
         </svg>
         <div class="progress-ring-label">
-          <strong>{{ avg_progress }}%</strong>
+          <strong>{% if avg_progress != None %}{{ avg_progress }}%{% else %}—{% endif %}</strong>
           <span>Progression</span>
         </div>
       </div>
@@ -42,7 +42,11 @@
     </div>
     <div class="home-stat">
       <span>Progression</span>
+      {% if avg_progress != None %}
       <strong data-count-up="{{ avg_progress }}" data-suffix="%">0%</strong>
+      {% else %}
+      <strong title="Aucune évaluation publiée dans vos modules">—</strong>
+      {% endif %}
     </div>
     <div class="home-stat">
       <span>Quiz ouverts</span>
@@ -58,9 +62,11 @@
       <div>
         <h3>{{ focus.title }}</h3>
         <p>{{ focus.subtitle }}</p>
+        {% if focus.percent != None %}
         <div class="focus-bar" aria-hidden="true">
           <i style="width:{{ focus.percent }}%"></i>
         </div>
+        {% endif %}
       </div>
       <a href="{{ focus.url }}" class="desk-btn desk-btn-primary">{{ focus.cta }}</a>
     </div>
@@ -118,7 +124,7 @@
                 <div class="book-stats">
                   <div class="book-stat"><span>Modules</span><strong>{{ course_cards|length }}</strong></div>
                   <div class="book-stat"><span>Ressources</span><strong>{{ resource_total }}</strong></div>
-                  <div class="book-stat"><span>Progression</span><strong>{{ avg_progress }}%</strong></div>
+                  <div class="book-stat"><span>Progression</span><strong>{% if avg_progress != None %}{{ avg_progress }}%{% else %}—{% endif %}</strong></div>
                   <div class="book-stat"><span>Quiz</span><strong>{{ quizzes|length }}</strong></div>
                 </div>
               </div>
@@ -231,7 +237,7 @@
             <strong>{{ item.course.title }}</strong>
             <small>{{ item.course.code }} · {{ item.progress.label }}</small>
           </div>
-          <span>{{ item.progress.percent }}%</span>
+          <span>{% if item.progress.measurable %}{{ item.progress.percent }}%{% else %}—{% endif %}</span>
         </a>
         {% empty %}
         <p class="home-empty">Aucun module affecté.</p>

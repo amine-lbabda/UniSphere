@@ -272,3 +272,120 @@ class RoleBoundaryTests(BaseFixture):
         resp = self.client.get(reverse("courses:back_dashboard"))
         self.assertEqual(resp.status_code, 302)
         self.assertIn(reverse("login"), resp["Location"])
+
+
+# ─── Progression honnête & certificats ───────────────────────────────────
+from .models import (  # noqa: E402
+    Certificate,
+    Enrollment,
+    ExerciseSeries,
+    ExerciseSubmission,
+    Quiz,
+    QuizAttempt,
+)
+from .smart_features import maybe_issue_certificate, prerequisites_status  # noqa: E402
+from .views import _module_progress  # noqa: E402
+
+
+class HonestProgressTests(BaseFixture):
+    """La progression ne reflète que l'activité réellement enregistrée."""
+
+    def setUp(self):
+        self.student = self.student_1a
+        Enrollment.objects.get_or_create(student=self.student, course=self.course_1a)
+        Resource.objects.create(
+            course=self.course_1a, title="Slides",
+            resource_type=Resource.ResourceType.LINK, url="https://example.com",
+        )
+
+    def quiz(self, **kw):
+        kw.setdefault("is_published", True)
+        return Quiz.objects.create(course=self.course_1a, title=kw.pop("title", "Q"), **kw)
+
+    def attempt(self, quiz, passed):
+        return QuizAttempt.objects.create(
+            quiz=quiz, student=self.student, score=80 if passed else 20, passed=passed
+        )
+
+    def test_module_without_assessment_is_not_measurable(self):
+        prog = _module_progress(self.student, self.course_1a)
+        self.assertFalse(prog["measurable"])
+        self.assertEqual(prog["percent"], 0)
+        self.assertNotEqual(prog["label"], "Terminé")
+
+    def test_no_activity_means_zero_progress(self):
+        self.quiz()
+        prog = _module_progress(self.student, self.course_1a)
+        self.assertTrue(prog["measurable"])
+        self.assertEqual(prog["percent"], 0)
+        self.assertEqual(prog["label"], "À commencer")
+
+    def test_progress_counts_passed_official_quizzes(self):
+        q1, q2 = self.quiz(title="Q1"), self.quiz(title="Q2")
+        self.attempt(q1, passed=True)
+        self.attempt(q2, passed=False)
+        prog = _module_progress(self.student, self.course_1a)
+        self.assertEqual(prog["percent"], 50)
+        self.assertEqual(prog["label"], "En cours")
+
+    def test_practice_and_unpublished_quizzes_are_ignored(self):
+        official = self.quiz(title="Officiel")
+        self.quiz(title="Entraînement", is_practice=True)
+        self.quiz(title="Brouillon", is_published=False)
+        self.attempt(official, passed=True)
+        # même si l'appelant passe tous les quiz publiés, l'entraînement ne compte pas
+        prog = _module_progress(
+            self.student, self.course_1a, list(self.course_1a.quizzes.filter(is_published=True))
+        )
+        self.assertEqual(prog["percent"], 100)
+        self.assertEqual(prog["quiz_count"], 1)
+
+    def test_submitted_exercise_series_counts_returned_does_not(self):
+        ch = self.course_1a.chapters.create(title="Chapitre 1", order=1)
+        s1 = ExerciseSeries.objects.create(course=self.course_1a, chapter=ch, title="TP1", is_published=True)
+        s2 = ExerciseSeries.objects.create(course=self.course_1a, chapter=ch, title="TP2", is_published=True)
+        ExerciseSubmission.objects.create(
+            series=s1, student=self.student, status=ExerciseSubmission.Status.SUBMITTED
+        )
+        ExerciseSubmission.objects.create(
+            series=s2, student=self.student, status=ExerciseSubmission.Status.RETURNED
+        )
+        prog = _module_progress(self.student, self.course_1a)
+        self.assertEqual(prog["percent"], 50)
+
+    def test_not_enrolled_means_no_progress(self):
+        q = self.quiz()
+        Enrollment.objects.filter(student=self.student).delete()
+        self.attempt(q, passed=True)
+        self.assertEqual(_module_progress(self.student, self.course_1a)["percent"], 0)
+
+    def test_no_certificate_without_assessment(self):
+        self.assertIsNone(maybe_issue_certificate(self.student, self.course_1a))
+        self.client.force_login(self.student)
+        self.client.get(reverse("courses:student_certificates"))
+        self.assertFalse(Certificate.objects.filter(student=self.student).exists())
+
+    def test_certificate_after_all_assessments_completed(self):
+        q = self.quiz()
+        self.assertIsNone(maybe_issue_certificate(self.student, self.course_1a))
+        self.attempt(q, passed=True)
+        cert = maybe_issue_certificate(self.student, self.course_1a)
+        self.assertIsNotNone(cert)
+        self.assertEqual(cert.progress_percent, 100)
+
+    def test_student_pages_render_without_measurable_modules(self):
+        self.client.force_login(self.student)
+        for name in ("student_dashboard", "student_charts", "front_catalog"):
+            self.assertEqual(self.client.get(reverse(f"courses:{name}")).status_code, 200, name)
+        resp = self.client.get(reverse("courses:front_detail", args=[self.course_1a.slug]))
+        self.assertEqual(resp.status_code, 200)
+
+    def test_unmeasurable_prerequisite_is_satisfied_by_enrollment(self):
+        course_2 = Course.objects.create(
+            title="Suite", code="SUI1", description="d", category=self.depts["tronc-commun"],
+            instructor=self.teacher, level="1A", status=Course.Status.PUBLISHED,
+        )
+        course_2.required_courses.add(self.course_1a)
+        self.assertTrue(prerequisites_status(self.student, course_2)["ok"])
+        self.quiz()  # le prérequis devient mesurable et n'est pas encore réussi
+        self.assertFalse(prerequisites_status(self.student, course_2)["ok"])

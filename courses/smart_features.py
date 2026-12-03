@@ -53,11 +53,12 @@ def prerequisites_status(user, course: Course) -> dict:
         if req.pk not in enrolled_ids:
             missing.append(req)
             continue
-        # Prefer completed progress when quizzes exist
+        # Seuil de 60 % seulement si le prérequis est mesurable (évaluations
+        # publiées) ; sinon l'inscription est le seul signal disponible.
         from .views import _module_progress
 
         prog = _module_progress(user, req)
-        if prog["percent"] < 60:
+        if prog["measurable"] and prog["percent"] < 60:
             missing.append(req)
     return {"ok": not missing, "missing": missing, "required": required}
 
@@ -519,7 +520,8 @@ def maybe_issue_certificate(user, course: Course, progress: dict | None = None) 
     from .views import _module_progress
 
     prog = progress or _module_progress(user, course)
-    if prog.get("percent", 0) < 100:
+    # Un certificat de réussite exige des évaluations publiées, toutes accomplies.
+    if not prog.get("measurable") or prog.get("percent", 0) < 100:
         return None
     existing = Certificate.objects.filter(student=user, course=course).first()
     if existing:
@@ -532,7 +534,7 @@ def maybe_issue_certificate(user, course: Course, progress: dict | None = None) 
         course=course,
         code=_certificate_code(user.pk, course.pk),
         score_average=round(float(avg), 1),
-        progress_percent=int(prog.get("percent") or 100),
+        progress_percent=int(prog["percent"]),
     )
     Notification.objects.create(
         recipient=user,

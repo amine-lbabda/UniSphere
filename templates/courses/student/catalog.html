@@ -42,9 +42,11 @@
         <div class="academic-card-progress">
           <header>
             <span>{{ item.progress.label }}</span>
-            <span>{{ item.progress.percent }}%</span>
+            <span>{% if item.progress.measurable %}{{ item.progress.percent }}%{% else %}—{% endif %}</span>
           </header>
+          {% if item.progress.measurable %}
           <div class="track"><div class="fill" data-width="{{ item.progress.percent }}"></div></div>
+          {% endif %}
         </div>
         <div class="academic-card-foot">
           <span>{{ item.res_count }} ressource{{ item.res_count|pluralize }}</span>
