@@ -1,37 +1,6 @@
-/* UniSphere — Academic Control Center (admin shell overrides) */
-
-.space-admin {
-  --studio-primary: #845ef7;
-  --studio-secondary: #9b5de5;
-  --studio-accent: #c084fc;
-}
-
-.space-admin .app-sidebar {
-  background: linear-gradient(180deg, #1a1028 0%, #3b1d6e 50%, #5b2d9e 100%);
-}
-
-.space-admin .studio-eyebrow {
-  color: #c4b5fd;
-}
-
-.space-admin .btn-primary,
-.space-admin .btn-glow {
-  background: linear-gradient(135deg, #845ef7, #6d28d9);
-  border-color: transparent;
-}
-
-.space-admin .studio-kpi[data-accent="courses"] { --kpi-accent: #845ef7; }
-.space-admin .studio-kpi[data-accent="students"] { --kpi-accent: #a78bfa; }
-.space-admin .studio-kpi[data-accent="resources"] { --kpi-accent: #c084fc; }
-.space-admin .studio-kpi[data-accent="quizzes"] { --kpi-accent: #7c3aed; }
-
-.space-admin .studio-chip.is-on,
-.space-admin .reslib-chip.is-on,
-.space-admin .qz-chip.is-on {
-  background: rgba(132, 94, 247, 0.16);
-  border-color: rgba(132, 94, 247, 0.4);
-  color: #5b21b6;
-}
+/* UniSphere — Academic Control Center (admin shell overrides)
+   Same brand as the other spaces (indigo, night sidebar from
+   academic-studio.css); only --us-accent differs (tokens.css). */
 
 .space-admin .user-toolbar {
   display: flex;
@@ -42,7 +11,7 @@
   padding: 0.85rem 1rem;
   background: var(--studio-card, #fff);
   border: 1px solid rgba(30, 41, 59, 0.08);
-  border-radius: 16px;
+  border-radius: var(--us-radius-lg);
 }
 
 .space-admin .user-pagination {
@@ -67,28 +36,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #ede9fe;
-  color: #5b21b6;
+  background: var(--us-primary-soft);
+  color: var(--us-secondary);
   font-weight: 700;
   font-size: 0.85rem;
 }
 
 .space-admin .admin-course-instructor {
   font-size: 0.78rem;
-  color: var(--studio-muted, #64748b);
+  color: var(--studio-muted, var(--us-muted));
   margin-top: 0.15rem;
-}
-
-.space-admin.theme-study .app-sidebar {
-  background: linear-gradient(180deg, #0b0614 0%, #1a1028 55%, #2e1065 100%);
-}
-
-.space-admin.theme-study .studio-chip.is-on,
-.space-admin.theme-study .reslib-chip.is-on,
-.space-admin.theme-study .qz-chip.is-on {
-  background: rgba(167, 139, 250, 0.18);
-  border-color: rgba(167, 139, 250, 0.35);
-  color: #e9d5ff;
 }
 
 .space-admin.theme-study .user-toolbar {

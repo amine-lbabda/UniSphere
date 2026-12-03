@@ -1,28 +1,27 @@
 {% extends layout|default:"layouts/preview_student.html" %}
-{% block title %}Preview · {{ resource.title }} — UniSphere{% endblock %}
+{% block title %}Aperçu · {{ resource.title }} — UniSphere{% endblock %}
 {% block page_title %}{{ resource.title }}{% endblock %}
-{% block page_sub %}{{ course.code }} · resource preview{% endblock %}
+{% block page_sub %}{{ course.code }} · aperçu de la ressource{% endblock %}
 
 {% block content %}
 {% if not student_sees %}
 <div class="preview-unavailable reveal-up" style="margin-bottom:1.25rem;">
   <div class="icon" aria-hidden="true">👁</div>
-  <h2>Teacher preview</h2>
+  <h2>Aperçu enseignant</h2>
   <p>
-    Students cannot see this resource yet.
-    Course: <strong>{{ course.studio_state_label }}</strong>
-    · Resource: <strong>{{ resource.studio_state_label }}</strong>
+    Les étudiants ne voient pas encore cette ressource. Module : <strong>{{ course.studio_state_label }}</strong>
+    · Ressource : <strong>{{ resource.studio_state_label }}</strong>
     {% if resource.scheduled_at and resource.is_scheduled_future %}
-    · Scheduled for <strong>{{ resource.scheduled_at|date:"d M Y · H:i" }}</strong>
+    · Programmé pour <strong>{{ resource.scheduled_at|date:"d M Y · H:i" }}</strong>
     {% endif %}
   </p>
-  <p style="margin-bottom:0;">You can still open the file or link below to verify it.</p>
+  <p style="margin-bottom:0;">Vous pouvez quand même ouvrir le fichier ou le lien ci-dessous pour le vérifier.</p>
 </div>
 {% endif %}
 
 <div class="manual" style="max-width:760px;margin:0 auto;">
   <section class="manual-section reveal-up">
-    <h2><span class="sec-ico" aria-hidden="true">▣</span> Resource</h2>
+    <h2><span class="sec-ico" aria-hidden="true">▣</span> Ressource</h2>
     <div class="resource-visual-list">
       {% include "courses/partials/resource_visual_row.html" with r=resource %}
     </div>
@@ -33,22 +32,22 @@
     {% if resource.url or resource.file %}
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:1.15rem;">
       {% if resource.url %}
-      <a href="{{ resource.url }}" target="_blank" rel="noopener" class="desk-btn desk-btn-primary">Open link</a>
+      <a href="{{ resource.url }}" target="_blank" rel="noopener" class="desk-btn desk-btn-primary">Ouvrir le lien</a>
       {% endif %}
       {% if resource.file %}
       <a href="{{ resource.file.url }}" target="_blank" rel="noopener" class="desk-btn desk-btn-primary">
         {% if resource.resource_type == "pdf" or resource.resource_type == "document" or resource.resource_type == "presentation" %}
-        Open / download file
+        Ouvrir / télécharger le fichier
         {% elif resource.resource_type == "video" %}
-        Open video file
+        Ouvrir la vidéo
         {% else %}
-        Open file
+        Ouvrir le fichier
         {% endif %}
       </a>
       {% endif %}
     </div>
     {% else %}
-    <p class="help" style="margin-top:1rem;">No file or URL is attached to this resource yet. Edit it to add one.</p>
+    <p class="help" style="margin-top:1rem;">Aucun fichier ni lien n’est rattaché à cette ressource. Modifiez-la pour en ajouter un.</p>
     {% endif %}
 
     <p style="color:var(--desk-muted);font-size:0.85rem;margin-top:1rem;">
@@ -60,10 +59,10 @@
   </section>
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:1rem;">
     {% if resource.chapter_id %}
-    <a href="{% url 'courses:back_chapter_detail' resource.chapter_id %}" class="desk-btn desk-btn-ghost">← Back to chapter</a>
+    <a href="{% url 'courses:back_chapter_detail' resource.chapter_id %}" class="desk-btn desk-btn-ghost">← Retour au chapitre</a>
     {% endif %}
-    <a href="{% url 'courses:back_resource_edit' resource.pk %}" class="desk-btn desk-btn-ghost">Edit resource</a>
-    <a href="{% url 'courses:back_course_builder' course.pk %}" class="desk-btn desk-btn-ghost">Course Builder</a>
+    <a href="{% url 'courses:back_resource_edit' resource.pk %}" class="desk-btn desk-btn-ghost">Modifier la ressource</a>
+    <a href="{% url 'courses:back_course_builder' course.pk %}" class="desk-btn desk-btn-ghost">Éditeur de module</a>
   </div>
 </div>
 {% endblock %}

@@ -1,18 +1,18 @@
 {% extends "layouts/teacher.html" %}
 {% load static %}
-{% block title %}Quiz Center — Academic Studio{% endblock %}
-{% block page_title %}Quiz Center{% endblock %}
-{% block page_sub %}Manage questions, results and student attempts{% endblock %}
+{% block title %}Centre de quiz — Academic Studio{% endblock %}
+{% block page_title %}Centre de quiz{% endblock %}
+{% block page_sub %}Questions, résultats et tentatives des étudiants{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">My Classes</a>
-<a href="{% url 'courses:back_quiz_create_standalone' %}" class="btn btn-primary btn-sm btn-glow">+ New quiz</a>
+<a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">Mes classes</a>
+<a href="{% url 'courses:back_quiz_create_standalone' %}" class="btn btn-primary btn-sm btn-glow">+ Nouveau quiz</a>
 {% endblock %}
 
 {% block breadcrumbs %}
-<nav class="studio-crumbs" aria-label="Breadcrumb">
-  <a href="{% url 'courses:back_dashboard' %}">Dashboard</a>
+<nav class="studio-crumbs" aria-label="Fil d’Ariane">
+  <a href="{% url 'courses:back_dashboard' %}">Tableau de bord</a>
   <span aria-hidden="true">/</span>
-  <span aria-current="page">Quiz Center</span>
+  <span aria-current="page">Centre de quiz</span>
 </nav>
 {% endblock %}
 
@@ -23,26 +23,26 @@
 {% block content %}
 {% csrf_token %}
 <p class="help" style="margin:-0.25rem 0 1rem;">
-  All quizzes across your courses. Attach a quiz to a chapter from the course <strong>Course Builder</strong>.
+  Tous les quiz de vos modules. Rattachez un quiz à un chapitre depuis le module <strong>Éditeur de module</strong>.
 </p>
-<section class="qz-stats" aria-label="Quiz statistics">
+<section class="qz-stats" aria-label="Statistiques des quiz">
   <div class="qz-stat"><span>Total</span><strong data-count="{{ stats.total }}">0</strong></div>
-  <div class="qz-stat"><span>Published</span><strong data-count="{{ stats.published }}">0</strong></div>
-  <div class="qz-stat"><span>Draft</span><strong data-count="{{ stats.draft }}">0</strong></div>
-  <div class="qz-stat"><span>No questions</span><strong data-count="{{ stats.empty }}">0</strong></div>
-  <div class="qz-stat"><span>Attempts</span><strong data-count="{{ stats.attempts }}">0</strong></div>
+  <div class="qz-stat"><span>Publié</span><strong data-count="{{ stats.published }}">0</strong></div>
+  <div class="qz-stat"><span>Brouillon</span><strong data-count="{{ stats.draft }}">0</strong></div>
+  <div class="qz-stat"><span>Aucune question</span><strong data-count="{{ stats.empty }}">0</strong></div>
+  <div class="qz-stat"><span>Tentatives</span><strong data-count="{{ stats.attempts }}">0</strong></div>
 </section>
 
 <form method="get" class="qz-toolbar">
-  <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Search quizzes…" aria-label="Search quizzes">
-  <div class="qz-chips" role="group" aria-label="Status filters">
-    <a class="qz-chip {% if not status %}is-on{% endif %}" href="?q={{ q }}&course={{ course_id }}">All</a>
-    <a class="qz-chip {% if status == 'published' %}is-on{% endif %}" href="?q={{ q }}&status=published&course={{ course_id }}">Published</a>
-    <a class="qz-chip {% if status == 'draft' %}is-on{% endif %}" href="?q={{ q }}&status=draft&course={{ course_id }}">Draft</a>
-    <a class="qz-chip {% if status == 'empty' %}is-on{% endif %}" href="?q={{ q }}&status=empty&course={{ course_id }}">No questions</a>
+  <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Rechercher un quiz…" aria-label="Rechercher un quiz">
+  <div class="qz-chips" role="group" aria-label="Filtres de statut">
+    <a class="qz-chip {% if not status %}is-on{% endif %}" href="?q={{ q }}&course={{ course_id }}">Tous</a>
+    <a class="qz-chip {% if status == 'published' %}is-on{% endif %}" href="?q={{ q }}&status=published&course={{ course_id }}">Publié</a>
+    <a class="qz-chip {% if status == 'draft' %}is-on{% endif %}" href="?q={{ q }}&status=draft&course={{ course_id }}">Brouillon</a>
+    <a class="qz-chip {% if status == 'empty' %}is-on{% endif %}" href="?q={{ q }}&status=empty&course={{ course_id }}">Aucune question</a>
   </div>
-  <select name="course" class="form-control" onchange="this.form.submit()" aria-label="Filter by course">
-    <option value="">All courses</option>
+  <select name="course" class="form-control" onchange="this.form.submit()" aria-label="Filtrer par module">
+    <option value="">Tous les modules</option>
     {% for c in courses %}
     <option value="{{ c.pk }}" {% if course_id == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.code }}</option>
     {% endfor %}
@@ -59,20 +59,20 @@
         <p class="qz-card-meta">{{ q.course.code }} · {{ q.course.title }}</p>
       </div>
       <span class="studio-state" data-state="{% if q.is_published %}published{% else %}draft{% endif %}">
-        {% if q.is_published %}Published{% else %}Draft{% endif %}
+        {% if q.is_published %}Publié{% else %}Brouillon{% endif %}
       </span>
     </div>
     <div class="qz-metrics">
       <div class="qz-metric"><span>Questions</span><strong>{{ q.q_count }}</strong></div>
-      <div class="qz-metric"><span>Attempts</span><strong>{{ q.attempt_count }}</strong></div>
+      <div class="qz-metric"><span>Tentatives</span><strong>{{ q.attempt_count }}</strong></div>
       <div class="qz-metric">
-        <span>Avg score</span>
+        <span>Score moy.</span>
         <strong>
           {% if q.avg_score != None %}
             {{ q.avg_score|floatformat:1 }}%
             {% if q.total_points %}
             <small style="display:block;font-size:0.68rem;color:var(--studio-muted);font-weight:600;">
-              {{ q.avg_score|floatformat:0 }}% of {{ q.total_points }} pts
+              {{ q.avg_score|floatformat:0 }}% de {{ q.total_points }} pts
             </small>
             {% endif %}
           {% else %}
@@ -82,21 +82,21 @@
       </div>
     </div>
     {% if q.total_points %}
-    <p class="qz-card-meta">Pass mark {{ q.passing_score }}% · {{ q.total_points }} pts total · {{ q.duration_minutes }} min</p>
+    <p class="qz-card-meta">Seuil de réussite {{ q.passing_score }}% · {{ q.total_points }} pts total · {{ q.duration_minutes }} min</p>
     {% else %}
-    <p class="qz-card-meta">Pass mark {{ q.passing_score }}% · {{ q.duration_minutes }} min{% if q.q_count == 0 %} · needs questions{% endif %}</p>
+    <p class="qz-card-meta">Seuil de réussite {{ q.passing_score }}% · {{ q.duration_minutes }} min{% if q.q_count == 0 %} · sans questions{% endif %}</p>
     {% endif %}
     <div class="qz-card-actions">
       <a href="{% url 'courses:back_quiz_detail' q.pk %}#questions" class="btn btn-sm btn-primary">Questions</a>
-      <a href="{% url 'courses:back_quiz_detail' q.pk %}#results" class="btn btn-sm btn-secondary">Results</a>
-      <a href="{% url 'courses:back_quiz_preview' q.pk %}" class="btn btn-sm btn-ghost">Preview</a>
+      <a href="{% url 'courses:back_quiz_detail' q.pk %}#results" class="btn btn-sm btn-secondary">Résultats</a>
+      <a href="{% url 'courses:back_quiz_preview' q.pk %}" class="btn btn-sm btn-ghost">Aperçu</a>
       <button
         type="button"
         class="btn btn-sm btn-ghost pub-toggle"
         data-toggle-publish="{% url 'courses:back_quiz_toggle_publish' q.pk %}"
-        aria-label="Toggle publish"
+        aria-label="Publier / dépublier"
       >
-        {% if q.is_published %}Unpublish{% else %}Publish{% endif %}
+        {% if q.is_published %}Dépublier{% else %}Publier{% endif %}
       </button>
     </div>
   </article>
@@ -105,9 +105,9 @@
 {% else %}
 <div class="empty-state">
   <div class="icon">📝</div>
-  <p><strong>No quizzes yet.</strong></p>
-  <p>Create your first quiz to assess students.</p>
-  <a href="{% url 'courses:back_quiz_create_standalone' %}" class="btn btn-primary" style="margin-top:1rem;">+ New quiz</a>
+  <p><strong>Aucun quiz pour l’instant.</strong></p>
+  <p>Créez votre premier quiz pour évaluer les étudiants.</p>
+  <a href="{% url 'courses:back_quiz_create_standalone' %}" class="btn btn-primary" style="margin-top:1rem;">+ Nouveau quiz</a>
 </div>
 {% endif %}
 {% endblock %}
@@ -127,8 +127,8 @@ document.querySelectorAll("[data-toggle-publish]").forEach((btn) => {
         },
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.message || "Update failed");
-      btn.textContent = data.is_published ? "Unpublish" : "Publish";
+      if (!res.ok || !data.ok) throw new Error(data.message || "Échec de la mise à jour");
+      btn.textContent = data.is_published ? "Dépublier" : "Publier";
       const card = btn.closest(".qz-card");
       const state = card?.querySelector(".studio-state");
       if (state) {
@@ -137,7 +137,7 @@ document.querySelectorAll("[data-toggle-publish]").forEach((btn) => {
       }
       if (window.TeacherToast) TeacherToast(data.message, "ok");
     } catch (e) {
-      if (window.TeacherToast) TeacherToast(e.message || "Update failed", "err");
+      if (window.TeacherToast) TeacherToast(e.message || "Échec de la mise à jour", "err");
     }
   });
 });

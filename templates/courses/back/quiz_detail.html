@@ -4,8 +4,8 @@
 {% block page_title %}{{ quiz.title }}{% endblock %}
 {% block page_sub %}{{ course.code }} · Quiz Center{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_quiz_preview' quiz.pk %}" class="btn btn-primary btn-sm">Preview as student</a>
-<a href="{% url 'courses:back_quizzes' %}" class="btn btn-ghost btn-sm">Quiz Center</a>
+<a href="{% url 'courses:back_quiz_preview' quiz.pk %}" class="btn btn-primary btn-sm">Aperçu étudiant</a>
+<a href="{% url 'courses:back_quizzes' %}" class="btn btn-ghost btn-sm">Centre de quiz</a>
 {% endblock %}
 
 {% block teacher_css %}
@@ -17,18 +17,17 @@
 <header class="qz-detail-hero reveal">
   <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:flex-start;">
     <div>
-      <p class="studio-eyebrow" style="margin:0;">🧠 Quiz Center</p>
+      <p class="studio-eyebrow" style="margin:0;">🧠 Centre de quiz</p>
       <h2>{{ quiz.title }}</h2>
       <p style="margin:0;color:var(--studio-muted);">
         {{ course.code }} — {{ course.title }}
-        · {{ quiz.duration_minutes }} min
-        · pass {{ quiz.passing_score }}%
-        {% if quiz.due_date %} · due {{ quiz.due_date|date:"d/m/Y H:i" }}{% endif %}
+        · {{ quiz.duration_minutes }} min · seuil {{ quiz.passing_score }}%
+        {% if quiz.due_date %} · échéance {{ quiz.due_date|date:"d/m/Y H:i" }}{% endif %}
       </p>
     </div>
     <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
       <span class="studio-state" data-state="{% if quiz.is_published %}published{% else %}draft{% endif %}" id="quiz-pub-state">
-        {% if quiz.is_published %}Published{% else %}Draft{% endif %}
+        {% if quiz.is_published %}Publié{% else %}Brouillon{% endif %}
       </span>
       <button
         type="button"
@@ -36,9 +35,9 @@
         data-toggle-publish="{% url 'courses:back_quiz_toggle_publish' quiz.pk %}"
         id="quiz-pub-btn"
       >
-        {% if quiz.is_published %}Unpublish{% else %}Publish{% endif %}
+        {% if quiz.is_published %}Dépublier{% else %}Publier{% endif %}
       </button>
-      <a href="{% url 'courses:back_quiz_edit' quiz.pk %}" class="btn btn-sm btn-ghost">Edit</a>
+      <a href="{% url 'courses:back_quiz_edit' quiz.pk %}" class="btn btn-sm btn-ghost">Modifier</a>
       <a href="{% url 'courses:back_question_create' quiz.pk %}" class="btn btn-sm btn-primary">+ Question</a>
     </div>
   </div>
@@ -47,9 +46,9 @@
   {% endif %}
   <div class="qz-detail-kpis">
     <div class="qz-detail-kpi"><span>Questions</span><strong>{{ quiz.q_count }}</strong></div>
-    <div class="qz-detail-kpi"><span>Attempts</span><strong>{{ quiz.attempt_count }}</strong></div>
+    <div class="qz-detail-kpi"><span>Tentatives</span><strong>{{ quiz.attempt_count }}</strong></div>
     <div class="qz-detail-kpi">
-      <span>Average score</span>
+      <span>Score moyen</span>
       <strong>
         {% if avg_score %}
           {% if total_points and avg_points != None %}
@@ -61,28 +60,28 @@
         {% else %}—{% endif %}
       </strong>
     </div>
-    <div class="qz-detail-kpi"><span>Pass rate</span><strong>{% if pass_rate != None %}{{ pass_rate }}%{% else %}—{% endif %}</strong></div>
+    <div class="qz-detail-kpi"><span>Taux de réussite</span><strong>{% if pass_rate != None %}{{ pass_rate }}%{% else %}—{% endif %}</strong></div>
   </div>
 </header>
 
-<nav class="qz-tabs" aria-label="Quiz sections">
+<nav class="qz-tabs" aria-label="Sections du quiz">
   <a class="qz-tab is-on" href="#questions" data-qz-tab="questions">Questions</a>
-  <a class="qz-tab" href="#results" data-qz-tab="results">Results</a>
-  <a class="qz-tab" href="{% url 'courses:back_quiz_preview' quiz.pk %}">Preview</a>
+  <a class="qz-tab" href="#results" data-qz-tab="results">Résultats</a>
+  <a class="qz-tab" href="{% url 'courses:back_quiz_preview' quiz.pk %}">Aperçu</a>
 </nav>
 
 <section class="qz-panel reveal qz-section" id="questions">
   <div style="display:flex;justify-content:space-between;gap:0.75rem;align-items:center;flex-wrap:wrap;">
     <h3>Questions</h3>
-    <a href="{% url 'courses:back_question_create' quiz.pk %}" class="btn btn-sm btn-primary">+ Add question</a>
+    <a href="{% url 'courses:back_question_create' quiz.pk %}" class="btn btn-sm btn-primary">+ Ajouter une question</a>
   </div>
   {% for q in quiz.questions.all %}
   <article class="qz-question-card">
     <div style="display:flex;justify-content:space-between;gap:0.75rem;align-items:flex-start;">
       <h4>Q{{ forloop.counter }}. {{ q.text }} <span style="color:var(--studio-muted);font-weight:500;font-size:0.85rem;">({{ q.points }} pt{{ q.points|pluralize }})</span></h4>
-      <form method="post" action="{% url 'courses:back_question_delete' q.pk %}" data-confirm="Delete this question?">
+      <form method="post" action="{% url 'courses:back_question_delete' q.pk %}" data-confirm="Supprimer cette question ?">
         {% csrf_token %}
-        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+        <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
       </form>
     </div>
     <ul class="qz-choices">
@@ -91,27 +90,27 @@
         {{ c.text }}{% if c.is_correct %} ✓{% endif %}
       </li>
       {% empty %}
-      <li style="color:var(--studio-muted);">No choices</li>
+      <li style="color:var(--studio-muted);">Aucun choix</li>
       {% endfor %}
     </ul>
   </article>
   {% empty %}
   <div class="empty-state" style="padding:1.5rem 0;">
     <div class="icon">❓</div>
-    <p><strong>No questions yet.</strong></p>
-    <p>Add multiple-choice questions before publishing this quiz.</p>
-    <a href="{% url 'courses:back_question_create' quiz.pk %}" class="btn btn-primary" style="margin-top:0.75rem;">+ Add question</a>
+    <p><strong>Aucune question pour l’instant.</strong></p>
+    <p>Ajoutez des questions à choix multiples avant de publier ce quiz.</p>
+    <a href="{% url 'courses:back_question_create' quiz.pk %}" class="btn btn-primary" style="margin-top:0.75rem;">+ Ajouter une question</a>
   </div>
   {% endfor %}
 </section>
 
 <section class="qz-panel reveal qz-section" id="results" hidden>
-  <h3>Results · student attempts</h3>
+  <h3>Résultats · tentatives des étudiants</h3>
   {% if attempts %}
   <div class="table-wrap" style="box-shadow:none;border:0;padding:0;">
     <table class="studio-table">
       <thead>
-        <tr><th>Student</th><th>Score</th><th>Result</th><th>Date</th></tr>
+        <tr><th>Étudiant</th><th>Score</th><th>Résultat</th><th>Date</th></tr>
       </thead>
       <tbody>
         {% for a in attempts %}
@@ -120,9 +119,9 @@
           <td>{{ a.score }}%</td>
           <td>
             {% if a.passed %}
-            <span class="studio-state" data-state="published">Passed</span>
+            <span class="studio-state" data-state="published">Réussi</span>
             {% else %}
-            <span class="studio-state" data-state="archived">Failed</span>
+            <span class="studio-state" data-state="archived">Échoué</span>
             {% endif %}
           </td>
           <td>{{ a.completed_at|date:"d/m/Y H:i" }}</td>
@@ -132,17 +131,17 @@
     </table>
   </div>
   {% else %}
-  <p class="studio-empty-inline">No attempts yet. Publish the quiz so students can take it.</p>
+  <p class="studio-empty-inline">Aucune tentative. Publiez le quiz pour que les étudiants puissent le passer.</p>
   {% endif %}
 </section>
 
 <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
-  <a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Course</a>
-  <a href="{% url 'courses:back_quiz_preview' quiz.pk %}" class="btn btn-secondary btn-sm">Preview as student</a>
-  <form method="post" action="{% url 'courses:back_quiz_delete' quiz.pk %}" data-confirm="Delete this quiz and all its questions?">
+  <a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Module</a>
+  <a href="{% url 'courses:back_quiz_preview' quiz.pk %}" class="btn btn-secondary btn-sm">Aperçu étudiant</a>
+  <form method="post" action="{% url 'courses:back_quiz_delete' quiz.pk %}" data-confirm="Supprimer ce quiz et toutes ses questions ?">
     {% csrf_token %}
     <input type="hidden" name="next" value="list">
-    <button type="submit" class="btn btn-danger btn-sm">Delete quiz</button>
+    <button type="submit" class="btn btn-danger btn-sm">Supprimer le quiz</button>
   </form>
 </div>
 {% endblock %}
@@ -183,8 +182,8 @@
           },
         });
         const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.message || "Update failed");
-        btn.textContent = data.is_published ? "Unpublish" : "Publish";
+        if (!res.ok || !data.ok) throw new Error(data.message || "Échec de la mise à jour");
+        btn.textContent = data.is_published ? "Dépublier" : "Publier";
         const state = document.getElementById("quiz-pub-state");
         if (state) {
           state.dataset.state = data.is_published ? "published" : "draft";
@@ -192,7 +191,7 @@
         }
         if (window.TeacherToast) TeacherToast(data.message, "ok");
       } catch (e) {
-        if (window.TeacherToast) TeacherToast(e.message || "Update failed", "err");
+        if (window.TeacherToast) TeacherToast(e.message || "Échec de la mise à jour", "err");
       }
     });
   });

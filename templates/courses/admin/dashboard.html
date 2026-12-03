@@ -1,49 +1,49 @@
 {% extends "layouts/admin.html" %}
 {% load static %}
-{% block title %}Control Center — UniSphere{% endblock %}
-{% block page_title %}Control Center{% endblock %}
-{% block page_sub %}Platform-wide overview · users, courses and activity{% endblock %}
+{% block title %}Academic Control Center — UniSphere{% endblock %}
+{% block page_title %}Academic Control Center{% endblock %}
+{% block page_sub %}Vue d’ensemble · utilisateurs, modules et activité{% endblock %}
 {% block admin_actions %}
-<a href="{% url 'courses:admin_user_create' %}" class="btn btn-secondary btn-sm">+ User</a>
-<a href="{% url 'courses:admin_course_create' %}" class="btn btn-primary btn-sm btn-glow">+ Course</a>
+<a href="{% url 'courses:admin_user_create' %}" class="btn btn-secondary btn-sm">+ Utilisateur</a>
+<a href="{% url 'courses:admin_course_create' %}" class="btn btn-primary btn-sm btn-glow">+ Module</a>
 {% endblock %}
 
 {% block content %}
 <header class="studio-hero reveal">
   <p class="studio-eyebrow">UniSphere · Academic Control Center</p>
   <h2 class="studio-greeting">{{ greeting }}, {{ request.user.get_full_name|default:request.user.username }} 👋</h2>
-  <p class="studio-lead">Oversee users · courses · resources · quizzes · enrollments</p>
+  <p class="studio-lead">Supervisez utilisateurs · modules · ressources · quiz · inscriptions</p>
 </header>
 
-<section class="studio-kpi-row" aria-label="Platform metrics">
+<section class="studio-kpi-row" aria-label="Indicateurs de la plateforme">
   <article class="studio-kpi reveal" data-accent="students" data-tilt>
-    <span class="studio-kpi-label">Users</span>
+    <span class="studio-kpi-label">Utilisateurs</span>
     <span class="studio-kpi-value" data-count="{{ kpi.users }}">0</span>
-    <span class="studio-kpi-hint">Platform accounts</span>
+    <span class="studio-kpi-hint">Comptes de la plateforme</span>
   </article>
   <article class="studio-kpi reveal" data-accent="courses" data-tilt>
-    <span class="studio-kpi-label">Courses</span>
+    <span class="studio-kpi-label">Modules</span>
     <span class="studio-kpi-value" data-count="{{ kpi.courses }}">0</span>
-    <span class="studio-kpi-hint">{{ kpi.published }} published · {{ kpi.drafts }} draft</span>
+    <span class="studio-kpi-hint">{{ kpi.published }} publié · {{ kpi.drafts }} brouillon</span>
   </article>
   <article class="studio-kpi reveal" data-accent="resources" data-tilt>
-    <span class="studio-kpi-label">Enrollments</span>
+    <span class="studio-kpi-label">Inscriptions</span>
     <span class="studio-kpi-value" data-count="{{ kpi.enrollments }}">0</span>
-    <span class="studio-kpi-hint">{{ kpi.resources }} resources · {{ kpi.quizzes }} quizzes</span>
+    <span class="studio-kpi-hint">{{ kpi.resources }} ressources · {{ kpi.quizzes }} quiz</span>
   </article>
   <article class="studio-kpi reveal" data-accent="quizzes" data-tilt>
-    <span class="studio-kpi-label">Avg score</span>
+    <span class="studio-kpi-label">Score moy.</span>
     <span class="studio-kpi-value">{{ kpi.avg_score }}%</span>
-    <span class="studio-kpi-hint">{{ kpi.attempts }} quiz attempts</span>
+    <span class="studio-kpi-hint">{{ kpi.attempts }} tentatives de quiz</span>
   </article>
 </section>
 
 <div class="studio-dash">
   <section class="studio-panel studio-attention studio-span-12 reveal" aria-labelledby="attention-title">
     <div class="studio-attention-head">
-      <h3 id="attention-title"><span aria-hidden="true">⚠️</span> Needs attention</h3>
+      <h3 id="attention-title"><span aria-hidden="true">⚠️</span> À traiter</h3>
       {% if attention_items %}
-      <span class="studio-attention-count">{{ attention_items|length }} item{{ attention_items|length|pluralize }}</span>
+      <span class="studio-attention-count">{{ attention_items|length }} élément{{ attention_items|length|pluralize }}</span>
       {% endif %}
     </div>
     {% if attention_items %}
@@ -62,41 +62,41 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="studio-attention-empty">✓ Platform looks healthy — nothing urgent.</p>
+    <p class="studio-attention-empty">✓ Plateforme en bonne santé : rien d’urgent.</p>
     {% endif %}
   </section>
 
   <section class="studio-panel studio-span-4 reveal">
-    <h3>Roles</h3>
-    <div class="chart-wrap"><canvas id="chartRoles" aria-label="Role distribution"></canvas></div>
+    <h3>Rôles</h3>
+    <div class="chart-wrap"><canvas id="chartRoles" aria-label="Répartition des rôles"></canvas></div>
   </section>
   <section class="studio-panel studio-span-4 reveal">
-    <h3>Course status</h3>
-    <div class="chart-wrap"><canvas id="chartStatus" aria-label="Course status"></canvas></div>
+    <h3>Statut des modules</h3>
+    <div class="chart-wrap"><canvas id="chartStatus" aria-label="Statut des modules"></canvas></div>
   </section>
   <section class="studio-panel studio-span-4 reveal">
-    <h3>Quiz pass / fail</h3>
-    <div class="chart-wrap"><canvas id="chartPass" aria-label="Quiz pass fail"></canvas></div>
+    <h3>Quiz : réussite / échec</h3>
+    <div class="chart-wrap"><canvas id="chartPass" aria-label="Quiz : réussite / échec"></canvas></div>
   </section>
 
   <section class="studio-panel studio-span-8 reveal">
-    <h3>Platform activity (14 days)</h3>
-    <div class="chart-wrap"><canvas id="chartActivity" aria-label="Activity line chart"></canvas></div>
+    <h3>Activité de la plateforme (14 jours)</h3>
+    <div class="chart-wrap"><canvas id="chartActivity" aria-label="Graphique d’activité"></canvas></div>
   </section>
   <section class="studio-panel studio-span-4 reveal">
-    <h3>Published by level</h3>
-    <div class="chart-wrap"><canvas id="chartLevels" aria-label="Courses by level"></canvas></div>
+    <h3>Publiés par classe</h3>
+    <div class="chart-wrap"><canvas id="chartLevels" aria-label="Modules par classe"></canvas></div>
   </section>
 
   <section class="studio-panel studio-span-6 reveal">
-    <h3>By department</h3>
-    <div class="chart-wrap"><canvas id="chartCats" aria-label="Courses by department"></canvas></div>
+    <h3>Par département</h3>
+    <div class="chart-wrap"><canvas id="chartCats" aria-label="Modules par département"></canvas></div>
   </section>
   <section class="studio-panel studio-span-6 reveal">
-    <h3>Recent attempts</h3>
+    <h3>Tentatives récentes</h3>
     <div class="table-wrap" style="border:0;box-shadow:none;">
       <table class="data-table table-compact">
-        <thead><tr><th>Student</th><th>Quiz</th><th>Score</th></tr></thead>
+        <thead><tr><th>Étudiant</th><th>Quiz</th><th>Score</th></tr></thead>
         <tbody>
           {% for a in recent_attempts %}
           <tr>
@@ -105,7 +105,7 @@
             <td><strong>{{ a.score }}%</strong></td>
           </tr>
           {% empty %}
-          <tr><td colspan="3">No attempts yet</td></tr>
+          <tr><td colspan="3">Aucune tentative</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -113,16 +113,16 @@
   </section>
 
   <section class="studio-panel studio-span-6 reveal">
-    <h3>Recent users</h3>
+    <h3>Utilisateurs récents</h3>
     <div class="table-wrap" style="border:0;box-shadow:none;">
       <table class="data-table table-compact">
-        <thead><tr><th>User</th><th>Role</th><th></th></tr></thead>
+        <thead><tr><th>Utilisateur</th><th>Rôle</th><th></th></tr></thead>
         <tbody>
           {% for u in recent_users %}
           <tr>
             <td>{{ u.username }}</td>
             <td>{% if u.profile %}{{ u.profile.get_role_display }}{% endif %}</td>
-            <td><a href="{% url 'courses:admin_user_edit' u.pk %}" class="btn btn-sm btn-ghost">Edit</a></td>
+            <td><a href="{% url 'courses:admin_user_edit' u.pk %}" class="btn btn-sm btn-ghost">Modifier</a></td>
           </tr>
           {% endfor %}
         </tbody>
@@ -130,10 +130,10 @@
     </div>
   </section>
   <section class="studio-panel studio-span-6 reveal">
-    <h3>Recent courses</h3>
+    <h3>Modules récents</h3>
     <div class="table-wrap" style="border:0;box-shadow:none;">
       <table class="data-table table-compact">
-        <thead><tr><th>Code</th><th>Teacher</th><th>Status</th></tr></thead>
+        <thead><tr><th>Code</th><th>Enseignant</th><th>Statut</th></tr></thead>
         <tbody>
           {% for c in recent_courses %}
           <tr>

@@ -1,7 +1,7 @@
 {% extends "layouts/teacher.html" %}
-{% block title %}Students — Academic Studio{% endblock %}
-{% block page_title %}Students{% endblock %}
-{% block page_sub %}Learners enrolled in your courses{% endblock %}
+{% block title %}Étudiants — Academic Studio{% endblock %}
+{% block page_title %}Étudiants{% endblock %}
+{% block page_sub %}Étudiants inscrits à vos modules{% endblock %}
 
 {% block content %}
 {% if enrollments %}
@@ -9,10 +9,10 @@
   <table class="data-table">
     <thead>
       <tr>
-        <th>Student</th>
-        <th>Level</th>
-        <th>Course</th>
-        <th>Enrolled</th>
+        <th>Étudiant</th>
+        <th>Classe</th>
+        <th>Module</th>
+        <th>Inscrit le</th>
       </tr>
     </thead>
     <tbody>
@@ -30,9 +30,9 @@
 {% else %}
 <div class="empty-state reveal">
   <div class="icon">👨‍🎓</div>
-  <p><strong>No students enrolled yet.</strong></p>
-  <p>When learners join your published courses, they will appear here.</p>
-  <a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary" style="margin-top:1rem;">View courses</a>
+  <p><strong>Aucun étudiant inscrit pour l’instant.</strong></p>
+  <p>Les étudiants apparaîtront ici dès qu’ils seront inscrits à vos modules publiés.</p>
+  <a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary" style="margin-top:1rem;">Voir les modules</a>
 </div>
 {% endif %}
 {% endblock %}

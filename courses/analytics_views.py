@@ -137,9 +137,9 @@ def back_course_analytics(request, pk):
             )
         unassigned = [r for r in resources if not r.chapter_id]
         if unassigned:
-            chapter_activity.append(_availability_row("Unassigned", unassigned))
+            chapter_activity.append(_availability_row("Non classé", unassigned))
     elif resources:
-        chapter_activity.append(_availability_row("All resources", resources))
+        chapter_activity.append(_availability_row("Toutes les ressources", resources))
 
     # 14-day attempt activity
     days, day_counts = [], []
@@ -180,7 +180,7 @@ def back_course_analytics(request, pk):
         "has_view_tracking": False,  # no ResourceView model — do not invent
         "chart_activity": json.dumps({"labels": days, "data": day_counts}),
         "chart_pass": json.dumps(
-            {"labels": ["Passed", "Failed"], "data": [passed, failed]}
+            {"labels": ["Réussis", "Échoués"], "data": [passed, failed]}
         ),
         "chart_quiz_scores": json.dumps(
             {"labels": quiz_labels, "data": quiz_avg_scores}

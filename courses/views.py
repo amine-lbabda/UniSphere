@@ -1134,9 +1134,9 @@ def back_dashboard(request):
                 "icon": "📝",
                 "tone": "warning",
                 "title": (
-                    f"{drafts} course{'s' if drafts != 1 else ''} still in draft"
+                    f"{drafts} module{'s' if drafts != 1 else ''} encore en brouillon"
                 ),
-                "detail": "Finish content, then publish when ready",
+                "detail": "Terminez le contenu, puis publiez quand il est prêt",
                 "url": f"{list_url}?status=draft",
             }
         )
@@ -1146,10 +1146,10 @@ def back_dashboard(request):
                 "icon": "👁",
                 "tone": "info",
                 "title": (
-                    f"{hidden_courses} course{'s' if hidden_courses != 1 else ''} "
-                    "hidden from students"
+                    f"{hidden_courses} module{'s' if hidden_courses != 1 else ''} "
+                    f"masqué{'s' if hidden_courses != 1 else ''} aux étudiants"
                 ),
-                "detail": "Not student-accessible (draft, archived, or visibility off)",
+                "detail": "Inaccessible aux étudiants (brouillon, archivé ou visibilité désactivée)",
                 "url": f"{list_url}?visibility=hidden",
             }
         )
@@ -1159,10 +1159,10 @@ def back_dashboard(request):
                 "icon": "⚠️",
                 "tone": "warning",
                 "title": (
-                    f"{resources_hidden} resource"
-                    f"{'s' if resources_hidden != 1 else ''} still hidden"
+                    f"{resources_hidden} ressource"
+                    f"{'s' if resources_hidden != 1 else ''} encore masquée{'s' if resources_hidden != 1 else ''}"
                 ),
-                "detail": "Students cannot see these until you make them visible",
+                "detail": "Les étudiants ne les verront qu’une fois rendues visibles",
                 "url": reverse("courses:back_resource_library") + "?visibility=hidden",
             }
         )
@@ -1178,10 +1178,10 @@ def back_dashboard(request):
                 "icon": "📅",
                 "tone": "info",
                 "title": (
-                    f"{scheduled_week} resource"
-                    f"{'s' if scheduled_week != 1 else ''} scheduled this week"
+                    f"{scheduled_week} ressource"
+                    f"{'s' if scheduled_week != 1 else ''} programmée{'s' if scheduled_week != 1 else ''} cette semaine"
                 ),
-                "detail": "Will become visible automatically at the set time",
+                "detail": "Deviendra visible automatiquement à l’heure prévue",
                 "url": reverse("courses:back_resource_library")
                 + "?visibility=scheduled",
             }
@@ -1192,8 +1192,8 @@ def back_dashboard(request):
             {
                 "icon": "🧠",
                 "tone": "danger",
-                "title": f'Quiz “{qz.title}” has no questions',
-                "detail": f"{qz.course.code} · add questions before publishing",
+                "title": f'Le quiz « {qz.title} » n’a aucune question',
+                "detail": f"{qz.course.code} · ajoutez des questions avant de publier",
                 "url": reverse("courses:back_quiz_detail", args=[qz.pk]),
             }
         )
@@ -1205,8 +1205,8 @@ def back_dashboard(request):
             {
                 "icon": "📂",
                 "tone": "info",
-                "title": f'“{c.title}” is published with no resources',
-                "detail": "Students see an empty course",
+                "title": f'« {c.title} » est publié sans ressource',
+                "detail": "Les étudiants voient un module vide",
                 "url": reverse("courses:back_course_detail", args=[c.pk]),
             }
         )
@@ -1215,18 +1215,18 @@ def back_dashboard(request):
     recent_activity = []
     for c in mine.order_by("-updated_at")[:8]:
         if c.created_at and (timezone.now() - c.created_at).days < 2:
-            action = "created"
+            action = "créé"
         elif c.status == Course.Status.PUBLISHED and c.is_visible:
-            action = "published / visible"
+            action = "publié / visible"
         elif not c.is_visible:
-            action = "hidden"
+            action = "masqué"
         else:
-            action = "updated"
+            action = "mis à jour"
         recent_activity.append(
             {
                 "kind": "course",
-                "label": f"Course {c.code}",
-                "detail": f"“{c.title}” — {action}",
+                "label": f"Module {c.code}",
+                "detail": f"« {c.title} » — {action}",
                 "when": c.updated_at,
                 "url": reverse("courses:back_course_detail", args=[c.pk]),
             }
@@ -1236,7 +1236,7 @@ def back_dashboard(request):
             {
                 "kind": "resource",
                 "label": r.title,
-                "detail": f"Resource · {r.course.code} · {r.visibility_label}",
+                "detail": f"Ressource · {r.course.code} · {r.visibility_label}",
                 "when": r.created_at,
                 "url": reverse("courses:back_course_detail", args=[r.course_id]),
             }
@@ -1248,7 +1248,7 @@ def back_dashboard(request):
                 "label": qz.title,
                 "detail": (
                     f"Quiz · {qz.course.code} · "
-                    f"{'published' if qz.is_published else 'unpublished'}"
+                    f"{'publié' if qz.is_published else 'non publié'}"
                 ),
                 "when": qz.updated_at,
                 "url": reverse("courses:back_quiz_detail", args=[qz.pk]),
@@ -1259,11 +1259,11 @@ def back_dashboard(request):
 
     hour = timezone.localtime().hour
     if hour < 12:
-        greeting = "Good morning"
+        greeting = "Bonjour"
     elif hour < 18:
-        greeting = "Good afternoon"
+        greeting = "Bon après-midi"
     else:
-        greeting = "Good evening"
+        greeting = "Bonsoir"
     professor_name = (
         request.user.get_full_name()
         or request.user.get_username()
@@ -1304,17 +1304,17 @@ def back_dashboard(request):
         ),
         "chart_activity": json.dumps({"labels": days, "data": day_counts}),
         "chart_pass": json.dumps(
-            {"labels": ["Passed", "Failed"], "data": [passed, failed]}
+            {"labels": ["Réussis", "Échoués"], "data": [passed, failed]}
         ),
         "chart_status": json.dumps(
             {
-                "labels": ["Draft", "Published", "Archived"],
+                "labels": ["Brouillon", "Publié", "Archivé"],
                 "data": status_data,
             }
         ),
         "chart_visibility": json.dumps(
             {
-                "labels": ["Visible", "Hidden"],
+                "labels": ["Visible", "Masqué"],
                 "data": [visible_courses, hidden_courses],
             }
         ),
@@ -1804,10 +1804,10 @@ def back_course_toggle_visibility(request, pk):
         "studio_state_label": course.studio_state_label,
         "enrolled": len(newly),
         "message": (
-            f"Course « {course.code} » is now "
-            f"{'visible to students' if course.is_student_accessible else 'hidden from students'}"
+            f"Le module « {course.code} » est maintenant "
+            f"{'visible pour les étudiants' if course.is_student_accessible else 'masqué aux étudiants'}"
             + (
-                f" · {len(newly)} student(s) enrolled in {course.get_level_display()}."
+                f" · {len(newly)} étudiant(s) inscrit(s) en {course.get_level_display()}."
                 if newly
                 else "."
             )
@@ -1856,8 +1856,8 @@ def _preview_context(course, **extra):
             "courses:back_course_preview", args=[course.pk]
         ),
         "preview_hint": (
-            f"Digital Student Desk view for « {course.code} » — "
-            "only student-visible content is shown."
+            f"Vue Digital Student Desk de « {course.code} » : "
+            "seul le contenu visible par les étudiants est affiché."
         ),
         "unread_notifications": 0,
     }
@@ -1954,11 +1954,11 @@ def back_resource_preview(request, pk):
                 ),
                 preview_back_url=reverse("courses:back_resource_library"),
                 preview_hint=(
-                    f"Resource preview · « {resource.title} » — "
+                    f"Aperçu de la ressource « {resource.title} » : "
                     + (
-                        "visible to students now."
+                        "visible par les étudiants."
                         if student_sees
-                        else "currently hidden from students."
+                        else "actuellement masquée aux étudiants."
                     )
                 ),
             ),
@@ -1997,11 +1997,11 @@ def back_quiz_preview(request, pk):
                     "courses:back_quiz_detail", args=[quiz.pk]
                 ),
                 preview_hint=(
-                    f"Quiz preview · « {quiz.title} » — "
+                    f"Aperçu du quiz « {quiz.title} » : "
                     + (
-                        "published for students."
+                        "publié pour les étudiants."
                         if student_sees
-                        else "not visible to students yet (unpublished or course hidden)."
+                        else "pas encore visible par les étudiants (non publié ou module masqué)."
                     )
                 ),
             ),
@@ -2061,7 +2061,7 @@ def back_resource_create(request, course_pk):
                 return JsonResponse(
                     {
                         "ok": True,
-                        "message": "Resource created successfully.",
+                        "message": "Ressource créée.",
                         "resource": {
                             "id": resource.pk,
                             "title": resource.title,
@@ -2119,7 +2119,7 @@ def back_resource_create(request, course_pk):
             "form": form,
             "course": course,
             "chapter": chapter,
-            "title": "Add resource",
+            "title": "Ajouter une ressource",
             "mode": "create",
             "standalone": False,
             "next_url": request.GET.get("next")
@@ -2158,8 +2158,8 @@ def back_resource_toggle_visibility(request, pk):
         "studio_state": resource.studio_state,
         "studio_state_label": resource.studio_state_label,
         "message": (
-            f"Resource « {resource.title} » is now "
-            f"{'visible to students' if resource.is_available_to_students else 'hidden from students'}."
+            f"La ressource « {resource.title} » est maintenant "
+            f"{'visible pour les étudiants' if resource.is_available_to_students else 'masquée aux étudiants'}."
         ),
     }
     if _wants_json(request):
@@ -2180,7 +2180,7 @@ def back_resource_edit(request, pk):
         )
         if form.is_valid():
             resource = form.save()
-            messages.success(request, "Resource updated successfully.")
+            messages.success(request, "Ressource mise à jour.")
             next_url = request.POST.get("next") or request.GET.get("next")
             if not next_url:
                 if resource.chapter_id:
@@ -2333,8 +2333,8 @@ def back_quiz_toggle_publish(request, pk):
         for enr in quiz.course.enrollments.select_related("student"):
             _notify(
                 enr.student,
-                f"Quiz published — {quiz.course.code}",
-                f"« {quiz.title} » is now available.",
+                f"Quiz publié — {quiz.course.code}",
+                f"« {quiz.title} » est maintenant disponible.",
                 level=Notification.Level.DEADLINE
                 if quiz.due_date
                 else Notification.Level.INFO,
@@ -2344,10 +2344,10 @@ def back_quiz_toggle_publish(request, pk):
     payload = {
         "ok": True,
         "is_published": quiz.is_published,
-        "label": "Published" if quiz.is_published else "Draft",
+        "label": "Publié" if quiz.is_published else "Brouillon",
         "message": (
-            f"Quiz « {quiz.title} » is now "
-            f"{'published' if quiz.is_published else 'unpublished'}."
+            f"Le quiz « {quiz.title} » est maintenant "
+            f"{'publié' if quiz.is_published else 'dépublié'}."
         ),
     }
     if _wants_json(request):

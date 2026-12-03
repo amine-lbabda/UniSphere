@@ -1,14 +1,14 @@
 {% extends "layouts/admin.html" %}
-{% block title %}Courses — Control Center{% endblock %}
-{% block page_title %}Courses{% endblock %}
-{% block page_sub %}All courses across every instructor{% endblock %}
+{% block title %}Modules — Academic Control Center{% endblock %}
+{% block page_title %}Modules{% endblock %}
+{% block page_sub %}Tous les modules, tous enseignants confondus{% endblock %}
 {% block admin_actions %}
-<a href="{% url 'courses:admin_course_create' %}" class="btn btn-primary btn-sm btn-glow">+ New course</a>
+<a href="{% url 'courses:admin_course_create' %}" class="btn btn-primary btn-sm btn-glow">+ Nouveau module</a>
 {% endblock %}
 
 {% block content %}
 {% if courses %}
-<section class="studio-course-stats" aria-label="Course counts">
+<section class="studio-course-stats" aria-label="Nombre de modules">
   <div class="studio-course-stat">
     <span>Total</span>
     <strong data-count="{{ courses|length }}">0</strong>
@@ -20,9 +20,9 @@
     type="search"
     id="mod-live-q"
     class="form-control"
-    placeholder="Search courses, teachers…"
+    placeholder="Rechercher un module, un enseignant…"
     autocomplete="off"
-    aria-label="Search courses"
+    aria-label="Rechercher un module"
   >
 </form>
 
@@ -55,18 +55,18 @@
         {% if c.category %} · {{ c.category.name }}{% endif %}
       </p>
       <div class="studio-course-facts">
-        <div class="studio-course-fact"><strong>{{ c.student_count }}</strong><span>Students</span></div>
-        <div class="studio-course-fact"><strong>{{ c.res_count }}</strong><span>Resources</span></div>
-        <div class="studio-course-fact"><strong>{{ c.quiz_count }}</strong><span>Quizzes</span></div>
+        <div class="studio-course-fact"><strong>{{ c.student_count }}</strong><span>Étudiants</span></div>
+        <div class="studio-course-fact"><strong>{{ c.res_count }}</strong><span>Ressources</span></div>
+        <div class="studio-course-fact"><strong>{{ c.quiz_count }}</strong><span>Quiz</span></div>
       </div>
       {% if ready != None %}
       <div class="studio-course-progress" aria-hidden="true">
         <span class="studio-course-progress-bar"><i style="width:{{ ready }}%;"></i></span>
-        <span>{{ ready }}% ready</span>
+        <span>{{ ready }}% prêt</span>
       </div>
       {% endif %}
       <div class="studio-course-actions">
-        <a href="{% url 'courses:admin_course_edit' c.pk %}" class="btn btn-sm btn-secondary">Edit</a>
+        <a href="{% url 'courses:admin_course_edit' c.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
         {% for val, label in c.Status.choices %}
         {% if c.status != val %}
         <form method="post" action="{% url 'courses:admin_course_status' c.pk %}" style="display:inline;">
@@ -76,9 +76,9 @@
         </form>
         {% endif %}
         {% endfor %}
-        <form method="post" action="{% url 'courses:admin_course_delete' c.pk %}" style="display:inline;" data-confirm="Delete {{ c.code }} permanently?">
+        <form method="post" action="{% url 'courses:admin_course_delete' c.pk %}" style="display:inline;" data-confirm="Supprimer définitivement {{ c.code }} ?">
           {% csrf_token %}
-          <button class="btn btn-sm btn-danger" type="submit">Delete</button>
+          <button class="btn btn-sm btn-danger" type="submit">Supprimer</button>
         </form>
       </div>
     </div>
@@ -86,13 +86,13 @@
   {% endwith %}
   {% endfor %}
 </div>
-<p id="mod-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">No courses match your search.</p>
+<p id="mod-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucun module ne correspond à votre recherche.</p>
 {% else %}
 <div class="empty-state reveal">
   <div class="icon">📚</div>
-  <p><strong>No courses yet.</strong></p>
-  <p>Create the first course for an instructor.</p>
-  <a href="{% url 'courses:admin_course_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ New course</a>
+  <p><strong>Aucun module pour l’instant.</strong></p>
+  <p>Créez le premier module d’un enseignant.</p>
+  <a href="{% url 'courses:admin_course_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Nouveau module</a>
 </div>
 {% endif %}
 {% endblock %}

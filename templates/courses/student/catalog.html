@@ -1,13 +1,13 @@
 {% extends "layouts/student.html" %}
 {% block title %}Mes modules — UniSphere{% endblock %}
-{% block page_title %}Courses{% endblock %}
+{% block page_title %}Modules{% endblock %}
 {% block page_sub %}Modules publiés{% if user_profile %} · {{ user_profile.get_academic_level_display }}{% endif %} · {{ total }} visible{{ total|pluralize }}{% endblock %}
 
 {% block content %}
 <div class="academic-page">
   <div class="academic-page-head reveal-up">
     <div>
-      <h2>Academic Course Cards</h2>
+      <h2>Fiches modules</h2>
       <p>Ouvrez un module pour entrer dans le manuel académique.</p>
     </div>
     <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">← Mon bureau</a>
@@ -48,7 +48,7 @@
         </div>
         <div class="academic-card-foot">
           <span>{{ item.res_count }} ressource{{ item.res_count|pluralize }}</span>
-          <span class="academic-card-cta">Open course →</span>
+          <span class="academic-card-cta">Ouvrir le module →</span>
         </div>
       </div>
     </a>

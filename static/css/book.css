@@ -35,7 +35,7 @@
   width: 12px;
   height: 100%;
   translate: -50% 0;
-  background: linear-gradient(90deg, #3b3d8f, #5b5ce2 40%, #3b3d8f);
+  background: linear-gradient(90deg, var(--us-primary-strong), var(--us-primary) 40%, var(--us-primary-strong));
   border-radius: 2px;
   z-index: 1;
 }
@@ -46,7 +46,7 @@
   border-radius: 4px 12px 12px 4px;
   background:
     radial-gradient(ellipse 55% 40% at 70% 18%, rgba(255, 255, 255, 0.14), transparent),
-    linear-gradient(145deg, #3f42b5 0%, #5b5ce2 48%, #4338ca 100%);
+    linear-gradient(145deg, var(--us-primary-strong) 0%, var(--us-primary) 48%, var(--us-primary-strong) 100%);
   box-shadow: 0 22px 44px rgba(30, 41, 59, 0.28);
   display: flex;
   flex-direction: column;
@@ -71,7 +71,7 @@
   opacity: 0.75;
 }
 .book-cover h2 {
-  font-family: var(--desk-display, "Fraunces", Georgia, serif);
+  font-family: var(--us-font-display);
   font-size: clamp(1.25rem, 2.4vw, 1.75rem);
   line-height: 1.12;
   margin: 0.4rem 0;
@@ -88,7 +88,7 @@
   font-size: 0.75rem;
   font-weight: 650;
   padding: 0.45rem 0.85rem;
-  border-radius: 999px;
+  border-radius: var(--us-radius-pill);
   background: rgba(255, 255, 255, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.28);
 }
@@ -139,15 +139,15 @@
 }
 
 .book-greeting {
-  font-family: var(--desk-display, "Fraunces", Georgia, serif);
+  font-family: var(--us-font-display);
   font-size: clamp(1.05rem, 2vw, 1.35rem);
   margin: 0 0 0.25rem;
   letter-spacing: -0.02em;
-  color: var(--desk-text, #1e293b);
+  color: var(--desk-text, var(--us-text));
 }
 .book-date {
   font-size: 0.75rem;
-  color: var(--desk-muted, #64748b);
+  color: var(--desk-muted, var(--us-muted));
   margin: 0 0 0.85rem;
 }
 .book-stats {
@@ -158,21 +158,21 @@
 .book-stat {
   background: #fff;
   border: 1px solid rgba(30, 41, 59, 0.06);
-  border-radius: 12px;
+  border-radius: var(--us-radius);
   padding: 0.55rem 0.65rem;
 }
 .book-stat span {
   display: block;
   font-size: 0.62rem;
   font-weight: 650;
-  color: var(--desk-muted, #64748b);
+  color: var(--desk-muted, var(--us-muted));
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 .book-stat strong {
-  font-family: var(--desk-display, "Fraunces", Georgia, serif);
+  font-family: var(--us-font-display);
   font-size: 1.15rem;
-  color: var(--desk-primary, #5b5ce2);
+  color: var(--desk-primary, var(--us-primary));
 }
 
 .book-day-title {
@@ -180,7 +180,7 @@
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--desk-primary, #5b5ce2);
+  color: var(--desk-primary, var(--us-primary));
   margin: 0 0 0.65rem;
 }
 .book-day-list {
@@ -193,7 +193,7 @@
 }
 .book-day-list li {
   background: #fff;
-  border-radius: 10px;
+  border-radius: var(--us-radius);
   padding: 0.55rem 0.65rem;
   border: 1px solid rgba(30, 41, 59, 0.06);
   font-size: 0.8rem;
@@ -203,10 +203,10 @@
   text-decoration: none;
   font-weight: 650;
 }
-.book-day-list a:hover { color: var(--desk-primary, #5b5ce2); }
+.book-day-list a:hover { color: var(--desk-primary, var(--us-primary)); }
 .book-day-list small {
   display: block;
-  color: var(--desk-muted, #64748b);
+  color: var(--desk-muted, var(--us-muted));
   font-weight: 500;
   margin-top: 0.12rem;
   font-size: 0.72rem;
@@ -224,13 +224,13 @@
 .book-pager-btn {
   border: 0;
   background: transparent;
-  color: var(--desk-primary, #5b5ce2);
+  color: var(--desk-primary, var(--us-primary));
   font: inherit;
   font-size: 0.78rem;
   font-weight: 650;
   cursor: pointer;
   padding: 0.25rem 0.35rem;
-  border-radius: 8px;
+  border-radius: var(--us-radius-sm);
 }
 .book-pager-btn:hover { background: rgba(91, 92, 226, 0.08); }
 .book-pager-btn:disabled {
@@ -240,7 +240,7 @@
 .book-pager-dots {
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--desk-muted, #64748b);
+  color: var(--desk-muted, var(--us-muted));
 }
 
 @keyframes bookPageIn {

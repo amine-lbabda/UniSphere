@@ -230,10 +230,10 @@ class Course(models.Model):
     @property
     def studio_state_label(self):
         return {
-            "draft": "Draft",
-            "published": "Published",
-            "hidden": "Hidden",
-            "archived": "Archived",
+            "draft": "Brouillon",
+            "published": "Publié",
+            "hidden": "Masqué",
+            "archived": "Archivé",
         }.get(self.studio_state, self.get_status_display())
 
     @property
@@ -448,16 +448,16 @@ class Resource(models.Model):
     @property
     def studio_state_label(self):
         return {
-            "published": "Published",
-            "hidden": "Hidden",
-            "scheduled": "Scheduled",
+            "published": "Publiée",
+            "hidden": "Masquée",
+            "scheduled": "Programmée",
         }.get(self.studio_state, self.visibility_label)
 
     @property
     def visibility_label(self):
         if self.is_scheduled_future:
-            return "Scheduled"
-        return "Visible" if self.is_visible else "Masqué"
+            return "Programmée"
+        return "Visible" if self.is_visible else "Masquée"
 
 
 class Enrollment(models.Model):
