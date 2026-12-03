@@ -165,7 +165,7 @@
   };
   document.addEventListener("mc:filter", (e) => applyFilter(e.detail));
   applyFilter(new Set(
-    [...document.querySelectorAll("#mod-grid .studio-course-card")]
+    [...document.querySelectorAll("#mod-grid .st-book")]
       .filter((c) => !c.hidden).map((c) => c.dataset.courseId)
   ));
 

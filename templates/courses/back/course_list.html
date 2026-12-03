@@ -1,5 +1,5 @@
 ﻿{% extends "layouts/teacher.html" %}
-{% load static %}
+{% load static unisphere %}
 {% block title %}{% if active_level %}{{ active_level }} — Modules{% else %}Mes classes{% endif %} — Academic Studio{% endblock %}
 {% block page_title %}{% if active_level %}🎓 {{ active_level }}{% else %}Mes classes{% endif %}{% endblock %}
 {% block page_sub %}
@@ -21,6 +21,7 @@ Classes qui vous sont affectées par l’administration
 
 {% block teacher_css %}
 <link rel="stylesheet" href="{% static 'css/my-classes.css' %}">
+<link rel="stylesheet" href="{% static 'css/studio-today.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -44,36 +45,12 @@ Classes qui vous sont affectées par l’administration
     >
   </form>
 
-  <div class="mc-class-grid" id="mc-class-grid">
+  <div class="us-folders" id="mc-class-grid">
     {% for card in class_cards %}
-    <a
-      href="{% url 'courses:back_course_list' %}?level={{ card.code }}"
-      class="mc-class-card reveal"
-      data-search="{{ card.code }} {{ card.label }}"
-      data-accent="{{ forloop.counter0|add:1 }}"
-    >
-      <div class="mc-ring" style="--p: {{ card.readiness }}" role="img"
-           aria-label="Préparation moyenne des modules : {{ card.readiness }} %">
-        <svg viewBox="0 0 44 44" aria-hidden="true">
-          <circle class="mc-ring-track" cx="22" cy="22" r="18" pathLength="100"></circle>
-          <circle class="mc-ring-fill" cx="22" cy="22" r="18" pathLength="100"></circle>
-        </svg>
-        <span>{{ card.readiness }}<small>%</small></span>
-      </div>
-      <h3 class="mc-class-code">{{ card.code }}</h3>
-      <p class="mc-class-label">{{ card.label }}</p>
-      <div class="mc-class-meta">
-        <span><strong>{{ card.course_count }}</strong> module{{ card.course_count|pluralize }}</span>
-        <span><strong>{{ card.student_count }}</strong> étudiant{{ card.student_count|pluralize }}</span>
-      </div>
-      <div class="mc-class-stats">
-        <span>{{ card.published_count }} publié</span>
-        <span>{{ card.draft_count }} brouillon</span>
-        <span>{{ card.chapter_count }} chapitre{{ card.chapter_count|pluralize }}</span>
-        <span>{{ card.resource_count }} ressources</span>
-      </div>
-      <span class="mc-class-cta">Ouvrir la classe <span aria-hidden="true">→</span></span>
-    </a>
+      {% url 'courses:back_course_list' as list_url %}
+      {% with href=list_url|add:"?level="|add:card.code search=card.code|add:" "|add:card.label %}
+        {% include "partials/components/folder.html" with card=card href=href search=search %}
+      {% endwith %}
     {% endfor %}
   </div>
   <p id="mc-class-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucune classe ne correspond à votre recherche.</p>
@@ -161,98 +138,47 @@ Classes qui vous sont affectées par l’administration
     <input type="hidden" name="visibility" id="filter-visibility" value="{{ visibility }}">
   </form>
 
-  <div class="studio-course-grid" id="mod-grid">
+  {% if courses %}
+  <div class="st-shelf" id="mod-grid">
     {% for c in courses %}
-    {% with ready=c.readiness_score %}
-    <article
-      class="studio-course-card reveal"
-      data-status="{{ c.status }}"
-      data-visible="{% if c.is_student_accessible %}1{% else %}0{% endif %}"
-      data-search="{{ c.code }} {{ c.title }} {{ c.get_level_display }}"
-      data-course-id="{{ c.pk }}"
-      data-cover="{{ forloop.counter0|divisibleby:4 }}"
-    >
-      <div
-        class="studio-course-cover mc-cover-{{ forloop.counter0|add:1 }}"
-        {% if c.cover %}style="background-image:linear-gradient(135deg, rgba(91,92,226,0.55), rgba(6,182,212,0.35)), url('{{ c.cover.url }}');"{% endif %}
-        aria-hidden="true"
-      ></div>
-      <div class="studio-course-body">
-        <div class="studio-course-meta">
-          <span class="studio-course-code">{{ c.code }}</span>
-          <span class="studio-state" data-state="{{ c.studio_state }}" data-studio-state>
-            <span data-studio-label>{{ c.studio_state_label }}</span>
-          </span>
-        </div>
-        <h3 class="studio-course-title">
-          <a href="{% url 'courses:back_course_detail' c.pk %}">📘 {{ c.title }}</a>
-        </h3>
-        {% if c.short_description or c.description %}
-        <p class="studio-course-desc">{{ c.short_description|default:c.description|truncatewords:18 }}</p>
-        {% endif %}
-        <div class="studio-course-facts" aria-label="Indicateurs du module">
-          <div class="studio-course-fact"><span>Ressources</span><strong>{{ c.res_count }}</strong></div>
-          <div class="studio-course-fact"><span>Quiz</span><strong>{{ c.quiz_count }}</strong></div>
-          <div class="studio-course-fact"><span>Étudiants</span><strong>{{ c.student_count }}</strong></div>
-        </div>
-        <div class="studio-course-progress">
-          <div class="studio-course-progress-label">
-            <span>Préparation du contenu</span>
-            <span>{{ ready }}%</span>
+    <div class="st-book"
+         data-status="{{ c.status }}"
+         data-visible="{% if c.is_student_accessible %}1{% else %}0{% endif %}"
+         data-search="{{ c.code }} {{ c.title }} {{ c.get_level_display }}"
+         data-course-id="{{ c.pk }}">
+      {% url 'courses:back_course_detail' c.pk as detail_url %}
+      {% include "partials/components/book.html" with course=c href=detail_url variant="teacher" ready=c.readiness_score %}
+      <div class="st-book-actions">
+        <a href="{% url 'courses:back_course_builder' c.pk %}">{% icon "book" %}Éditeur</a>
+        <a href="{% url 'courses:back_course_preview' c.pk %}">{% icon "eye" %}Aperçu</a>
+        <button type="button" class="vis-toggle"
+                data-toggle-visibility="{% url 'courses:back_course_toggle_visibility' c.pk %}"
+                aria-label="Afficher / masquer {{ c.title }} pour les étudiants">
+          <span class="vis-pill {% if c.is_student_accessible %}on{% else %}off{% endif %}"><span class="vis-text">{{ c.visibility_label }}</span></span>
+        </button>
+        <details class="studio-menu">
+          <summary aria-label="Plus d’actions pour {{ c.code }}">⋯</summary>
+          <div class="studio-menu-panel">
+            <a href="{% url 'courses:back_course_edit' c.pk %}">Modifier</a>
+            <a href="{% url 'courses:back_course_analytics' c.pk %}">Statistiques</a>
+            <form method="post" action="{% url 'courses:back_course_delete' c.pk %}" data-confirm="Supprimer définitivement « {{ c.code }} — {{ c.title }} » ?">
+              {% csrf_token %}
+              <button type="submit" class="is-danger">Supprimer</button>
+            </form>
           </div>
-          <div class="studio-course-progress-bar" aria-hidden="true">
-            <i style="width:{{ ready }}%"></i>
-          </div>
-        </div>
-        <div class="studio-course-foot">
-          <div class="studio-course-actions">
-            <a href="{% url 'courses:back_course_detail' c.pk %}" class="btn btn-sm btn-primary">Gérer →</a>
-            <a href="{% url 'courses:back_course_builder' c.pk %}" class="btn btn-sm btn-secondary">Éditeur</a>
-            <a href="{% url 'courses:back_course_preview' c.pk %}" class="btn btn-sm btn-ghost">Aperçu</a>
-            <button
-              type="button"
-              class="vis-toggle"
-              data-toggle-visibility="{% url 'courses:back_course_toggle_visibility' c.pk %}"
-              aria-label="Afficher / masquer {{ c.title }}"
-            >
-              <span class="vis-pill {% if c.is_student_accessible %}on{% else %}off{% endif %}">
-                {% if c.is_student_accessible %}🟢{% else %}🔒{% endif %}
-                <span class="vis-text">{{ c.visibility_label }}</span>
-              </span>
-            </button>
-          </div>
-          <details class="studio-menu">
-            <summary aria-label="Plus d’actions">⋮</summary>
-            <div class="studio-menu-panel">
-              <a href="{% url 'courses:back_course_edit' c.pk %}">Modifier</a>
-              <a href="{% url 'courses:back_course_analytics' c.pk %}">Statistiques</a>
-              <form method="post" action="{% url 'courses:back_course_delete' c.pk %}" data-confirm="Supprimer définitivement « {{ c.code }} — {{ c.title }} » ?">
-                {% csrf_token %}
-                <button type="submit" class="is-danger">Supprimer</button>
-              </form>
-            </div>
-          </details>
-        </div>
+        </details>
       </div>
-    </article>
-    {% endwith %}
-    {% empty %}
+    </div>
     {% endfor %}
-
-    <a href="{% url 'courses:back_course_create' %}?level={{ active_level }}" class="mc-add-card reveal">
-      <span class="mc-add-plus" aria-hidden="true">＋</span>
-      <strong>Ajouter un module</strong>
-      <span>Créer un nouveau module pour {{ active_level }}</span>
+    <a href="{% url 'courses:back_course_create' %}?level={{ active_level }}" class="st-book-add">
+      {% icon "plus" %}<strong>Nouveau module</strong><small>pour la classe {{ active_level }}</small>
     </a>
   </div>
-
-  {% if not courses %}
-  <div class="empty-state" style="margin-top:0.5rem;">
-    <div class="icon">📚</div>
-    <p><strong>Aucun module dans cette classe pour l’instant.</strong></p>
-    <p>Créez votre premier module pour {{ active_level }}.</p>
-    <a href="{% url 'courses:back_course_create' %}?level={{ active_level }}" class="btn btn-primary" style="margin-top:1rem;">+ Ajouter un module</a>
-  </div>
+  {% else %}
+    {% url 'courses:back_course_create' as create_url %}
+    {% with action=create_url|add:"?level="|add:active_level label="Créer un module en "|add:active_level %}
+      {% include "partials/components/empty_state.html" with icon="books" title="Cette classe n’a pas encore de module" text="Le premier livre que vous créerez ici sera rangé dans cette classe et, une fois publié, reçu par ses étudiants." action_url=action action_label=label %}
+    {% endwith %}
   {% endif %}
   <p id="mod-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucun module ne correspond à votre recherche.</p>
   {% endif %}

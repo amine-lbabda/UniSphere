@@ -15,7 +15,7 @@ Academic Book — représentation unique d'un module.
     <span class="us-book-code">{{ course.code }}</span>
     <span class="us-book-title">{{ course.title }}</span>
     {% if variant == "teacher" %}
-      <span class="us-book-state" data-state="{{ course.studio_state }}">{{ course.studio_state_label }}</span>
+      <span class="us-book-state" data-state="{{ course.studio_state }}" data-studio-state><span data-studio-label>{{ course.studio_state_label }}</span></span>
       {% if ready is not None %}<span class="us-book-bar" title="Préparation du contenu"><i style="width:{{ ready }}%"></i></span>{% endif %}
     {% elif variant == "admin" %}
       <span class="us-book-owner">{{ course.instructor.get_full_name|default:course.instructor.username }}</span>

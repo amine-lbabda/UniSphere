@@ -1,38 +1,55 @@
 {% extends "layouts/teacher.html" %}
+{% load static unisphere %}
 {% block title %}Étudiants — Academic Studio{% endblock %}
 {% block page_title %}Étudiants{% endblock %}
-{% block page_sub %}Étudiants inscrits à vos modules{% endblock %}
+{% block page_sub %}{{ total }} étudiant{{ total|pluralize }} dans vos classes · progression réelle par module{% endblock %}
+{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/desk-today.css' %}"><link rel="stylesheet" href="{% static 'css/studio-today.css' %}">{% endblock %}
 
 {% block content %}
-{% if enrollments %}
-<div class="table-wrap reveal studio-students-table">
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th>Étudiant</th>
-        <th>Classe</th>
-        <th>Module</th>
-        <th>Inscrit le</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for e in enrollments %}
-      <tr>
-        <td>{{ e.student.get_full_name|default:e.student.username }}</td>
-        <td>{% if e.student.profile %}{{ e.student.profile.get_academic_level_display }}{% else %}—{% endif %}</td>
-        <td><span class="chip">{{ e.course.code }}</span> {{ e.course.title }}</td>
-        <td>{{ e.enrolled_at|date:"d/m/Y" }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
+{% if classes %}
+  {% for cl in classes %}
+  <section class="st-class" aria-labelledby="st-cl-{{ cl.code }}">
+    <header class="st-class-head">
+      <h2 id="st-cl-{{ cl.code }}">{{ cl.code }}</h2>
+      <span>{{ cl.label }} · {{ cl.rows|length }} étudiant{{ cl.rows|length|pluralize }} · {{ cl.courses|length }} module{{ cl.courses|length|pluralize }}</span>
+      <a class="td-more" href="{% url 'courses:back_course_list' %}?level={{ cl.code }}">Ouvrir la classe {% icon "chevron-right" %}</a>
+    </header>
+    {% if cl.rows %}
+    <div class="st-table-wrap">
+      <table class="st-table">
+        <caption class="us-sr">Progression des étudiants de {{ cl.code }} dans vos modules</caption>
+        <thead>
+          <tr>
+            <th scope="col">Étudiant</th>
+            {% for c in cl.courses %}<th scope="col" title="{{ c.title }}">{{ c.code }}</th>{% endfor %}
+            <th scope="col">Moyenne</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in cl.rows %}
+          <tr>
+            <th scope="row">{{ r.student.get_full_name|default:r.student.username }}<small>{{ r.student.profile.student_id|default:r.student.username }}</small></th>
+            {% for cell in r.cells %}
+            <td>
+              {% if cell.progress.measurable %}
+              <span class="st-cell" title="{{ cell.progress.resources_opened }}/{{ cell.progress.resource_count }} documents · {{ cell.progress.quizzes_passed }}/{{ cell.progress.quiz_count }} quiz · {{ cell.progress.series_done }}/{{ cell.progress.series_count }} séries">
+                <i><b style="width:{{ cell.progress.percent }}%"{% if cell.progress.percent >= 100 %} data-done="1"{% endif %}></b></i><span>{{ cell.progress.percent }}%</span>
+              </span>
+              {% else %}<span class="st-cell is-none">—</span>{% endif %}
+            </td>
+            {% endfor %}
+            <td>{% if r.average != None %}<b>{{ r.average }} %</b>{% else %}—{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="td-calm">{% icon "users" %} Aucun étudiant inscrit à vos modules de {{ cl.code }} : ils le seront dès qu’un module sera publié et visible.</p>
+    {% endif %}
+  </section>
+  {% endfor %}
 {% else %}
-<div class="empty-state reveal">
-  <div class="icon">👨‍🎓</div>
-  <p><strong>Aucun étudiant inscrit pour l’instant.</strong></p>
-  <p>Les étudiants apparaîtront ici dès qu’ils seront inscrits à vos modules publiés.</p>
-  <a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary" style="margin-top:1rem;">Voir les modules</a>
-</div>
+  {% include "partials/components/empty_state.html" with icon="users" title="Aucune classe affectée" text="Vos étudiants apparaîtront ici, classe par classe, dès que l’administration vous aura affecté des classes." %}
 {% endif %}
 {% endblock %}

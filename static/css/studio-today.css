@@ -1,0 +1,89 @@
+/* Academic Studio — tableau de bord (complète desk-today.css, même grammaire) */
+
+.st-todo { list-style: none; margin: 0; padding: 0; border: 1px solid var(--us-border); border-radius: var(--us-radius-lg); background: var(--us-surface); overflow: hidden; }
+.st-todo li { --tc: var(--us-muted); display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 0.8rem; align-items: center; padding: 0.7rem 0.95rem; border-left: 3px solid var(--tc); }
+.st-todo li + li { border-top: 1px solid var(--us-border); }
+.st-todo li[data-kind="grade"] { --tc: var(--us-primary); }
+.st-todo li[data-kind="draft"] { --tc: var(--us-warning); }
+.st-todo li[data-kind="quiz"], .st-todo li[data-kind="empty"] { --tc: var(--us-danger); }
+.st-todo li[data-kind="hidden"] { --tc: var(--us-subtle); }
+.st-todo-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: color-mix(in srgb, var(--tc) 12%, transparent); color: var(--tc); }
+.st-todo-main { min-width: 0; display: flex; flex-direction: column; }
+.st-todo-main strong { font-size: 0.9rem; color: var(--us-ink); }
+.st-todo-main small { font-size: 0.76rem; color: var(--us-muted); }
+.st-todo-more { display: block !important; padding: 0.55rem 0.95rem !important; font-size: 0.8rem; color: var(--us-muted); border-left-color: transparent !important; }
+
+.mb-task-act { padding: 0.35rem 0.85rem; border-radius: var(--us-radius-pill); background: var(--us-primary); color: #fff; font-size: 0.78rem; font-weight: 600; text-decoration: none; white-space: nowrap; transition: background 0.15s ease; }
+.mb-task-act:hover { background: var(--us-primary-strong); }
+.mb-task-act.is-ghost { background: var(--us-surface); color: var(--us-primary); border: 1px solid var(--us-border); }
+.mb-task-act.is-ghost:hover { border-color: var(--us-primary); }
+.mb-task-act:focus-visible { outline: 2px solid var(--us-primary); outline-offset: 2px; }
+
+.st-due { list-style: none; margin: 0; padding: 0; border: 1px solid var(--us-border); border-radius: var(--us-radius-lg); background: var(--us-surface); overflow: hidden; }
+.st-due li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0.75rem; padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--us-border); }
+.st-due li:last-child { border-bottom: 0; }
+.st-due li.is-soon .td-agenda-day b { color: var(--us-danger); }
+.st-due-main { min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; color: inherit; text-decoration: none; }
+.st-due-main strong { font-size: 0.86rem; color: var(--us-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-due-main:hover strong { color: var(--us-primary); }
+.st-due-main small { font-size: 0.72rem; color: var(--us-muted); }
+.st-due-bar { display: block; height: 4px; margin: 0.3rem 0 0.1rem; border-radius: var(--us-radius-pill); background: var(--us-surface-3); overflow: hidden; }
+.st-due-bar i { display: block; height: 100%; background: var(--us-primary); border-radius: inherit; }
+
+.st-activity { list-style: none; margin: 0; padding: 0.3rem 0; border: 1px solid var(--us-border); border-radius: var(--us-radius-lg); background: var(--us-surface); }
+.st-activity li { display: flex; gap: 0.7rem; padding: 0.55rem 0.9rem; font-size: 0.84rem; color: var(--us-text-2); }
+.st-activity li b { color: var(--us-ink); font-weight: 600; }
+.st-activity small { display: block; font-size: 0.72rem; color: var(--us-muted); }
+.st-act-dot { width: 8px; height: 8px; margin-top: 0.4rem; flex: none; border-radius: 50%; background: var(--us-success); }
+.st-act-dot[data-ok="0"] { background: var(--us-warning); }
+
+/* Classe ouverte : livres enseignant + actions */
+.st-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.2rem; }
+.st-book { display: flex; flex-direction: column; gap: 0.45rem; }
+.st-book .us-book { min-height: 220px; }
+.st-book-actions { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.st-book-actions a, .st-book-actions button.vis-toggle {
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  min-height: 30px; padding: 0 0.65rem; border-radius: var(--us-radius-pill);
+  border: 1px solid var(--us-border); background: var(--us-surface);
+  color: var(--us-text-2); font: 600 0.74rem/1 var(--us-font); text-decoration: none; cursor: pointer;
+}
+.st-book-actions a:hover, .st-book-actions button.vis-toggle:hover { border-color: var(--us-primary); color: var(--us-primary); }
+.st-book-actions .us-ico { width: 14px; height: 14px; }
+.st-book-actions .vis-pill { display: inline-flex; align-items: center; gap: 0.3rem; background: none; padding: 0; border: 0; font: inherit; color: inherit; }
+.st-book-actions .vis-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--us-subtle); }
+.st-book-actions .vis-pill.on::before { background: var(--us-success); }
+.st-book-add { display: grid; place-items: center; align-content: center; gap: 0.4rem; min-height: 220px; border-radius: 6px 12px 12px 6px; border: 2px dashed var(--us-border-strong); color: var(--us-text-2); text-decoration: none; text-align: center; padding: 1rem; transition: border-color 0.15s ease, color 0.15s ease; }
+.st-book-add:hover { border-color: var(--us-primary); color: var(--us-primary); }
+.st-book-add .us-ico { width: 26px; height: 26px; }
+.st-book-add strong { font: 600 1rem/1.2 var(--us-font-display); }
+.st-book-add small { font-size: 0.76rem; color: var(--us-muted); }
+
+/* Étudiants groupés par classe */
+.st-class { margin-bottom: 1.6rem; }
+.st-class-head { display: flex; align-items: baseline; gap: 0.7rem; margin-bottom: 0.6rem; flex-wrap: wrap; }
+.st-class-head h2 { margin: 0; font: 600 1.25rem/1.2 var(--us-font-display); color: var(--us-ink); }
+.st-class-head span { font-size: 0.8rem; color: var(--us-muted); }
+.st-table-wrap { overflow-x: auto; border: 1px solid var(--us-border); border-radius: var(--us-radius-lg); background: var(--us-surface); }
+.st-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.st-table th, .st-table td { padding: 0.6rem 0.8rem; text-align: left; border-bottom: 1px solid var(--us-border); white-space: nowrap; }
+.st-table tr:last-child td { border-bottom: 0; }
+.st-table th { font: 600 0.66rem/1.2 var(--us-font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--us-muted); background: var(--us-surface-2); }
+.st-table th[scope="row"] { font: 600 0.86rem/1.3 var(--us-font); letter-spacing: 0; text-transform: none; color: var(--us-ink); background: none; }
+.st-table th[scope="row"] small { display: block; font-weight: 400; font-size: 0.72rem; color: var(--us-muted); }
+.st-cell { display: flex; align-items: center; gap: 0.45rem; min-width: 110px; }
+.st-cell i { flex: 1; height: 5px; border-radius: var(--us-radius-pill); background: var(--us-surface-3); overflow: hidden; }
+.st-cell i b { display: block; height: 100%; background: var(--us-primary); border-radius: inherit; }
+.st-cell i b[data-done="1"] { background: var(--us-success); }
+.st-cell span { font-size: 0.76rem; font-weight: 700; color: var(--us-text); font-variant-numeric: tabular-nums; min-width: 3.2ch; text-align: right; }
+.st-cell.is-none { color: var(--us-subtle); font-size: 0.78rem; }
+
+.theme-study .st-todo, .theme-study .st-due, .theme-study .st-activity, .theme-study .st-table-wrap { background: #151827; border-color: rgba(148, 163, 184, 0.14); }
+.theme-study .st-todo-main strong, .theme-study .st-due-main strong, .theme-study .st-activity li b, .theme-study .st-class-head h2, .theme-study .st-table th[scope="row"] { color: #f8fafc; }
+.theme-study .st-table th { background: #1a1e30; }
+
+@media (max-width: 640px) {
+  .st-todo li { grid-template-columns: 34px minmax(0, 1fr); }
+  .st-todo li .mb-task-act { grid-column: 2; justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) { .mb-task-act, .st-book-add { transition: none; } }
