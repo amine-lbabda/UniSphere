@@ -708,3 +708,36 @@ class StudioTests(BaseFixture):
         cl = resp.context["classes"][0]
         self.assertEqual(cl["code"], "1A")
         self.assertEqual([r["student"].username for r in cl["rows"]], ["student_1a"])
+
+
+# ─── Phase 5b : page module enseignant, bibliothèque, Centre de quiz ────
+class StudioPagesTests(BaseFixture):
+    def setUp(self):
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
+        self.doc = Resource.objects.create(course=self.course_1a, chapter=self.ch, title="Cours",
+                                           resource_type="link", url="https://example.com/c")
+        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.ch, title="QCM", is_published=True)
+        self.client.force_login(self.teacher)
+
+    def test_module_page_follows_the_class(self):
+        ResourceView.objects.create(student=self.student_1a, resource=self.doc)
+        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=90, passed=True)
+        resp = self.client.get(reverse("courses:back_course_detail", args=[self.course_1a.pk]))
+        items = {it["label"]: it["stat"]["label"] for b in resp.context["follow"]["chapters"] for it in b["items"]}
+        self.assertEqual(items["Cours"], "1/1 l’ont ouvert")
+        self.assertTrue(items["QCM"].startswith("1/1 réussi"))
+        self.assertContains(resp, 'id="suivi"')
+
+    def test_library_grouped_class_then_module(self):
+        resp = self.client.get(reverse("courses:back_resource_library"))
+        g = resp.context["groups"]
+        self.assertEqual(g[0]["code"], "1A")
+        self.assertEqual([r.title for r in g[0]["courses"][0]["resources"]], ["Cours"])
+
+    def test_quiz_center_hides_student_practice_quizzes(self):
+        Quiz.objects.create(course=self.course_1a, title="Entraînement élève", is_published=True,
+                            is_practice=True, created_by=self.student_1a)
+        resp = self.client.get(reverse("courses:back_quizzes"))
+        titles = [x.title for cl in resp.context["groups"] for c in cl["courses"] for x in c["quizzes"]]
+        self.assertEqual(titles, ["QCM"])

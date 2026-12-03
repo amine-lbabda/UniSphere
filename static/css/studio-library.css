@@ -1,0 +1,55 @@
+/* Academic Studio — bibliothèque de ressources et Centre de quiz (Classe → Module → éléments) */
+.sl-select { height: 42px; min-width: 220px; max-width: 100%; padding: 0 0.7rem; border-radius: var(--us-radius); border: 1px solid var(--us-border); background: var(--us-surface); color: var(--us-text); font: 400 var(--us-text-sm) var(--us-font); }
+.sl-class { margin-bottom: 1.8rem; }
+.sl-class-title { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.85rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--us-border); font: 600 1.25rem/1.2 var(--us-font-display); color: var(--us-ink); }
+.sl-class-title .us-ico { width: 20px; height: 20px; color: color-mix(in srgb, var(--us-accent) 85%, var(--us-ink)); }
+.sl-class .dp-group + .dp-group { margin-top: 1.1rem; }
+.sl-class .dp-group-head h3 { margin: 0.2rem 0 0; font: 600 1.05rem/1.2 var(--us-font-display); }
+.sl-class .dp-group-head h3 a { color: var(--us-ink); text-decoration: none; }
+.sl-class .dp-group-head h3 a:hover { color: var(--us-primary); }
+a.dp-group-count { display: inline-flex; align-items: center; gap: 0.25rem; font-weight: 600; color: var(--us-primary); text-decoration: none; }
+a.dp-group-count .us-ico { width: 14px; height: 14px; }
+
+.sl-doc { grid-template-columns: 34px minmax(0, 1fr) auto auto; }
+.sl-doc .us-doc-main a { color: inherit; text-decoration: none; }
+.sl-doc .us-doc-main a:hover { color: var(--us-primary); }
+.sl-actions { display: flex; align-items: center; gap: 0.35rem; }
+.sl-btn {
+  display: inline-flex; align-items: center; gap: 0.3rem; min-height: 30px; padding: 0 0.65rem;
+  border-radius: var(--us-radius-pill); border: 1px solid var(--us-border); background: var(--us-surface);
+  color: var(--us-text-2); font: 600 0.74rem/1 var(--us-font); cursor: pointer; list-style: none;
+}
+.sl-btn::-webkit-details-marker { display: none; }
+.sl-btn:hover { border-color: var(--us-primary); color: var(--us-primary); }
+.sl-btn:focus-visible { outline: 2px solid var(--us-primary); outline-offset: 2px; }
+.sl-actions .vis-pill { display: inline-flex; align-items: center; gap: 0.3rem; background: none; padding: 0; border: 0; color: inherit; font: inherit; }
+.sl-actions .vis-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--us-subtle); }
+.sl-actions .vis-pill.on::before { background: var(--us-success); }
+.sl-actions .studio-menu { position: relative; }
+
+/* Quiz : participation */
+.sl-quiz { grid-template-columns: 34px minmax(0, 1fr) minmax(140px, 200px) auto; }
+.sl-part { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.72rem; color: var(--us-text-2); }
+.sl-part i { display: block; height: 5px; border-radius: var(--us-radius-pill); background: var(--us-surface-3); overflow: hidden; }
+.sl-part i b { display: block; height: 100%; background: var(--us-primary); }
+.sl-flag { color: var(--us-danger); font-weight: 600; }
+
+@media (max-width: 760px) {
+  .sl-doc, .sl-quiz { grid-template-columns: 34px minmax(0, 1fr); }
+  .sl-doc .us-doc-state, .sl-actions, .sl-part { grid-column: 2; }
+}
+.theme-study .sl-select, .theme-study .sl-btn { background: #151827; border-color: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+.theme-study .sl-class-title, .theme-study .sl-class .dp-group-head h3 a { color: #f8fafc; }
+
+/* L'ancienne pastille (teacher-lms.css) est neutralisée dans les lignes : un point + un mot */
+.sl-actions .vis-toggle .vis-pill,
+.sl-actions .vis-toggle .vis-pill.on,
+.sl-actions .vis-toggle .vis-pill.off,
+.st-book-actions .vis-toggle .vis-pill,
+.st-book-actions .vis-toggle .vis-pill.on,
+.st-book-actions .vis-toggle .vis-pill.off { background: none; border: 0; padding: 0; color: inherit; font: inherit; box-shadow: none; }
+.sl-actions button.vis-toggle.sl-btn {
+  min-height: 30px; padding: 0 0.65rem; border: 1px solid var(--us-border); border-radius: var(--us-radius-pill);
+  background: var(--us-surface); color: var(--us-text-2); font: 600 0.74rem/1 var(--us-font); box-shadow: none;
+}
+.sl-actions button.vis-toggle.sl-btn:hover { border-color: var(--us-primary); color: var(--us-primary); }

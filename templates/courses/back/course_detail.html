@@ -1,329 +1,621 @@
-﻿{% extends "layouts/teacher.html" %}
+{% extends "layouts/teacher.html" %}
+{% load static unisphere %}
+{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/module-book.css' %}"><link rel="stylesheet" href="{% static 'css/studio-today.css' %}"><link rel="stylesheet" href="{% static 'css/studio-module.css' %}">{% endblock %}
+
 {% block title %}{{ course.title }} — Academic Studio{% endblock %}
+
 {% block page_title %}{{ course.title }}{% endblock %}
+
 {% block page_sub %}{{ course.code }} · {{ course.get_level_display }} · {{ course.studio_state_label }}{% endblock %}
-{% block studio_actions %}
-<a href="{% url 'courses:back_course_list' %}?level={{ course.level }}" class="btn btn-ghost btn-sm">← {{ course.get_level_display }}</a>
-<a href="{% url 'courses:back_course_builder' course.pk %}" class="btn btn-primary btn-sm">Organiser</a>
-<a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-secondary btn-sm">Aperçu</a>
-{% endblock %}
+
+
+
+
 
 
 {% block content %}
+
 {% csrf_token %}
-<section class="mod-hero reveal" data-tilt>
-  <div class="mod-hero-cover" {% if course.cover %}style="background-image:url('{{ course.cover.url }}')"{% endif %}></div>
-  <div class="mod-hero-body">
-    <div class="mod-hero-tags">
-      <span class="chip">{{ course.code }}</span>
-      <span class="studio-state" data-state="{{ course.studio_state }}" data-studio-state>
-        <span data-studio-label>{{ course.studio_state_label }}</span>
-      </span>
-      <span class="chip">{{ course.get_level_display }}</span>
-      {% if course.category %}<span class="chip" style="border-color:{{ course.category.color }};">{{ course.category.name }}</span>{% endif %}
-    </div>
-    <h1>{{ course.title }}</h1>
-    <p>{{ course.short_description|default:"Organisez le contenu dans l’éditeur, réglez la visibilité ici, puis publiez." }}</p>
-    <ol class="studio-flow" aria-label="Démarche recommandée">
-      <li class="is-done"><span>1</span> Créer</li>
-      <li class="{% if course.chapter_count or course.res_count %}is-done{% else %}is-current{% endif %}"><span>2</span> <a href="{% url 'courses:back_course_builder' course.pk %}">Organiser</a></li>
-      <li><span>3</span> <a href="{% url 'courses:back_course_preview' course.pk %}">Aperçu</a></li>
-      <li class="{% if course.is_student_accessible %}is-done{% elif course.status == 'published' %}is-current{% endif %}"><span>4</span> <a href="#publish">Publier</a></li>
-      <li><span>5</span> <a href="{% url 'courses:back_course_analytics' course.pk %}">Suivi</a></li>
-    </ol>
-    <div class="mod-hero-actions">
-      <a href="{% url 'courses:back_course_builder' course.pk %}" class="btn btn-primary">Éditeur de module</a>
-      <a href="#resources" class="btn btn-secondary">Ressources</a>
-      <a href="#quizzes" class="btn btn-secondary">Quiz</a>
-      <form method="post" action="{% url 'courses:back_generate_quiz' course.pk %}" style="display:inline;">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-secondary">Générer un quiz (IA)</button>
-      </form>
-      <a href="{% url 'courses:back_course_submissions' course.pk %}" class="btn btn-secondary">Rendus exercices</a>
-      <a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-ghost">Aperçu étudiant</a>
-      <a href="{% url 'courses:back_course_edit' course.pk %}" class="btn btn-ghost">Modifier les informations</a>
-      <a href="{% url 'courses:back_course_analytics' course.pk %}" class="btn btn-ghost">Statistiques</a>
-      <form method="post" action="{% url 'courses:back_course_delete' course.pk %}" data-confirm="Supprimer définitivement « {{ course.code }} » ? Ses ressources, quiz et inscriptions seront aussi supprimés.">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-danger">Supprimer</button>
-      </form>
+
+{# ─── Couverture du livre (côté atelier) ─── #}
+<header class="mb-cover sd-cover" data-dept="{{ course|dept_slot }}">
+  <span class="mb-cover-face" data-family="{{ course.code|subject_family }}" aria-hidden="true"></span>
+  <div class="mb-cover-main">
+    <p class="mb-cover-kicker">{{ course.code }} · Classe {{ course.level }} · {{ course.category.name|default:"" }}</p>
+    <h2 class="mb-cover-title">{{ course.title }}</h2>
+    <p class="sd-state-row">
+      <span class="us-book-state" data-state="{{ course.studio_state }}" data-studio-state><span data-studio-label>{{ course.studio_state_label }}</span></span>
+      <span>{{ follow.enrolled }} étudiant{{ follow.enrolled|pluralize }} inscrit{{ follow.enrolled|pluralize }}</span>
+      <span>{{ course.chapter_count }} chapitre{{ course.chapter_count|pluralize }}</span>
+      <span>{{ course.duration_hours }} h</span>
+    </p>
+    {% if course.short_description %}<p class="mb-cover-lead">{{ course.short_description }}</p>{% endif %}
+    <div class="sd-actions">
+      <a href="{% url 'courses:back_course_builder' course.pk %}" class="us-btn us-btn-primary">{% icon "book" %}Éditeur de module</a>
+      <a href="{% url 'courses:back_course_preview' course.pk %}" class="us-btn us-btn-ghost">{% icon "eye" %}Aperçu étudiant</a>
+      <a href="#resources" class="us-btn us-btn-ghost">{% icon "plus" %}Ressource</a>
+      <a href="{% url 'courses:back_quiz_create' course.pk %}" class="us-btn us-btn-ghost">{% icon "plus" %}Quiz</a>
+      <details class="studio-menu sd-more">
+        <summary class="us-btn us-btn-ghost" aria-label="Plus d’actions">Plus ⋯</summary>
+        <div class="studio-menu-panel">
+          <form method="post" action="{% url 'courses:back_generate_quiz' course.pk %}">{% csrf_token %}<button type="submit">Générer un quiz (IA)</button></form>
+          <a href="{% url 'courses:back_course_submissions' course.pk %}">Rendus d’exercices</a>
+          <a href="{% url 'courses:back_course_analytics' course.pk %}">Statistiques</a>
+          <a href="{% url 'courses:back_course_edit' course.pk %}">Modifier les informations</a>
+          <form method="post" action="{% url 'courses:back_course_delete' course.pk %}" data-confirm="Supprimer définitivement « {{ course.code }} » ? Ses ressources, quiz et inscriptions seront aussi supprimés.">{% csrf_token %}<button type="submit" class="is-danger">Supprimer</button></form>
+        </div>
+      </details>
     </div>
   </div>
+  <div class="mb-progress" aria-label="Préparation du contenu">
+    <div class="mb-ring" style="--p: {{ course.readiness_score }}" role="img" aria-label="Préparation du contenu {{ course.readiness_score }} %">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><circle class="mb-ring-track" cx="32" cy="32" r="27" pathLength="100"></circle><circle class="mb-ring-fill" cx="32" cy="32" r="27" pathLength="100"></circle></svg>
+      <span>{{ course.readiness_score }}<small>%</small></span>
+    </div>
+    <dl class="mb-breakdown">
+      <div><dt>Préparation du contenu</dt><dd>{{ course.readiness_score }} %</dd></div>
+      <div><dt>Ressources</dt><dd>{{ course.res_count }}</dd></div>
+      <div><dt>Quiz</dt><dd>{{ course.quiz_count }}</dd></div>
+      <div><dt>Chapitres</dt><dd>{{ course.chapter_count }}</dd></div>
+    </dl>
+  </div>
+</header>
+
+{# ─── Suivi de la classe, chapitre par chapitre ─── #}
+<section class="sd-follow" id="suivi" aria-labelledby="sd-follow-title">
+  <header class="sd-follow-head">
+    <h2 id="sd-follow-title">Suivi de la classe {{ course.level }}</h2>
+    <p>Pour chaque élément : combien des {{ follow.enrolled }} étudiant{{ follow.enrolled|pluralize }} inscrit{{ follow.enrolled|pluralize }} l’ont ouvert, réussi ou rendu.</p>
+  </header>
+  {% if follow.has_content %}
+    {% for b in follow.chapters %}{% if b.items %}
+    <section class="sd-chapter" aria-labelledby="sd-ch-{{ forloop.counter }}">
+      <h3 id="sd-ch-{{ forloop.counter }}"><span>{% if b.index %}{{ b.index }}{% else %}·{% endif %}</span>{{ b.title }}</h3>
+      <ul class="sd-items">
+        {% for it in b.items %}
+        <li data-kind="{{ it.kind }}">
+          <span class="sd-glyph" aria-hidden="true">{% if it.kind == "resource" %}{% icon it.obj.resource_type|resource_icon %}{% elif it.kind == "quiz" %}{% icon "quiz" %}{% else %}{% icon "exercise" %}{% endif %}</span>
+          <a class="sd-item-main" href="{{ it.edit_url }}">
+            <strong>{{ it.label }}</strong>
+            <small>{% if it.kind == "resource" %}{{ it.obj.get_resource_type_display }}{% elif it.kind == "quiz" %}Quiz · {{ it.obj.question_count }} question{{ it.obj.question_count|pluralize }}{% else %}Série d’exercices{% endif %}{% if it.obj.due_date %} · échéance {{ it.obj.due_date|date:"j M" }}{% endif %}{% if not it.visible %} · <em>non visible par les étudiants</em>{% endif %}</small>
+          </a>
+          <span class="sd-stat">
+            <span class="sd-bar" aria-hidden="true"><i style="width:{{ it.ratio }}%"></i></span>
+            <small>{{ it.stat.label }}</small>
+          </span>
+          {% if it.stat.to_grade %}<a class="mb-task-act" href="{% url 'courses:back_course_submissions' course.pk %}">{{ it.stat.to_grade }} à corriger</a>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}{% endfor %}
+  {% else %}
+    {% url 'courses:back_course_builder' course.pk as builder_url %}
+    {% include "partials/components/empty_state.html" with icon="book" title="Ce livre est encore vierge" text="Ajoutez des chapitres, des documents et un quiz dans l’éditeur : le suivi de la classe apparaîtra ici." action_url=builder_url action_label="Ouvrir l’éditeur" %}
+  {% endif %}
 </section>
 
-<nav class="studio-jump" aria-label="Sur cette page">
-  <a href="#overview">Vue d’ensemble</a>
-  <a href="#publish">Publier</a>
-  <a href="#resources">Ressources</a>
-  <a href="#quizzes">Quiz</a>
-</nav>
-
-<div class="mod-kpi reveal" style="margin-top:1.25rem;">
-  <div class="mod-kpi-card"><span class="mod-kpi-label">Étudiants</span><span class="mod-kpi-value" data-count="{{ course.student_count }}">0</span></div>
-  <div class="mod-kpi-card"><span class="mod-kpi-label">Ressources</span><span class="mod-kpi-value" data-count="{{ course.res_count }}">0</span></div>
-  <div class="mod-kpi-card"><span class="mod-kpi-label">Quiz</span><span class="mod-kpi-value" data-count="{{ course.quiz_count }}">0</span></div>
-  <div class="mod-kpi-card"><span class="mod-kpi-label">Heures</span><span class="mod-kpi-value" data-count="{{ course.duration_hours }}">0</span><small class="mod-kpi-unit">h</small></div>
-</div>
-
 <div class="detail-layout" style="margin:1.5rem 0 2rem;" id="overview">
+
   <div class="form-card reveal studio-publish-card" style="max-width:none;">
+
     <h2 class="mod-section-title">Description</h2>
+
     <p style="white-space:pre-line;margin:0;">{{ course.description }}</p>
 
+
+
     {% if course.required_courses.all or course.prerequisites %}
+
     <h2 class="mod-section-title">Prérequis</h2>
+
     {% if course.required_courses.all %}
+
     <ul>
+
       {% for req in course.required_courses.all %}
+
       <li><a href="{% url 'courses:back_course_detail' req.pk %}">{{ req.code }} — {{ req.title }}</a></li>
+
       {% endfor %}
+
     </ul>
+
     {% endif %}
+
     {% if course.prerequisites %}
+
     <div class="mod-prereq">{{ course.prerequisites }}</div>
+
     {% endif %}
+
     {% endif %}
+
+
 
     <h2 class="mod-section-title" id="publish">Statut de publication</h2>
+
     <p class="help" style="margin-top:-0.35rem;">Publier un module visible inscrit tous les étudiants de la classe (ex. tous les 1A).</p>
+
     <div class="studio-status-row status-actions">
+
       {% for value, label in status_choices %}
+
       <form method="post" action="{% url 'courses:back_course_status' course.pk %}">
+
         {% csrf_token %}
+
         <input type="hidden" name="status" value="{{ value }}">
+
         <button type="submit" class="btn btn-sm {% if course.status == value %}btn-primary{% else %}btn-secondary{% endif %}" {% if course.status == value %}disabled{% endif %}>
+
           {% if value == "draft" %}🟡{% elif value == "published" %}🟢{% else %}🔴{% endif %}
+
           {{ label }}
+
         </button>
+
       </form>
+
       {% endfor %}
+
     </div>
+
+
 
     <h2 class="mod-section-title">Visibilité</h2>
+
     <p class="help" style="margin-top:-0.35rem;">Les étudiants ne voient que le contenu <strong>publié</strong> et <strong>visible</strong>.</p>
+
     <div class="studio-vis-panel" id="course-vis-panel">
+
       <label class="studio-vis-option {% if course.is_student_accessible %}is-active{% endif %}">
+
         <input
+
           type="radio"
+
           name="course_visibility"
+
           value="1"
+
           {% if course.is_visible %}checked{% endif %}
+
           data-set-visibility="{% url 'courses:back_course_toggle_visibility' course.pk %}"
+
           data-visible="1"
+
         >
+
         <span>
+
           <strong>● Visible pour les étudiants</strong>
+
           <span>Affiché sur le Digital Student Desk quand le statut est Publié</span>
+
         </span>
+
       </label>
+
       <label class="studio-vis-option {% if not course.is_visible %}is-active{% endif %}">
+
         <input
+
           type="radio"
+
           name="course_visibility"
+
           value="0"
+
           {% if not course.is_visible %}checked{% endif %}
+
           data-set-visibility="{% url 'courses:back_course_toggle_visibility' course.pk %}"
+
           data-visible="0"
+
         >
+
         <span>
+
           <strong>○ Masqué aux étudiants</strong>
+
           <span>Visible uniquement dans l’Academic Studio : l’accès par URL est bloqué pour les étudiants</span>
+
         </span>
+
       </label>
+
     </div>
+
   </div>
+
+
 
   <div class="info-card reveal studio-side-card">
+
     <h3>Fiche du module</h3>
+
     <div class="info-row"><span>Enseignant</span><strong>{{ course.instructor.get_full_name|default:course.instructor.username }}</strong></div>
+
     <div class="info-row"><span>Programme</span><strong>{{ course.get_level_display }}</strong></div>
+
     <div class="info-row"><span>Heures</span><strong>{{ course.duration_hours }} h</strong></div>
+
     <div class="info-row"><span>Département</span><strong>{{ course.category.name|default:"—" }}</strong></div>
+
     <div class="info-row"><span>Étudiants</span><strong>{{ course.student_count }}</strong></div>
+
     <div class="info-row"><span>Créé le</span><strong>{{ course.created_at|date:"d/m/Y" }}</strong></div>
+
     <div class="info-row"><span>Mis à jour</span><strong>{{ course.updated_at|date:"d/m/Y H:i" }}</strong></div>
+
     <div class="info-row"><span>État dans le Studio</span><strong data-studio-label>{{ course.studio_state_label }}</strong></div>
+
     <div class="info-row"><span>Publié</span><strong>{% if course.published_at %}{{ course.published_at|date:"d/m/Y" }}{% else %}—{% endif %}</strong></div>
+
   </div>
+
 </div>
+
+
 
 <div class="page-header" style="margin-top:0.5rem;" id="resources">
+
   <div>
+
     <h1 style="font-size:1.4rem;">Ressources</h1>
+
     <p>{{ course.res_count }} élément{{ course.res_count|pluralize }} · gérez la visibilité ici · structurez les chapitres dans l’ <a href="{% url 'courses:back_course_builder' course.pk %}">Éditeur de module</a></p>
+
   </div>
+
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+
     <button type="button" class="btn btn-amber" data-open-res-modal>+ Ajout rapide</button>
+
     <a href="{% url 'courses:back_resource_create' course.pk %}" class="btn btn-primary btn-sm">+ Formulaire complet</a>
+
     <a href="{% url 'courses:back_course_builder' course.pk %}" class="btn btn-ghost btn-sm">Organiser dans l’éditeur</a>
+
   </div>
+
 </div>
+
+
 
 <div class="table-wrap reveal" style="margin-bottom:2rem;">
+
   <table class="data-table">
+
     <thead>
+
       <tr>
+
         <th>Ordre</th>
+
         <th>Titre</th>
+
         <th>Chapitre</th>
+
         <th>Type</th>
+
         <th>Classe</th>
+
         <th>Visibilité</th>
+
         <th>Obligatoire</th>
+
         <th>Actions</th>
+
       </tr>
+
     </thead>
+
     <tbody id="res-table-body">
+
       {% for r in course.resources.all %}
+
       <tr data-res-id="{{ r.pk }}">
+
         <td>{{ r.order }}</td>
+
         <td>{{ r.type_icon }} {{ r.title }}</td>
+
         <td>{% if r.chapter %}<a href="{% url 'courses:back_chapter_detail' r.chapter_id %}">{{ r.chapter.title }}</a>{% else %}<span class="help">Non classé</span>{% endif %}</td>
+
         <td>{{ r.get_resource_type_display }}</td>
+
         <td><span class="chip">{{ r.get_target_level_display }}</span></td>
+
         <td>
+
           <button type="button" class="vis-toggle" data-toggle-visibility="{% url 'courses:back_resource_toggle_visibility' r.pk %}">
+
             <span class="vis-pill {% if r.is_visible %}on{% else %}off{% endif %}">
+
               <span class="vis-text">{{ r.visibility_label }}</span>
+
             </span>
+
           </button>
+
         </td>
+
         <td>{% if r.is_required %}Oui{% else %}Non{% endif %}</td>
+
         <td class="actions">
+
           {% if r.url %}
+
           <a href="{{ r.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Ouvrir</a>
+
           {% elif r.file %}
+
           <a href="{{ r.file.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Ouvrir</a>
+
           {% endif %}
+
           <a href="{% url 'courses:back_resource_preview' r.pk %}" class="btn btn-sm btn-ghost">Aperçu</a>
+
           <a href="{% url 'courses:back_resource_edit' r.pk %}?next={% url 'courses:back_course_detail' course.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
+
           <form method="post" action="{% url 'courses:back_resource_delete' r.pk %}" data-confirm="Supprimer cette ressource ?">
+
             {% csrf_token %}
+
             <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
+
           </form>
+
         </td>
+
       </tr>
+
       {% empty %}
+
       {% endfor %}
+
     </tbody>
+
   </table>
+
   <div class="empty-state" id="res-empty" style="margin:1rem 0;" {% if course.resources.all %}hidden{% endif %}>
+
     <div class="icon">📎</div>
+
     <p><strong>Aucune ressource pour l’instant.</strong></p>
+
     <p>Ajoutez des PDF, vidéos, liens ou documents pour les étudiants.</p>
+
   </div>
+
 </div>
+
+
 
 {# Modal ajout ressource #}
+
 <div class="res-modal-backdrop" id="res-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="res-modal-title">
+
   <div class="res-modal">
+
     <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.5rem;">
+
       <h3 id="res-modal-title">Ajouter une ressource</h3>
+
       <button type="button" class="btn btn-ghost btn-sm" id="res-modal-close">Fermer</button>
+
     </div>
+
     <form id="res-modal-form" action="{% url 'courses:back_resource_create' course.pk %}" method="post" enctype="multipart/form-data">
+
       {% csrf_token %}
+
       <div class="form-group">
+
         <label for="id_modal_title">Titre</label>
+
         <input class="form-control" type="text" name="title" id="id_modal_title" required placeholder="Titre de la ressource">
+
       </div>
+
       <div class="form-group">
+
         <label for="id_modal_type">Type</label>
+
         <select class="form-control" name="resource_type" id="id_modal_type">
+
           {% for value, label in resource_type_choices %}
+
           <option value="{{ value }}">{{ label }}</option>
+
           {% empty %}
+
           <option value="document">Document</option>
+
           <option value="pdf">PDF</option>
+
           <option value="video">Vidéo</option>
+
           <option value="link">Lien</option>
+
           <option value="presentation">Présentation</option>
+
           <option value="exercise">Exercice</option>
+
           {% endfor %}
+
         </select>
+
       </div>
+
       <div class="form-group">
+
         <label for="id_modal_desc">Description</label>
+
         <textarea class="form-control" name="description" id="id_modal_desc" rows="3"></textarea>
+
       </div>
+
       <div class="dropzone" id="res-dropzone">
+
         <strong>Déposez un fichier ici</strong>
+
         <div style="font-size:0.85rem;margin-top:0.35rem;">ou cliquez pour parcourir</div>
+
         <input type="file" name="file" style="display:none;">
+
       </div>
+
       <div class="upload-bar" id="res-upload-bar"><i></i></div>
+
       <div class="form-group">
+
         <label for="id_modal_url">URL (facultatif)</label>
+
         <input class="form-control" type="url" name="url" id="id_modal_url" placeholder="https://...">
+
       </div>
+
       <div class="form-group">
+
         <label for="id_modal_level">Classe cible</label>
+
         <input class="form-control" type="text" name="target_level" id="id_modal_level" value="{{ course.level }}">
+
       </div>
+
       <div class="form-group">
+
         <label for="id_modal_order">Ordre</label>
+
         <input class="form-control" type="number" name="order" id="id_modal_order" value="0" min="0">
+
       </div>
+
       <div class="form-group" style="display:flex;align-items:center;gap:0.5rem;">
+
         <input type="checkbox" name="is_required" id="id_modal_req" value="on">
+
         <label for="id_modal_req" style="margin:0;">Obligatoire</label>
+
       </div>
+
       <div class="form-group" style="display:flex;align-items:center;gap:0.5rem;">
+
         <input type="checkbox" name="is_visible" id="id_modal_vis" value="on" checked>
+
         <label for="id_modal_vis" style="margin:0;">Visible pour les étudiants</label>
+
       </div>
+
       <button type="submit" class="btn btn-primary" style="width:100%;">Enregistrer la ressource</button>
+
     </form>
+
   </div>
+
 </div>
+
+
 
 <div class="page-header" id="quizzes">
+
   <div>
+
     <h1 style="font-size:1.4rem;">Quiz</h1>
+
     <p>{{ course.quiz_count }} quiz{{ course.quiz_count|pluralize:"zes" }} · placez-les dans des chapitres via l’éditeur de module</p>
+
   </div>
+
   <a href="{% url 'courses:back_quiz_create' course.pk %}" class="btn btn-primary">+ Créer un quiz</a>
+
 </div>
 
+
+
 {% if course.quizzes.all %}
+
 <div class="table-wrap reveal">
+
   <table class="data-table">
+
     <thead>
+
       <tr>
+
         <th>Titre</th>
+
         <th>Questions</th>
+
         <th>Seuil de réussite</th>
+
         <th>Publié</th>
+
         <th>Échéance</th>
+
         <th>Actions</th>
+
       </tr>
+
     </thead>
+
     <tbody>
+
       {% for q in course.quizzes.all %}
+
       <tr>
+
         <td><a href="{% url 'courses:back_quiz_detail' q.pk %}">{{ q.title }}</a></td>
+
         <td>{{ q.question_count }}</td>
+
         <td>{{ q.passing_score }}%</td>
+
         <td>{% if q.is_published %}Oui{% else %}Non{% endif %}</td>
+
         <td>{% if q.due_date %}{{ q.due_date|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
+
         <td class="actions">
+
           <a href="{% url 'courses:back_quiz_detail' q.pk %}" class="btn btn-sm btn-ghost">Ouvrir</a>
+
           <a href="{% url 'courses:back_quiz_edit' q.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
+
           <form method="post" action="{% url 'courses:back_quiz_delete' q.pk %}" style="display:inline;" data-confirm="Supprimer « {{ q.title }} » ?">
+
             {% csrf_token %}
+
             <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
+
           </form>
+
         </td>
+
       </tr>
+
       {% endfor %}
+
     </tbody>
+
   </table>
+
 </div>
+
 {% else %}
+
 <div class="empty-state">
+
   <div class="icon">📝</div>
+
   <p><strong>Aucun quiz pour ce module.</strong></p>
+
   <p>Créez un quiz pour évaluer les acquis des étudiants.</p>
+
 </div>
+
 {% endif %}
+
 {% endblock %}
+

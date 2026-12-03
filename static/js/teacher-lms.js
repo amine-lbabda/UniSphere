@@ -88,9 +88,9 @@
         el.textContent = data.studio_state_label;
       }
     });
-    const card = scope.closest?.(".studio-course-card, .st-book") || document.querySelector(
+    const card = scope.closest?.(".studio-course-card, .st-book, .sl-doc") || document.querySelector(
       `.studio-course-card [data-toggle-visibility]`
-    )?.closest(".studio-course-card, .st-book");
+    )?.closest(".studio-course-card, .st-book, .sl-doc");
     if (card) {
       card.dataset.visible = data.student_accessible ? "1" : "0";
       if (data.status) card.dataset.status = data.status;
@@ -145,7 +145,7 @@
       }
       btn.classList.add("flash");
       window.setTimeout(() => btn.classList.remove("flash"), 450);
-      syncStudioState(btn.closest(".studio-course-card, .st-book") || document, data);
+      syncStudioState(btn.closest(".studio-course-card, .st-book, .sl-doc") || document, data);
       TeacherToast(data.message || "Updated", "ok");
       return data;
     } catch (e) {

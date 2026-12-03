@@ -1109,8 +1109,9 @@ def back_dashboard(request):
 @teacher_required
 def back_quizzes(request):
     quizzes = (
-        Quiz.objects.filter(course__instructor=request.user)
-        .select_related("course")
+        # Quiz officiels seulement : les entraînements générés par les étudiants leur restent privés
+        Quiz.objects.filter(course__instructor=request.user, is_practice=False)
+        .select_related("course", "chapter")
         .annotate(
             attempt_count=Count("attempts", distinct=True),
             q_count=Count("questions", distinct=True),
@@ -1138,7 +1139,7 @@ def back_quizzes(request):
         quizzes = quizzes.filter(course_id=int(course_id))
 
     quizzes = list(quizzes)
-    all_mine = Quiz.objects.filter(course__instructor=request.user).annotate(
+    all_mine = Quiz.objects.filter(course__instructor=request.user, is_practice=False).annotate(
         q_count=Count("questions"),
         attempt_count=Count("attempts"),
     )
@@ -1151,12 +1152,31 @@ def back_quizzes(request):
             quiz__course__instructor=request.user
         ).count(),
     }
+    # Hiérarchie Classe → Module → quiz, avec participation réelle
+    passed = dict(
+        QuizAttempt.objects.filter(quiz__in=[x.pk for x in quizzes], passed=True)
+        .values("quiz").annotate(n=Count("student", distinct=True)).values_list("quiz", "n")
+    )
+    enrolled = dict(
+        Course.objects.filter(instructor=request.user)
+        .annotate(n=Count("enrollments", distinct=True)).values_list("pk", "n")
+    )
+    tree = {}
+    for x in sorted(quizzes, key=lambda x: (x.course.level, x.course.code, x.order, x.pk)):
+        x.passed_count = passed.get(x.pk, 0)
+        x.enrolled_count = enrolled.get(x.course_id, 0)
+        x.passed_ratio = round(x.passed_count * 100 / x.enrolled_count) if x.enrolled_count else 0
+        cls = tree.setdefault(x.course.level, {"code": x.course.level, "courses": {}})
+        cls["courses"].setdefault(x.course_id, {"course": x.course, "quizzes": []})["quizzes"].append(x)
+    groups = [{"code": c["code"], "courses": list(c["courses"].values())} for c in tree.values()]
+
     courses = Course.objects.filter(instructor=request.user).order_by("code")
     return render(
         request,
         "courses/back/quizzes.html",
         {
             "quizzes": quizzes,
+            "groups": groups,
             "stats": stats,
             "courses": courses,
             "q": q,
@@ -1485,11 +1505,14 @@ def back_course_detail(request, pk):
     if not teacher_can_teach_program(request.user, course.level):
         messages.error(request, "Cette classe ne vous a pas été affectée.")
         return redirect("courses:back_course_list")
+    from .teacher_studio import course_follow
+
     return render(
         request,
         "courses/back/course_detail.html",
         {
             "course": course,
+            "follow": course_follow(course),
             "status_choices": Course.Status.choices,
             "resource_type_choices": Resource.ResourceType.choices,
             "unread_notifications": _unread_count(request.user),

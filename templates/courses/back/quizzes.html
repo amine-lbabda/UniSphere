@@ -1,107 +1,84 @@
 {% extends "layouts/teacher.html" %}
-{% load static %}
+{% load static unisphere %}
 {% block title %}Centre de quiz — Academic Studio{% endblock %}
 {% block page_title %}Centre de quiz{% endblock %}
-{% block page_sub %}Questions, résultats et tentatives des étudiants{% endblock %}
+{% block page_sub %}{{ stats.total }} quiz · {{ stats.published }} publié{{ stats.published|pluralize }} · {{ stats.attempts }} tentative{{ stats.attempts|pluralize }}{% if stats.empty %} · {{ stats.empty }} sans question{% endif %}{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">Mes classes</a>
-<a href="{% url 'courses:back_quiz_create_standalone' %}" class="btn btn-primary btn-sm btn-glow">+ Nouveau quiz</a>
+<a href="{% url 'courses:back_quiz_create_standalone' %}" class="us-btn us-btn-primary">{% icon "plus" %}Nouveau quiz</a>
 {% endblock %}
-
-
-{% block teacher_css %}
-<link rel="stylesheet" href="{% static 'css/studio-quizzes.css' %}">
-{% endblock %}
+{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/studio-library.css' %}">{% endblock %}
 
 {% block content %}
 {% csrf_token %}
-<p class="help" style="margin:-0.25rem 0 1rem;">
-  Tous les quiz de vos modules. Rattachez un quiz à un chapitre depuis le module <strong>Éditeur de module</strong>.
-</p>
-<section class="qz-stats" aria-label="Statistiques des quiz">
-  <div class="qz-stat"><span>Total</span><strong data-count="{{ stats.total }}">0</strong></div>
-  <div class="qz-stat"><span>Publié</span><strong data-count="{{ stats.published }}">0</strong></div>
-  <div class="qz-stat"><span>Brouillon</span><strong data-count="{{ stats.draft }}">0</strong></div>
-  <div class="qz-stat"><span>Aucune question</span><strong data-count="{{ stats.empty }}">0</strong></div>
-  <div class="qz-stat"><span>Tentatives</span><strong data-count="{{ stats.attempts }}">0</strong></div>
-</section>
-
-<form method="get" class="qz-toolbar">
-  <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Rechercher un quiz…" aria-label="Rechercher un quiz">
-  <div class="qz-chips" role="group" aria-label="Filtres de statut">
-    <a class="qz-chip {% if not status %}is-on{% endif %}" href="?q={{ q }}&course={{ course_id }}">Tous</a>
-    <a class="qz-chip {% if status == 'published' %}is-on{% endif %}" href="?q={{ q }}&status=published&course={{ course_id }}">Publié</a>
-    <a class="qz-chip {% if status == 'draft' %}is-on{% endif %}" href="?q={{ q }}&status=draft&course={{ course_id }}">Brouillon</a>
-    <a class="qz-chip {% if status == 'empty' %}is-on{% endif %}" href="?q={{ q }}&status=empty&course={{ course_id }}">Aucune question</a>
-  </div>
-  <select name="course" class="form-control" onchange="this.form.submit()" aria-label="Filtrer par module">
+<form method="get" class="dp-toolbar" role="search">
+  <label class="dp-search">
+    {% icon "search" %}<span class="us-sr">Rechercher un quiz</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="Titre ou module…">
+  </label>
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <select name="course" class="sl-select" onchange="this.form.submit()" aria-label="Filtrer par module">
     <option value="">Tous les modules</option>
-    {% for c in courses %}
-    <option value="{{ c.pk }}" {% if course_id == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.code }}</option>
-    {% endfor %}
+    {% for c in courses %}<option value="{{ c.pk }}"{% if course_id == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.level }} · {{ c.code }} — {{ c.title }}</option>{% endfor %}
   </select>
+  <nav class="dp-chips" aria-label="Filtrer par état">
+    <a class="dp-chip{% if not status %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;course={{ course_id }}">Tous</a>
+    <a class="dp-chip{% if status == 'published' %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;status=published&amp;course={{ course_id }}">Publiés</a>
+    <a class="dp-chip{% if status == 'draft' %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;status=draft&amp;course={{ course_id }}">Brouillons</a>
+    <a class="dp-chip{% if status == 'empty' %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;status=empty&amp;course={{ course_id }}">Sans question{% if stats.empty %}<span class="dp-chip-count">{{ stats.empty }}</span>{% endif %}</a>
+  </nav>
 </form>
 
-{% if quizzes %}
-<div class="qz-grid">
-  {% for q in quizzes %}
-  <article class="qz-card reveal">
-    <div class="qz-card-top">
-      <div>
-        <h3><a href="{% url 'courses:back_quiz_detail' q.pk %}">🧠 {{ q.title }}</a></h3>
-        <p class="qz-card-meta">{{ q.course.code }} · {{ q.course.title }}</p>
-      </div>
-      <span class="studio-state" data-state="{% if q.is_published %}published{% else %}draft{% endif %}">
-        {% if q.is_published %}Publié{% else %}Brouillon{% endif %}
-      </span>
-    </div>
-    <div class="qz-metrics">
-      <div class="qz-metric"><span>Questions</span><strong>{{ q.q_count }}</strong></div>
-      <div class="qz-metric"><span>Tentatives</span><strong>{{ q.attempt_count }}</strong></div>
-      <div class="qz-metric">
-        <span>Score moy.</span>
-        <strong>
-          {% if q.avg_score != None %}
-            {{ q.avg_score|floatformat:1 }}%
-            {% if q.total_points %}
-            <small style="display:block;font-size:0.68rem;color:var(--studio-muted);font-weight:600;">
-              {{ q.avg_score|floatformat:0 }}% de {{ q.total_points }} pts
-            </small>
-            {% endif %}
-          {% else %}
-            —
-          {% endif %}
-        </strong>
-      </div>
-    </div>
-    {% if q.total_points %}
-    <p class="qz-card-meta">Seuil de réussite {{ q.passing_score }}% · {{ q.total_points }} pts total · {{ q.duration_minutes }} min</p>
-    {% else %}
-    <p class="qz-card-meta">Seuil de réussite {{ q.passing_score }}% · {{ q.duration_minutes }} min{% if q.q_count == 0 %} · sans questions{% endif %}</p>
-    {% endif %}
-    <div class="qz-card-actions">
-      <a href="{% url 'courses:back_quiz_detail' q.pk %}#questions" class="btn btn-sm btn-primary">Questions</a>
-      <a href="{% url 'courses:back_quiz_detail' q.pk %}#results" class="btn btn-sm btn-secondary">Résultats</a>
-      <a href="{% url 'courses:back_quiz_preview' q.pk %}" class="btn btn-sm btn-ghost">Aperçu</a>
-      <button
-        type="button"
-        class="btn btn-sm btn-ghost pub-toggle"
-        data-toggle-publish="{% url 'courses:back_quiz_toggle_publish' q.pk %}"
-        aria-label="Publier / dépublier"
-      >
-        {% if q.is_published %}Dépublier{% else %}Publier{% endif %}
-      </button>
-    </div>
-  </article>
+{% if groups %}
+  {% for cl in groups %}
+  <section class="sl-class" aria-labelledby="sq-cl-{{ cl.code }}">
+    <h2 class="sl-class-title" id="sq-cl-{{ cl.code }}">{% icon "folder" %}Classe {{ cl.code }}</h2>
+    {% for g in cl.courses %}
+    <section class="dp-group" aria-labelledby="sq-c-{{ g.course.pk }}">
+      <header class="dp-group-head" data-dept="{{ g.course|dept_slot }}">
+        <span class="dp-group-spine" aria-hidden="true"></span>
+        <div>
+          <span class="dp-group-code">{{ g.course.code }}</span>
+          <h3 id="sq-c-{{ g.course.pk }}"><a href="{% url 'courses:back_course_detail' g.course.pk %}">{{ g.course.title }}</a></h3>
+        </div>
+        <a class="dp-group-count" href="{% url 'courses:back_quiz_create' g.course.pk %}">{% icon "plus" %}Quiz</a>
+      </header>
+      <ul class="us-docs">
+        {% for x in g.quizzes %}
+        <li class="us-doc sl-doc sl-quiz" data-type="quiz">
+          <span class="us-doc-glyph" aria-hidden="true" style="--gc: var(--us-primary)">{% icon "quiz" %}</span>
+          <span class="us-doc-main">
+            <strong><a href="{% url 'courses:back_quiz_detail' x.pk %}">{{ x.title }}</a></strong>
+            <small>{% if x.chapter %}{{ x.chapter.title }} · {% endif %}{% if x.q_count %}{{ x.q_count }} question{{ x.q_count|pluralize }}{% else %}<span class="sl-flag">aucune question</span>{% endif %} · seuil {{ x.passing_score }} %{% if x.due_date %} · échéance {{ x.due_date|date:"j M, H:i" }}{% endif %}</small>
+          </span>
+          <span class="sl-part" title="Réussi par {{ x.passed_count }} étudiant{{ x.passed_count|pluralize }} sur {{ x.enrolled_count }} inscrit{{ x.enrolled_count|pluralize }}">
+            <i><b style="width:{{ x.passed_ratio }}%"></b></i>
+            <span>{{ x.passed_count }}/{{ x.enrolled_count }} réussi{% if x.attempt_count %} · moy. {{ x.avg_score|floatformat:0 }} %{% endif %}</span>
+          </span>
+          <span class="sl-actions">
+            <span class="us-doc-state studio-state" data-state="{% if x.is_published %}published{% else %}draft{% endif %}">{% if x.is_published %}Publié{% else %}Brouillon{% endif %}</span>
+            <button type="button" class="sl-btn pub-toggle" data-toggle-publish="{% url 'courses:back_quiz_toggle_publish' x.pk %}" aria-label="Publier ou dépublier {{ x.title }}">{% if x.is_published %}Dépublier{% else %}Publier{% endif %}</button>
+            <details class="studio-menu">
+              <summary class="sl-btn" aria-label="Plus d’actions pour {{ x.title }}">⋯</summary>
+              <div class="studio-menu-panel">
+                <a href="{% url 'courses:back_quiz_detail' x.pk %}#questions">Questions</a>
+                <a href="{% url 'courses:back_quiz_detail' x.pk %}#results">Résultats</a>
+                <a href="{% url 'courses:back_quiz_preview' x.pk %}">Aperçu étudiant</a>
+              </div>
+            </details>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </section>
   {% endfor %}
-</div>
+{% elif q or status or course_id %}
+  {% url 'courses:back_quizzes' as reset_url %}
+  {% include "partials/components/empty_state.html" with icon="search" title="Aucun quiz ne correspond" text="Modifiez la recherche ou retirez un filtre." action_url=reset_url action_label="Tout afficher" %}
 {% else %}
-<div class="empty-state">
-  <div class="icon">📝</div>
-  <p><strong>Aucun quiz pour l’instant.</strong></p>
-  <p>Créez votre premier quiz pour évaluer les étudiants.</p>
-  <a href="{% url 'courses:back_quiz_create_standalone' %}" class="btn btn-primary" style="margin-top:1rem;">+ Nouveau quiz</a>
-</div>
+  {% url 'courses:back_quiz_create_standalone' as add_url %}
+  {% include "partials/components/empty_state.html" with icon="quiz" title="Aucun quiz pour l’instant" text="Créez un quiz dans un module : la classe le passera dès sa publication." action_url=add_url action_label="Nouveau quiz" %}
 {% endif %}
 {% endblock %}
 
@@ -122,8 +99,7 @@ document.querySelectorAll("[data-toggle-publish]").forEach((btn) => {
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.message || "Échec de la mise à jour");
       btn.textContent = data.is_published ? "Dépublier" : "Publier";
-      const card = btn.closest(".qz-card");
-      const state = card?.querySelector(".studio-state");
+      const state = btn.closest(".sl-quiz")?.querySelector(".studio-state");
       if (state) {
         state.dataset.state = data.is_published ? "published" : "draft";
         state.textContent = data.label;

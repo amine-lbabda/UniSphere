@@ -189,3 +189,66 @@ def day_subtitle(to_grade, deadlines, attention_items):
         d = deadlines[0]
         return {"lead": f"Prochaine échéance : « {d['title']} »", "rest": f" ({d['course'].level}), {d['when']}."}
     return {"lead": "", "rest": "Votre atelier est à jour. Ouvrez une classe pour continuer vos modules."}
+
+
+def course_follow(course):
+    """
+    Suivi de la classe pour un module, chapitre par chapitre : pour chaque
+    document, quiz et série, combien d'étudiants inscrits l'ont ouvert,
+    réussi ou rendu. Tous les éléments sont listés (y compris masqués ou en
+    brouillon), avec leur état côté Studio.
+    """
+    from .models import ResourceView
+    from .module_book import build_module_book
+
+    enrolled = course.enrollments.count()
+    resources = list(course.resources.select_related("chapter").order_by("chapter__order", "order", "created_at"))
+    quizzes = list(course.quizzes.filter(is_practice=False).order_by("order", "id"))
+    series = list(ExerciseSeries.objects.filter(course=course).select_related("chapter").order_by("chapter__order", "order"))
+    book = build_module_book(
+        course, None, resources=resources, quizzes=quizzes, series=series,
+        latest_attempts={}, submissions={}, opened_ids=set(), track=False,
+    )
+    opened = dict(
+        ResourceView.objects.filter(resource__course=course)
+        .values("resource").annotate(n=Count("student", distinct=True)).values_list("resource", "n")
+    )
+    attempted = dict(
+        QuizAttempt.objects.filter(quiz__course=course)
+        .values("quiz").annotate(n=Count("student", distinct=True)).values_list("quiz", "n")
+    )
+    passed = dict(
+        QuizAttempt.objects.filter(quiz__course=course, passed=True)
+        .values("quiz").annotate(n=Count("student", distinct=True)).values_list("quiz", "n")
+    )
+    subs = {}
+    for s in ExerciseSubmission.objects.filter(series__course=course).values("series", "status"):
+        d = subs.setdefault(s["series"], {"submitted": 0, "graded": 0})
+        if s["status"] == ExerciseSubmission.Status.SUBMITTED:
+            d["submitted"] += 1
+        elif s["status"] == ExerciseSubmission.Status.GRADED:
+            d["graded"] += 1
+
+    for b in book["chapters"]:
+        for it in b["items"]:
+            obj = it["obj"]
+            if it["kind"] == "resource":
+                n = opened.get(obj.pk, 0)
+                it["stat"] = {"n": n, "label": f"{n}/{enrolled} l’ont ouvert"}
+                it["visible"] = obj.is_available_to_students
+                it["edit_url"] = reverse("courses:back_resource_edit", args=[obj.pk])
+            elif it["kind"] == "quiz":
+                n = passed.get(obj.pk, 0)
+                tried = attempted.get(obj.pk, 0)
+                it["stat"] = {"n": n, "label": f"{n}/{enrolled} réussi · {tried} tentative{'s' if tried > 1 else ''}"}
+                it["visible"] = obj.is_published
+                it["edit_url"] = reverse("courses:back_quiz_detail", args=[obj.pk])
+            else:
+                d = subs.get(obj.pk, {"submitted": 0, "graded": 0})
+                n = d["submitted"] + d["graded"]
+                it["stat"] = {"n": n, "label": f"{n}/{enrolled} rendu{'s' if n > 1 else ''}", "to_grade": d["submitted"]}
+                it["visible"] = obj.is_published
+                it["edit_url"] = reverse("courses:back_series_detail", args=[obj.pk])
+            it["ratio"] = round(it["stat"]["n"] * 100 / enrolled) if enrolled else 0
+    book["enrolled"] = enrolled
+    return book
