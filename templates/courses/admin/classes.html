@@ -1,0 +1,44 @@
+{% extends "layouts/admin.html" %}
+{% load static unisphere %}
+{% block title %}Classes — Academic Control Center{% endblock %}
+{% block page_title %}Classes{% endblock %}
+{% block page_sub %}{{ totals.classes }} classes · {{ totals.students }} étudiant{{ totals.students|pluralize }}{% if totals.warnings %} · {{ totals.warnings }} classe{{ totals.warnings|pluralize }} à vérifier{% endif %}{% endblock %}
+{% block admin_actions %}
+<a href="{% url 'courses:admin_teachers' %}" class="us-btn us-btn-ghost">{% icon "user" %}Vestiaire des enseignants</a>
+{% endblock %}
+{% block admin_css %}<link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
+
+{% block content %}
+{% for d in departments %}
+<section class="cc-corridor" data-dept="{{ d.slot }}" aria-labelledby="cc-dep-{{ d.slug }}">
+  <header class="cc-corridor-head">
+    <h2 id="cc-dep-{{ d.slug }}">{{ d.name }}</h2>
+    <span>{{ d.classes|length }} salle{{ d.classes|length|pluralize }} · {{ d.student_count }} étudiant{{ d.student_count|pluralize }}</span>
+  </header>
+  <ul class="cc-doors" role="list">
+    {% for c in d.classes %}
+    <li>
+      <a class="cc-door" href="{% url 'courses:admin_class_detail' c.code %}" aria-label="Entrer dans la classe {{ c.code }} — {{ c.label }}">
+        <span class="cc-door-frame" aria-hidden="true">
+          <span class="cc-door-room">
+            <i></i><i></i><i></i>
+          </span>
+          <span class="cc-door-leaf">
+            <span class="cc-door-window"></span>
+            <span class="cc-door-plate">{{ c.code }}</span>
+            <span class="cc-door-knob"></span>
+          </span>
+        </span>
+        <span class="cc-door-info">
+          <strong>{{ c.label }}</strong>
+          <small>{{ c.student_count }} étudiant{{ c.student_count|pluralize }} · {{ c.published_count }}/{{ c.module_count }} module{{ c.module_count|pluralize }} publié{{ c.published_count|pluralize }}</small>
+          <small>{% if c.teachers %}{{ c.teachers|length }} enseignant{{ c.teachers|length|pluralize }}{% endif %}</small>
+          {% for w in c.warnings %}<small class="is-warn">{{ w }}</small>{% endfor %}
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% endblock %}

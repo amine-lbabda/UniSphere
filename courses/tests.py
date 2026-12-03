@@ -741,3 +741,85 @@ class StudioPagesTests(BaseFixture):
         resp = self.client.get(reverse("courses:back_quizzes"))
         titles = [x.title for cl in resp.context["groups"] for c in cl["courses"] for x in c["quizzes"]]
         self.assertEqual(titles, ["QCM"])
+
+
+class ControlCenterTests(BaseFixture):
+    """Phase 6 : salles de classe, vestiaire des enseignants, affectations par classe."""
+
+    def setUp(self):
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
+        self.doc = Resource.objects.create(course=self.course_1a, chapter=self.ch, title="Cours",
+                                           resource_type="link", url="https://example.com/c")
+        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.ch, title="QCM", is_published=True)
+
+    def test_admin_only(self):
+        self.client.force_login(self.teacher)
+        for name, args in [("admin_classes", []), ("admin_class_detail", ["1A"]), ("admin_teachers", [])]:
+            resp = self.client.get(reverse(f"courses:{name}", args=args))
+            self.assertNotEqual(resp.status_code, 200, name)
+
+    def test_classes_overview_counts_real_students(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("courses:admin_classes"))
+        self.assertEqual(resp.status_code, 200)
+        classes = {c["code"]: c for d in resp.context["departments"] for c in d["classes"]}
+        self.assertEqual(classes["1A"]["student_count"], 1)
+        self.assertEqual([t.pk for t in classes["1A"]["teachers"]], [self.teacher.pk])
+        self.assertIn("Aucun enseignant affecté", classes["3IA"]["warnings"])
+
+    def test_classroom_desk_and_student_card(self):
+        ResourceView.objects.create(student=self.student_1a, resource=self.doc)
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("courses:admin_class_detail", args=["1A"]))
+        self.assertEqual(resp.status_code, 200)
+        room = resp.context["room"]
+        self.assertEqual([s["pk"] for s in room["students"]], [self.student_1a.pk])
+        card = room["students"][0]
+        self.assertEqual(card["average"], 50)  # 1 document ouvert sur 2 éléments publiés
+        self.assertEqual(card["state"], "active")
+        self.assertEqual(card["last_activity"]["what"], "a ouvert un document")
+        self.assertContains(resp, f'data-card="st-{self.student_1a.pk}"')
+        self.assertContains(resp, f'id="card-st-{self.student_1a.pk}"')
+        self.assertContains(resp, f'id="card-te-{self.teacher.pk}"')
+
+    def test_unknown_class_redirects(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("courses:admin_class_detail", args=["ZZZ"]))
+        self.assertRedirects(resp, reverse("courses:admin_classes"))
+
+    def test_assign_teachers_to_class(self):
+        self.client.force_login(self.admin)
+        url = reverse("courses:admin_class_assign", args=["1A"])
+        resp = self.client.post(url, {"teachers": [str(self.other_teacher.pk), str(self.student_1a.pk)]})
+        self.assertRedirects(resp, reverse("courses:admin_class_detail", args=["1A"]))
+        holders = set(TeacherProgramAssignment.objects.filter(program_code="1A").values_list("teacher", flat=True))
+        # L'étudiant est ignoré ; l'ancien enseignant est retiré, avec un avertissement (il garde ALG1)
+        self.assertEqual(holders, {self.other_teacher.pk})
+        msgs = [str(m) for m in resp.wsgi_request._messages]
+        self.assertTrue(any("garde des modules" in m for m in msgs))
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+    def test_locker_room_teacher_card(self):
+        Enrollment.objects.get_or_create(student=self.student_2a, course=self.course_2a)
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("courses:admin_teachers"))
+        self.assertEqual(resp.status_code, 200)
+        coats = {c["pk"]: c for c in resp.context["coats"]}
+        t = coats[self.teacher.pk]
+        self.assertEqual([c["code"] for c in t["classes"]], ["1A"])
+        self.assertEqual(t["students_reached"], 1)
+        self.assertEqual(t["quiz_count"], 1)
+        self.assertEqual(t["departments"], ["tronc-commun"])
+        self.assertContains(resp, 'class="cc-coat"')
+
+    def test_teacher_classroom_view_is_scoped(self):
+        Enrollment.objects.get_or_create(student=self.student_2a, course=self.course_2a)
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:back_students") + "?vue=salle")
+        self.assertEqual(resp.status_code, 200)
+        rooms = resp.context["rooms"]
+        self.assertEqual([r["code"] for r in rooms], ["1A"])
+        self.assertEqual([s["pk"] for s in rooms[0]["students"]], [self.student_1a.pk])
+        self.assertEqual(rooms[0]["students"][0]["email"], "")  # pas de coordonnées privées côté Studio
+        self.assertNotContains(resp, self.student_2a.username)

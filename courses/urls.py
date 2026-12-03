@@ -271,6 +271,10 @@ urlpatterns = [
     # Console admin UniSphere
     path("console/", admin_views.admin_dashboard, name="admin_dashboard"),
     path("console/utilisateurs/", admin_views.admin_users, name="admin_users"),
+    path("console/classes/", admin_views.admin_classes, name="admin_classes"),
+    path("console/classes/<str:code>/", admin_views.admin_class_detail, name="admin_class_detail"),
+    path("console/classes/<str:code>/enseignants/", admin_views.admin_class_assign, name="admin_class_assign"),
+    path("console/enseignants/", admin_views.admin_teachers, name="admin_teachers"),
     path(
         "console/utilisateurs/nouveau/",
         admin_views.admin_user_create,

@@ -66,6 +66,8 @@ NAV = {
     "admin": [
         ("Supervision", [
             _item("Vue d’ensemble", "admin_dashboard", "dashboard", ["admin_dashboard"]),
+            _item("Classes", "admin_classes", "folder", ["admin_classes", "admin_class_"]),
+            _item("Enseignants", "admin_teachers", "user", ["admin_teachers"]),
             _item("Utilisateurs", "admin_users", "users", ["admin_users", "admin_user_"]),
             _item("Modules", "admin_courses", "books", ["admin_courses", "admin_course_"]),
         ]),
@@ -296,6 +298,11 @@ def build_context(request, space, url_name, kwargs):
             "admin_question_": ("Quiz", "admin_quizzes"),
         }
         labels = {"create": "Nouveau", "edit": "Modifier", "detail": "Fiche"}
+        if url_name == "admin_class_detail":
+            code = (kwargs or {}).get("code", "")
+            trail = [_crumb("Classes", reverse("courses:admin_classes"))]
+            current = code
+            class_code = code
         for prefix, (label, list_name) in sections.items():
             if url_name.startswith(prefix):
                 trail = [_crumb(label, reverse(f"courses:{list_name}"))]

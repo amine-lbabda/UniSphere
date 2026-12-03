@@ -777,3 +777,108 @@ def admin_notifications(request):
         "courses/admin/notifications.html",
         {"levels": Notification.Level.choices},
     )
+
+
+# ─── Classes & vestiaire (Academic Control Center) ──────────
+
+
+@login_required
+@admin_required
+def admin_classes(request):
+    """Toutes les classes, par département : portes de salle avec leurs vrais effectifs."""
+    from .control_center import class_overview
+
+    departments = class_overview()
+    totals = {
+        "classes": sum(len(d["classes"]) for d in departments),
+        "students": sum(d["student_count"] for d in departments),
+        "warnings": sum(1 for d in departments for c in d["classes"] if c["warnings"]),
+    }
+    return render(
+        request, "courses/admin/classes.html", {"departments": departments, "totals": totals}
+    )
+
+
+@login_required
+@admin_required
+def admin_class_detail(request, code):
+    """Salle de classe : une table par étudiant, le bureau des enseignants affectés."""
+    from .control_center import classroom, teacher_card
+
+    if code not in PROGRAM_LABELS:
+        messages.error(request, "Cette classe n’existe pas.")
+        return redirect("courses:admin_classes")
+    room = classroom(code)
+    teacher_cards = [teacher_card(t) for t in room["teachers"]]
+    all_teachers = (
+        get_user_model().objects.filter(profile__role=UserProfile.Role.TEACHER)
+        .order_by("last_name", "first_name", "username")
+    )
+    return render(
+        request,
+        "courses/admin/class_detail.html",
+        {
+            "room": room,
+            "teacher_cards": teacher_cards,
+            "all_teachers": all_teachers,
+            "assigned_ids": {t.pk for t in room["teachers"]},
+        },
+    )
+
+
+@login_required
+@admin_required
+@require_POST
+def admin_class_assign(request, code):
+    """Affecte les enseignants cochés à la classe (TeacherProgramAssignment)."""
+    if code not in PROGRAM_LABELS:
+        messages.error(request, "Cette classe n’existe pas.")
+        return redirect("courses:admin_classes")
+    User = get_user_model()
+    ids = [i for i in request.POST.getlist("teachers") if i.isdigit()]
+    selected = list(User.objects.filter(pk__in=ids, profile__role=UserProfile.Role.TEACHER))
+    keep = {t.pk for t in selected}
+    removed = list(
+        TeacherProgramAssignment.objects.filter(program_code=code)
+        .exclude(teacher_id__in=keep).select_related("teacher")
+    )
+    still_teaching = [
+        a.teacher.get_full_name() or a.teacher.username
+        for a in removed
+        if Course.objects.filter(instructor=a.teacher, level=code).exists()
+    ]
+    TeacherProgramAssignment.objects.filter(pk__in=[a.pk for a in removed]).delete()
+    for t in selected:
+        TeacherProgramAssignment.objects.get_or_create(teacher=t, program_code=code)
+    messages.success(
+        request,
+        f"{len(selected)} enseignant{'s' if len(selected) > 1 else ''} affecté{'s' if len(selected) > 1 else ''} à {code}.",
+    )
+    if still_teaching:
+        messages.warning(
+            request,
+            f"{', '.join(still_teaching)} garde{'nt' if len(still_teaching) > 1 else ''} des modules en {code} : "
+            "réaffectez-les depuis la page Modules.",
+        )
+    return redirect("courses:admin_class_detail", code=code)
+
+
+@login_required
+@admin_required
+def admin_teachers(request):
+    """Vestiaire des enseignants : une blouse par enseignant, sa fiche au clic."""
+    from .control_center import teacher_locker_room
+
+    coats = teacher_locker_room()
+    from .programs import DEPARTMENT_DEFS
+
+    return render(
+        request,
+        "courses/admin/teachers.html",
+        {
+            "coats": coats,
+            "departments": [{"slug": d["slug"], "name": d["name"], "slot": i} for i, d in enumerate(DEPARTMENT_DEFS)],
+            "to_grade": sum(c["to_grade"] for c in coats),
+            "unassigned": sum(1 for c in coats if not c["classes"]),
+        },
+    )

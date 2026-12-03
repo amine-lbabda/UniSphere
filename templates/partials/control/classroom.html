@@ -1,0 +1,80 @@
+{% load unisphere %}
+{% comment %}
+Salle de classe : le tableau, le bureau de l'enseignant à l'avant, une table par étudiant.
+  room    = control_center.classroom(...)
+  viewer  = "admin" | "teacher"
+  teacher_cards (admin) : fiches des enseignants affectés, ouvertes depuis le bureau
+{% endcomment %}
+<section class="cc-room" data-dept="{{ room.slot }}" aria-labelledby="cc-room-{{ room.code }}">
+  <div class="cc-front">
+    <div class="cc-board">
+      <p class="cc-board-kicker">Classe</p>
+      <h2 class="cc-board-code" id="cc-room-{{ room.code }}">{{ room.code }}</h2>
+      <p class="cc-board-label">{{ room.label }}</p>
+      <p class="cc-board-facts">
+        {{ room.students|length }} étudiant{{ room.students|length|pluralize }}
+        · {{ room.courses|length }} module{{ room.courses|length|pluralize }}{% if viewer == "admin" %} ({{ room.published_count }} publié{{ room.published_count|pluralize }}){% endif %}
+        {% if room.class_average != None %}· moyenne mesurée {{ room.class_average }} %{% endif %}
+      </p>
+    </div>
+
+    <div class="cc-podium" aria-label="Bureau de l’enseignant">
+      <span class="cc-podium-label">{% if viewer == "teacher" %}Votre bureau{% else %}Bureau des enseignants{% endif %}</span>
+      {% if viewer == "admin" %}
+        {% if teacher_cards %}
+        <ul class="cc-podium-list">
+          {% for t in teacher_cards %}
+          <li><button type="button" class="cc-teacher-chip" data-card="te-{{ t.pk }}" aria-haspopup="dialog" aria-label="{{ t.name }} : ouvrir la fiche enseignant"{% if t.slot != None %} data-dept="{{ t.slot }}"{% endif %}>
+            <span class="cc-avatar" aria-hidden="true">{{ t.initials }}</span><span>{{ t.name }}</span>
+          </button></li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="cc-calm">Aucun enseignant affecté à cette classe.</p>
+        {% endif %}
+      {% else %}
+        <ul class="cc-podium-list">
+          {% for c in room.courses %}
+          <li><a class="cc-teacher-chip is-module" href="{% url 'courses:back_course_detail' c.pk %}" data-dept="{{ c|dept_slot }}"><b>{{ c.code }}</b><span>{{ c.title }}</span></a></li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if room.students %}
+  <ul class="cc-desks" role="list">
+    {% for s in room.students %}
+    <li class="cc-seat" style="--i: {{ forloop.counter0 }}">
+      <button type="button" class="cc-desk" data-card="st-{{ s.pk }}" data-state="{{ s.state }}" aria-haspopup="dialog"
+              aria-label="{{ s.name }}{% if s.average != None %}, progression {{ s.average }} %{% endif %} : ouvrir la fiche">
+        <span class="cc-chair" aria-hidden="true"></span>
+        <span class="cc-pupil" aria-hidden="true">{% if s.photo_url %}<img src="{{ s.photo_url }}" alt="">{% else %}{{ s.initials }}{% endif %}</span>
+        <span class="cc-table" aria-hidden="true">
+          <span class="cc-paper">
+            <strong>{{ s.name }}</strong>
+            <small>{{ s.matricule|default:s.user.username }}</small>
+            <span class="cc-meter">{% if s.average != None %}<i style="width:{{ s.average }}%"></i>{% endif %}</span>
+            <small class="cc-paper-foot">{% if s.average != None %}{{ s.average }} %{% elif s.modules %}non mesurable{% else %}aucun module{% endif %} · {{ s.modules|length }} module{{ s.modules|length|pluralize }}</small>
+          </span>
+        </span>
+      </button>
+    </li>
+    {% endfor %}
+  </ul>
+  <ul class="cc-legend" aria-label="Légende des tables">
+    <li data-state="done">Tout terminé</li>
+    <li data-state="active">Actif</li>
+    <li data-state="idle">Inscrit, sans activité</li>
+    <li data-state="none">Progression non mesurable</li>
+  </ul>
+  {% else %}
+  <div class="cc-empty-room">
+    {% icon "users" %}
+    <p>{% if viewer == "teacher" %}Aucun étudiant n’est inscrit à vos modules de {{ room.code }} : ils le seront dès qu’un module sera publié et visible.{% else %}Aucun étudiant n’est inscrit dans cette classe pour l’instant.{% endif %}</p>
+  </div>
+  {% endif %}
+
+  {% for s in room.students %}{% include "partials/control/student_card.html" with s=s viewer=viewer %}{% endfor %}
+  {% for t in teacher_cards %}{% include "partials/control/teacher_card.html" with t=t %}{% endfor %}
+</section>
