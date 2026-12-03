@@ -1,36 +1,56 @@
 {% extends layout|default:"layouts/student.html" %}
+{% load static unisphere %}
 {% block title %}Résultat — {{ quiz.title }}{% endblock %}
 {% block page_title %}Résultat{% endblock %}
-{% block page_sub %}{{ quiz.title }}{% endblock %}
+{% block page_sub %}{{ quiz.title }} · {{ quiz.course.code }}{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/quiz.css' %}">{% endblock %}
 
 {% block content %}
-<section>
-  <div style="max-width:560px;margin:0 auto;text-align:center;">
-    <div class="form-card reveal result-wow" style="max-width:none;">
-      <p class="hero-kicker" style="justify-content:center;">{% if attempt.passed %}Bravo{% else %}Continuer{% endif %}</p>
-      <h1 style="font-family:var(--font-display);margin:0 0 0.5rem;">Résultat du quiz</h1>
-      <p style="color:var(--slate);margin:0 0 1.5rem;">{{ quiz.title }} · {{ quiz.course.code }}</p>
-
-      <div class="score-ring {% if attempt.passed %}score-ring-success{% else %}score-ring-warn{% endif %}" style="--score: {{ attempt.score }}%;">
-        <strong data-count="{{ attempt.score|floatformat:0 }}">0</strong><span style="position:relative;z-index:1;">%</span>
+<div class="qr-grid">
+  <section class="qr-card" data-passed="{% if attempt.passed %}1{% else %}0{% endif %}" aria-labelledby="qr-title">
+    <p class="qz-kicker">{{ quiz.course.code }} · {{ quiz.course.title }}</p>
+    <h2 id="qr-title">{% if attempt.passed %}Quiz réussi{% else %}Seuil non atteint{% endif %}</h2>
+    <div class="qr-score">
+      <div class="mb-ring qr-ring" style="--p: {{ attempt.score|floatformat:0 }}" role="img" aria-label="Score {{ attempt.score|floatformat:0 }} %">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle class="mb-ring-track" cx="32" cy="32" r="27" pathLength="100"></circle><circle class="mb-ring-fill" cx="32" cy="32" r="27" pathLength="100"></circle></svg>
+        <span>{{ attempt.score|floatformat:0 }}<small>%</small></span>
       </div>
-
-      {% if attempt.passed %}
-      <p class="result-banner success">✓ Quiz réussi — seuil {{ quiz.passing_score }}% atteint</p>
-      {% else %}
-      <p class="result-banner fail">Seuil {{ quiz.passing_score }}% non atteint — vous pouvez réessayer</p>
-      {% endif %}
-
-      <p style="color:var(--slate);font-size:0.9rem;">Terminé le {{ attempt.completed_at|date:"d/m/Y H:i" }}</p>
-
-      <div class="form-actions" style="justify-content:center;">
-        <a href="{{ quiz.course.get_absolute_url }}" class="btn btn-secondary">Retour au module</a>
-        <a href="{% url 'courses:student_dashboard' %}" class="btn btn-ghost">Mon espace</a>
-        {% if not attempt.passed %}
-        <a href="{% url 'courses:front_quiz_take' quiz.pk %}" class="btn btn-primary btn-glow">Repasser</a>
-        {% endif %}
-      </div>
+      <dl>
+        <div><dt>Points</dt><dd>{{ points }} / {{ max_points }}</dd></div>
+        <div><dt>Seuil</dt><dd>{{ quiz.passing_score }} %</dd></div>
+        <div><dt>Rendu le</dt><dd>{{ attempt.completed_at|date:"j M Y, H:i" }}</dd></div>
+      </dl>
     </div>
-  </div>
-</section>
+    <p class="qr-message">
+      {% if quiz.is_practice %}Entraînement : ce résultat ne compte pas dans votre progression.
+      {% elif attempt.passed %}Ce quiz compte désormais comme réussi dans votre progression.
+      {% else %}Relisez les documents du chapitre, puis retentez : seule votre meilleure tentative compte.{% endif %}
+    </p>
+    <div class="qr-actions">
+      <a href="{{ quiz.course.get_absolute_url }}{% if quiz.chapter %}#chapitre-{{ quiz.chapter.pk }}{% endif %}" class="us-btn us-btn-primary">{% icon "book" %}Retour au module</a>
+      {% if not attempt.passed %}<a href="{% url 'courses:front_quiz_take' quiz.pk %}" class="us-btn us-btn-ghost">Réessayer</a>{% endif %}
+    </div>
+  </section>
+
+  <aside class="qr-aside">
+    {% if progress and progress.measurable %}
+    <section class="qr-panel">
+      <h3>Votre module</h3>
+      <p class="qr-big">{{ progress.percent }}<small> %</small></p>
+      <div class="pg-bar qr-bar"><i style="width:{{ progress.percent }}%"></i></div>
+      <p class="qr-small">{{ progress.resources_opened }}/{{ progress.resource_count }} documents · {{ progress.quizzes_passed }}/{{ progress.quiz_count }} quiz · {{ progress.series_done }}/{{ progress.series_count }} séries</p>
+    </section>
+    {% endif %}
+    {% if history|length > 1 %}
+    <section class="qr-panel">
+      <h3>Vos tentatives</h3>
+      <ol class="qr-history">
+        {% for a in history %}
+        <li{% if a.pk == attempt.pk %} aria-current="true"{% endif %}><span>{{ a.completed_at|date:"j M, H:i" }}</span><b data-passed="{% if a.passed %}1{% else %}0{% endif %}">{{ a.score|floatformat:0 }} %</b></li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+  </aside>
+</div>
 {% endblock %}

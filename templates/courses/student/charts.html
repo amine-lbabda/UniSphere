@@ -1,66 +1,78 @@
 {% extends "layouts/student.html" %}
-{% load static %}
-{% block title %}Tableau de bord — UniSphere{% endblock %}
-{% block page_title %}Tableau de bord{% endblock %}
-{% block page_sub %}Statistiques Chart.js · {{ profile.get_academic_level_display }}{% endblock %}
+{% load static unisphere %}
+{% block title %}Progression — Digital Student Desk{% endblock %}
+{% block page_title %}Progression{% endblock %}
+{% block page_sub %}{{ profile.get_academic_level_display }} · documents ouverts, quiz réussis et séries rendues{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/progress.css' %}">{% endblock %}
 
 {% block content %}
-<div class="academic-page">
-  <div class="academic-page-head reveal-up">
-    <div>
-      <h2>Tableau de bord statistique</h2>
-      <p>Vue d’ensemble de votre parcours — données réelles uniquement.</p>
-    </div>
-    <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">← Accueil</a>
+<section class="pg-summary" aria-label="Synthèse">
+  <div class="pg-tile is-main">
+    <span>Progression moyenne</span>
+    <strong>{% if avg_progress != None %}{{ avg_progress }}<small>%</small>{% else %}—{% endif %}</strong>
+    <em>{% if measurable %}sur {{ measurable }} module{{ measurable|pluralize }} avec contenu{% else %}aucun contenu publié pour l’instant{% endif %}</em>
   </div>
+  <div class="pg-tile"><span>Modules terminés</span><strong>{{ finished }}<small>/{{ measurable }}</small></strong></div>
+  <div class="pg-tile"><span>Documents ouverts</span><strong>{{ docs.0 }}<small>/{{ docs.1 }}</small></strong></div>
+  <div class="pg-tile"><span>Évaluations accomplies</span><strong>{{ assessments.0 }}<small>/{{ assessments.1 }}</small></strong></div>
+</section>
 
-  <section class="home-stats reveal-up" aria-label="Indicateurs">
-    <div class="home-stat"><span>Modules</span><strong>{{ module_count }}</strong></div>
-    <div class="home-stat"><span>Ressources</span><strong>{{ resource_total }}</strong></div>
-    <div class="home-stat"><span>Progression</span><strong>{% if avg_progress != None %}{{ avg_progress }}%{% else %}—{% endif %}</strong></div>
-    <div class="home-stat"><span>Quiz ouverts</span><strong>{{ quiz_count }}</strong></div>
-    <div class="home-stat"><span>Score moyen</span><strong>{{ avg_score }}%</strong></div>
-    <div class="home-stat"><span>Tentatives</span><strong>{{ attempt_count }}</strong></div>
-    <div class="home-stat"><span>Échéances</span><strong>{{ upcoming_count }}</strong></div>
-    <div class="home-stat"><span>Alertes</span><strong>{{ unread }}</strong></div>
+<div class="pg-grid">
+  <section aria-labelledby="pg-modules">
+    <h2 class="dp-section-title" id="pg-modules">Par module</h2>
+    {% if rows %}
+    <ol class="pg-list">
+      {% for r in rows %}
+      <li class="pg-row" data-dept="{{ r.course|dept_slot }}">
+        <a class="pg-row-title" href="{{ r.course.get_absolute_url }}">
+          <span class="pg-spine" aria-hidden="true"></span>
+          <span><small>{{ r.course.code }}</small><strong>{{ r.course.title }}</strong></span>
+        </a>
+        {% if r.progress.measurable %}
+        <div class="pg-bar" role="img" aria-label="{{ r.progress.percent }} %"><i style="width:{{ r.progress.percent }}%"{% if r.progress.percent >= 100 %} data-done="1"{% endif %}></i></div>
+        <span class="pg-pct">{{ r.progress.percent }} %</span>
+        <ul class="pg-parts">
+          {% if r.progress.resource_count %}<li>{% icon "document" %}{{ r.progress.resources_opened }}/{{ r.progress.resource_count }} doc.</li>{% endif %}
+          {% if r.progress.quiz_count %}<li>{% icon "quiz" %}{{ r.progress.quizzes_passed }}/{{ r.progress.quiz_count }} quiz</li>{% endif %}
+          {% if r.progress.series_count %}<li>{% icon "exercise" %}{{ r.progress.series_done }}/{{ r.progress.series_count }} série{{ r.progress.series_count|pluralize }}</li>{% endif %}
+        </ul>
+        {% else %}
+        <span class="pg-none">Aucun contenu publié</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+      {% include "partials/components/empty_state.html" with icon="books" title="Aucun module pour l’instant" text="Votre progression apparaîtra dès que des modules seront publiés pour votre classe." %}
+    {% endif %}
   </section>
 
-  <div class="charts-grid reveal-up">
-    <div class="home-card">
-      <div class="home-card-head"><h3>Progression par module (%)</h3></div>
-      <div class="chart-wrap"><canvas id="chartProgress"></canvas></div>
-    </div>
-    <div class="home-card">
-      <div class="home-card-head"><h3>Réussite quiz</h3></div>
-      <div class="chart-wrap"><canvas id="chartPass"></canvas></div>
-    </div>
-    <div class="home-card">
-      <div class="home-card-head"><h3>Évolution des scores</h3></div>
-      <div class="chart-wrap"><canvas id="chartScores"></canvas></div>
-    </div>
-    <div class="home-card">
-      <div class="home-card-head"><h3>Activité (14 jours)</h3></div>
-      <div class="chart-wrap"><canvas id="chartActivity"></canvas></div>
-    </div>
-  </div>
+  <aside class="pg-aside">
+    <section class="mb-panel pg-panel" aria-labelledby="pg-scores">
+      <h3 id="pg-scores">Évolution de vos scores</h3>
+      {% if attempt_count >= 2 %}
+      <div class="pg-chart"><canvas id="chartScores" aria-label="Scores de vos {{ attempt_count }} dernières tentatives de quiz officiels" role="img"></canvas></div>
+      {% elif attempt_count == 1 %}
+      <p class="mb-prose">Une seule tentative pour l’instant : la courbe apparaîtra à la suivante.</p>
+      {% else %}
+      <p class="mb-prose">Vos scores de quiz officiels s’afficheront ici après votre première tentative.</p>
+      {% endif %}
+      <a class="td-more pg-link" href="{% url 'courses:student_results' %}">Toutes mes tentatives {% icon "chevron-right" %}</a>
+    </section>
+  </aside>
 </div>
-
-<script id="raw-progress" type="application/json">{{ chart_progress|safe }}</script>
-<script id="raw-pass" type="application/json">{{ chart_pass|safe }}</script>
 <script id="raw-scores" type="application/json">{{ chart_scores|safe }}</script>
-<script id="raw-activity" type="application/json">{{ chart_activity|safe }}</script>
 {% endblock %}
 
 {% block desk_js %}
+{% if attempt_count >= 2 %}
 <script src="{% static 'js/charts.js' %}"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   if (!window.UniCharts) return;
   UniCharts.defaults();
-  UniCharts.bar("chartProgress", "raw-progress", { label: "Progression %", max: 100, color: "rgba(91, 92, 226, 0.8)" });
-  UniCharts.doughnut("chartPass", "raw-pass");
-  UniCharts.line("chartScores", "raw-scores", { label: "Score %", max: 100, color: "#5b5ce2", fill: "rgba(91,92,226,0.12)" });
-  UniCharts.bar("chartActivity", "raw-activity", { label: "Tentatives", color: "rgba(6, 182, 212, 0.8)" });
+  UniCharts.line("chartScores", "raw-scores", { label: "Score %", max: 100, color: "#5b5ce2", fill: "rgba(91,92,226,0.10)" });
 });
 </script>
+{% endif %}
 {% endblock %}

@@ -284,6 +284,7 @@ from .models import (  # noqa: E402
     QuizAttempt,
 )
 from .smart_features import maybe_issue_certificate, prerequisites_status  # noqa: E402
+from .models import ResourceView  # noqa: E402
 from .views import _module_progress  # noqa: E402
 
 
@@ -293,10 +294,13 @@ class HonestProgressTests(BaseFixture):
     def setUp(self):
         self.student = self.student_1a
         Enrollment.objects.get_or_create(student=self.student, course=self.course_1a)
-        Resource.objects.create(
+        self.res = Resource.objects.create(
             course=self.course_1a, title="Slides",
             resource_type=Resource.ResourceType.LINK, url="https://example.com",
         )
+
+    def open_resource(self):
+        ResourceView.objects.get_or_create(student=self.student, resource=self.res)
 
     def quiz(self, **kw):
         kw.setdefault("is_published", True)
@@ -307,11 +311,21 @@ class HonestProgressTests(BaseFixture):
             quiz=quiz, student=self.student, score=80 if passed else 20, passed=passed
         )
 
-    def test_module_without_assessment_is_not_measurable(self):
+    def test_module_without_any_content_is_not_measurable(self):
+        self.res.delete()
         prog = _module_progress(self.student, self.course_1a)
         self.assertFalse(prog["measurable"])
         self.assertEqual(prog["percent"], 0)
         self.assertNotEqual(prog["label"], "Terminé")
+
+    def test_opened_documents_count_but_are_not_an_assessment(self):
+        prog = _module_progress(self.student, self.course_1a)
+        self.assertTrue(prog["measurable"])
+        self.assertEqual((prog["percent"], prog["label"]), (0, "À commencer"))
+        self.open_resource()
+        prog = _module_progress(self.student, self.course_1a)
+        self.assertEqual((prog["percent"], prog["resources_opened"]), (100, 1))
+        self.assertFalse(prog["assessed"])
 
     def test_no_activity_means_zero_progress(self):
         self.quiz()
@@ -325,7 +339,8 @@ class HonestProgressTests(BaseFixture):
         self.attempt(q1, passed=True)
         self.attempt(q2, passed=False)
         prog = _module_progress(self.student, self.course_1a)
-        self.assertEqual(prog["percent"], 50)
+        self.assertEqual(prog["percent"], 33)  # 1 élément sur 3 (document non ouvert)
+        self.assertEqual(prog["assessment_percent"], 50)
         self.assertEqual(prog["label"], "En cours")
 
     def test_practice_and_unpublished_quizzes_are_ignored(self):
@@ -337,7 +352,8 @@ class HonestProgressTests(BaseFixture):
         prog = _module_progress(
             self.student, self.course_1a, list(self.course_1a.quizzes.filter(is_published=True))
         )
-        self.assertEqual(prog["percent"], 100)
+        self.assertEqual(prog["assessment_percent"], 100)
+        self.assertEqual(prog["percent"], 50)  # le document n'est pas encore ouvert
         self.assertEqual(prog["quiz_count"], 1)
 
     def test_submitted_exercise_series_counts_returned_does_not(self):
@@ -351,7 +367,8 @@ class HonestProgressTests(BaseFixture):
             series=s2, student=self.student, status=ExerciseSubmission.Status.RETURNED
         )
         prog = _module_progress(self.student, self.course_1a)
-        self.assertEqual(prog["percent"], 50)
+        self.assertEqual(prog["assessment_percent"], 50)
+        self.assertEqual(prog["series_done"], 1)
 
     def test_not_enrolled_means_no_progress(self):
         q = self.quiz()
@@ -360,6 +377,7 @@ class HonestProgressTests(BaseFixture):
         self.assertEqual(_module_progress(self.student, self.course_1a)["percent"], 0)
 
     def test_no_certificate_without_assessment(self):
+        self.open_resource()  # module à 100 % mais sans évaluation
         self.assertIsNone(maybe_issue_certificate(self.student, self.course_1a))
         self.client.force_login(self.student)
         self.client.get(reverse("courses:student_certificates"))
@@ -369,6 +387,8 @@ class HonestProgressTests(BaseFixture):
         q = self.quiz()
         self.assertIsNone(maybe_issue_certificate(self.student, self.course_1a))
         self.attempt(q, passed=True)
+        self.assertIsNone(maybe_issue_certificate(self.student, self.course_1a))  # document non ouvert
+        self.open_resource()
         cert = maybe_issue_certificate(self.student, self.course_1a)
         self.assertIsNotNone(cert)
         self.assertEqual(cert.progress_percent, 100)
@@ -566,3 +586,73 @@ class StudentDeskTests(BaseFixture):
         self.client.post(reverse("courses:front_notification_read", args=[n.pk]))
         n.refresh_from_db()
         self.assertTrue(n.is_read)
+
+
+
+class ResourceOpenTests(BaseFixture):
+    def setUp(self):
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.res = Resource.objects.create(
+            course=self.course_1a, title="Doc", resource_type="link", url="https://example.com/doc"
+        )
+
+    def test_open_records_view_and_redirects(self):
+        self.client.force_login(self.student_1a)
+        url = reverse("courses:student_resource_open", args=[self.res.pk])
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp["Location"], "https://example.com/doc")
+        self.client.get(url)
+        view = ResourceView.objects.get(student=self.student_1a, resource=self.res)
+        self.assertEqual(view.open_count, 2)
+
+    def test_other_class_or_hidden_resource_is_refused(self):
+        other = Resource.objects.create(course=self.course_2a, title="2A", resource_type="link", url="https://e.com")
+        hidden = Resource.objects.create(course=self.course_1a, title="H", resource_type="link",
+                                         url="https://e.com/h", is_visible=False)
+        self.client.force_login(self.student_1a)
+        for r in (other, hidden):
+            resp = self.client.get(reverse("courses:student_resource_open", args=[r.pk]))
+            self.assertEqual(resp.status_code, 404)
+        self.assertFalse(ResourceView.objects.exists())
+
+
+# ─── Phase 4b : livre du module, quiz, progression ──────────────────────
+class ModuleBookTests(BaseFixture):
+    def setUp(self):
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
+        self.doc = Resource.objects.create(course=self.course_1a, chapter=self.ch, title="Cours",
+                                           resource_type="link", url="https://example.com/c")
+        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.ch, title="QCM", is_published=True)
+
+    def test_next_item_follows_pedagogical_order(self):
+        self.client.force_login(self.student_1a)
+        url = reverse("courses:front_detail", args=[self.course_1a.slug])
+        book = self.client.get(url).context["book"]
+        self.assertEqual(book["next_item"]["label"], "Cours")  # lire avant d'être évalué
+        self.assertEqual(book["next_item"]["url"], reverse("courses:student_resource_open", args=[self.doc.pk]))
+        self.assertEqual(book["chapters"][0]["state"], "current")
+        self.client.get(reverse("courses:student_resource_open", args=[self.doc.pk]))
+        book = self.client.get(url).context["book"]
+        self.assertEqual(book["next_item"]["label"], "QCM")
+        self.assertEqual(book["chapters"][0]["done"], 1)
+
+    def test_teacher_preview_uses_same_book_without_tracking(self):
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:back_course_preview", args=[self.course_1a.pk]))
+        self.assertTemplateUsed(resp, "courses/student/module.html")
+        self.assertIsNone(resp.context["book"]["next_item"])
+        self.assertNotContains(resp, "/ouvrir/")
+
+    def test_quiz_result_reports_module_progress(self):
+        attempt = QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=100, passed=True)
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:front_quiz_result", args=[self.quiz.pk, attempt.pk]))
+        self.assertEqual(resp.context["progress"]["percent"], 50)  # quiz fait, document non ouvert
+
+    def test_progression_page_lists_modules(self):
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:student_charts"))
+        self.assertEqual([r["course"].code for r in resp.context["rows"]], ["ALG1"])
+        self.assertEqual(resp.context["docs"], (0, 1))

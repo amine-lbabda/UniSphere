@@ -17,7 +17,7 @@
     <div>
       <dt>Progression</dt>
       <dd>{% if avg_progress != None %}{{ avg_progress }}<small>%</small>{% else %}—{% endif %}</dd>
-      <span class="td-summary-note">{% if measurable_count %}sur {{ measurable_count }} module{{ measurable_count|pluralize }} évalué{{ measurable_count|pluralize }}{% else %}aucune évaluation publiée{% endif %}</span>
+      <span class="td-summary-note">{% if measurable_count %}moyenne sur {{ measurable_count }} module{{ measurable_count|pluralize }}{% else %}aucun contenu publié{% endif %}</span>
     </div>
     <div>
       <dt>À faire</dt>
@@ -155,7 +155,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="td-calm">Vos jalons (modules évalués terminés, certificats) s’afficheront ici au fil de l’année.</p>
+  <p class="td-calm">Vos jalons (modules terminés, certificats) s’afficheront ici au fil de l’année.</p>
   {% endif %}
 </section>
 {% endif %}

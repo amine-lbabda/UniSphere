@@ -1,73 +1,76 @@
 {% extends layout|default:"layouts/student.html" %}
-{% block title %}{{ quiz.title }} — UniSphere{% endblock %}
+{% load static unisphere %}
+{% block title %}{{ quiz.title }} — {{ quiz.course.code }}{% endblock %}
 {% block page_title %}{{ quiz.title }}{% endblock %}
-{% block page_sub %}{{ quiz.course.code }} · {{ questions|length }} question{{ questions|length|pluralize }} · seuil {{ quiz.passing_score }}%{% endblock %}
+{% block page_sub %}{{ quiz.course.code }} · {{ questions|length }} question{{ questions|length|pluralize }} · seuil {{ quiz.passing_score }} %{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/quiz.css' %}">{% endblock %}
 
 {% block content %}
-<section>
-  <div style="max-width:760px;">
-    {% if is_preview and not student_sees %}
-    <div class="preview-unavailable reveal" style="margin-bottom:1.25rem;">
-      <div class="icon" aria-hidden="true">🔒</div>
-      <h2>Les étudiants ne peuvent pas encore passer ce quiz</h2>
-      <p>
-        {% if not quiz.is_published %}Le quiz n’est pas publié.{% endif %}
-        {% if not quiz.course.is_student_accessible %} Le module est masqué aux étudiants.{% endif %}
-        Voici la mise en page des questions, pour relecture.
-      </p>
+<div class="qz-paper">
+  {% if is_preview and not student_sees %}
+  <p class="qz-notice is-warn">{% icon "eye" %} Les étudiants ne peuvent pas encore passer ce quiz{% if not quiz.is_published %} : il n’est pas publié{% elif not quiz.course.is_student_accessible %} : le module est masqué{% endif %}. Voici la mise en page des questions, pour relecture.</p>
+  {% elif is_preview %}
+  <p class="qz-notice">{% icon "eye" %} Aperçu en lecture seule : les réponses ne sont pas envoyées.</p>
+  {% endif %}
+
+  {# ─── En-tête du sujet ─── #}
+  <header class="qz-head">
+    <p class="qz-kicker">{{ quiz.course.code }} · {{ quiz.course.title }}{% if quiz.chapter %} · {{ quiz.chapter.title }}{% endif %}</p>
+    <h2>{{ quiz.title }}</h2>
+    {% if quiz.description %}<p class="qz-desc">{{ quiz.description }}</p>{% endif %}
+    <dl class="qz-facts">
+      <div><dt>Questions</dt><dd>{{ questions|length }}</dd></div>
+      <div><dt>Durée</dt><dd>{{ quiz.duration_minutes }} min</dd></div>
+      <div><dt>Seuil de réussite</dt><dd>{{ quiz.passing_score }} %</dd></div>
+      {% if quiz.due_date %}<div><dt>Échéance</dt><dd>{{ quiz.due_date|date:"j M, H:i" }}</dd></div>{% endif %}
+    </dl>
+    {% if quiz.is_practice %}<p class="qz-practice">Quiz d’entraînement : il ne compte pas dans votre progression.</p>{% endif %}
+  </header>
+
+  {# ─── Barre de copie : minuteur + avancement ─── #}
+  <div class="qz-bar" role="status">
+    <div class="qz-timer" id="quiz-timer" data-minutes="{{ quiz.duration_minutes }}"{% if is_preview %} data-preview="1"{% endif %}>
+      {% icon "deadline" %}<strong id="timer-display">{{ quiz.duration_minutes }}:00</strong>
+      <span>{% if is_preview %}minuteur (aperçu){% else %}envoi automatique à 0:00{% endif %}</span>
     </div>
-    {% elif is_preview %}
-    <p class="reveal" style="color:var(--desk-muted);margin-bottom:1rem;">
-      Aperçu étudiant en lecture seule : les réponses ne sont pas envoyées.
-    </p>
-    {% endif %}
-
-    <div class="quiz-topbar glass-panel reveal">
-      <div>
-        <h2 style="margin:0;font-size:1.1rem;">{% if is_preview %}Minuteur (aperçu){% else %}Minuteur{% endif %}</h2>
-        <p style="margin:0.35rem 0 0;color:var(--slate);font-size:0.85rem;">
-          {% if is_preview %}Affiché aux étudiants pendant la tentative{% else %}Soumission auto à 0:00{% endif %}
-        </p>
-      </div>
-      <div class="quiz-timer" id="quiz-timer" data-minutes="{{ quiz.duration_minutes }}" {% if is_preview %}data-preview="1"{% endif %}>
-        <span class="timer-label">Temps</span>
-        <strong id="timer-display">{{ quiz.duration_minutes }}:00</strong>
-      </div>
+    <div class="qz-answered">
+      <span><b id="answered-count">0</b> / {{ questions|length }} répondues</span>
+      <div class="quiz-progress-bar qz-progress"><div id="quiz-answered-bar"></div></div>
     </div>
+  </div>
 
-    {% if quiz.description %}
-    <p class="reveal" style="color:var(--slate);margin:1.25rem 0;">{{ quiz.description }}</p>
-    {% endif %}
-
-    <div class="quiz-progress-bar reveal"><div id="quiz-answered-bar"></div></div>
-    <p class="quiz-progress-label reveal"><span id="answered-count">0</span> / {{ questions|length }} répondues</p>
-
-    <form method="{% if is_preview %}get{% else %}post{% endif %}" class="reveal" id="quiz-form" {% if is_preview %}onsubmit="return false;"{% endif %}>
-      {% if not is_preview %}{% csrf_token %}{% endif %}
+  <form method="{% if is_preview %}get{% else %}post{% endif %}" id="quiz-form"{% if is_preview %} onsubmit="return false;"{% endif %}>
+    {% if not is_preview %}{% csrf_token %}{% endif %}
+    <ol class="qz-questions">
       {% for q in questions %}
-      <div class="quiz-question" data-question>
-        <h3>Q{{ forloop.counter }}. {{ q.text }} <span style="color:var(--slate);font-weight:500;font-size:0.85rem;">({{ q.points }} pt{{ q.points|pluralize }})</span></h3>
-        <ul class="choice-list">
-          {% for c in q.choices.all %}
-          <li>
-            <label>
-              <input type="radio" name="q_{{ q.pk }}" value="{{ c.pk }}" {% if not is_preview %}required{% endif %} {% if is_preview %}disabled{% endif %}>
+      <li class="qz-question" data-question>
+        <fieldset>
+          <legend><span class="qz-num">{{ forloop.counter }}</span><span class="qz-text">{{ q.text }}</span><span class="qz-points">{{ q.points }} pt{{ q.points|pluralize }}</span></legend>
+          <div class="qz-choices">
+            {% for c in q.choices.all %}
+            <label class="qz-choice">
+              <input type="radio" name="q_{{ q.pk }}" value="{{ c.pk }}"{% if not is_preview %} required{% else %} disabled{% endif %}>
+              <span class="qz-mark" aria-hidden="true">{% cycle "A" "B" "C" "D" "E" "F" %}</span>
               <span>{{ c.text }}</span>
             </label>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% resetcycle %}
+      </li>
       {% empty %}
-      <div class="empty-state"><p>Ce quiz n’a pas encore de questions.</p></div>
+      <li>{% include "partials/components/empty_state.html" with icon="quiz" title="Ce quiz n’a pas encore de questions" text="L’enseignant doit en ajouter avant qu’il puisse être passé." %}</li>
       {% endfor %}
+    </ol>
 
+    <div class="qz-submit">
       {% if questions and not is_preview %}
-      <button type="submit" class="btn btn-primary btn-glow">Soumettre mes réponses</button>
+      <p>Vérifiez vos réponses : un envoi compte comme une tentative.</p>
+      <button type="submit" class="us-btn us-btn-primary">{% icon "quiz" %}Rendre ma copie</button>
       {% elif is_preview %}
-      <a href="{{ preview_back_url }}" class="btn btn-primary">← Retour à l’Academic Studio</a>
+      <a href="{{ preview_back_url }}" class="us-btn us-btn-primary">{% icon "chevron-left" %}Retour à l’Academic Studio</a>
       {% endif %}
-    </form>
-  </div>
-</section>
+    </div>
+  </form>
+</div>
 {% endblock %}

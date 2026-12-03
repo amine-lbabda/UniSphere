@@ -1,7 +1,7 @@
 {% load unisphere %}
 {% comment %}
 Resource Document — une ressource en ligne (pas une carte).
-  {% include "partials/components/resource_doc.html" with r=resource href=url show_course=True external=True %}
+  {% include "partials/components/resource_doc.html" with r=resource href=url show_course=True external=True opened=False show_unopened=True %}
 {% endcomment %}
 <li class="us-doc" data-type="{{ r.resource_type }}">
   <span class="us-doc-glyph" aria-hidden="true">{% icon r.resource_type|resource_icon %}</span>
@@ -9,6 +9,6 @@ Resource Document — une ressource en ligne (pas une carte).
     <strong>{{ r.title }}</strong>
     <small>{{ r.get_resource_type_display }}{% if show_course %} · {{ r.course.code }}{% endif %}{% if r.chapter %} · {{ r.chapter.title }}{% endif %} · {{ r.created_at|date:"j M" }}</small>
   </span>
-  {% if not hide_state %}<span class="us-doc-state" data-state="{{ r.studio_state }}">{{ r.studio_state_label }}</span>{% endif %}
+  {% if opened %}<span class="us-doc-state" data-state="opened">{% icon "quiz" %}Ouvert</span>{% elif not hide_state %}<span class="us-doc-state" data-state="{{ r.studio_state }}">{{ r.studio_state_label }}</span>{% elif show_unopened %}<span class="us-doc-state" data-state="new">À lire</span>{% endif %}
   {% if href %}<a class="us-doc-act" href="{{ href }}"{% if external %} target="_blank" rel="noopener"{% endif %}>{{ r.resource_type|resource_verb }}<span class="us-sr"> {{ r.title }}</span></a>{% endif %}
 </li>

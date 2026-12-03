@@ -485,6 +485,38 @@ class Enrollment(models.Model):
         return f"{self.student} → {self.course.code}"
 
 
+class ResourceView(models.Model):
+    """
+    Consultation d'une ressource par un étudiant (enregistrée quand il
+    l'ouvre depuis UniSphere). Sert à la progression : « 3 documents sur 5 ».
+    """
+
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="resource_views",
+        verbose_name="Étudiant",
+    )
+    resource = models.ForeignKey(
+        "Resource",
+        on_delete=models.CASCADE,
+        related_name="views",
+        verbose_name="Ressource",
+    )
+    first_opened_at = models.DateTimeField("Première ouverture", auto_now_add=True)
+    last_opened_at = models.DateTimeField("Dernière ouverture", auto_now=True)
+    open_count = models.PositiveIntegerField("Ouvertures", default=1)
+
+    class Meta:
+        verbose_name = "Consultation de ressource"
+        verbose_name_plural = "Consultations de ressources"
+        unique_together = ("student", "resource")
+        ordering = ["-last_opened_at"]
+
+    def __str__(self):
+        return f"{self.student} · {self.resource}"
+
+
 class Quiz(models.Model):
     course = models.ForeignKey(
         Course,

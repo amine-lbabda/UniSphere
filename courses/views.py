@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db.models import Avg, Count, Q, Sum
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -29,6 +29,7 @@ from .models import (
     Quiz,
     QuizAttempt,
     Resource,
+    ResourceView,
     UserProfile,
     assign_modules_for_student,
     make_course_available_to_program,
@@ -126,17 +127,18 @@ def _assign_course_to_class(course, *, notify=True):
     )
 
 
-PROGRESS_NOT_MEASURABLE = "Aucune évaluation publiée"
+PROGRESS_NOT_MEASURABLE = "Aucun contenu publié"
 
 
 def _module_progress(user, course, quizzes=None):
     """
     Progression étudiant, uniquement à partir d'activité réellement enregistrée :
-    quiz officiels publiés réussis + séries d'exercices publiées rendues.
+    documents ouverts depuis UniSphere (ResourceView) + quiz officiels réussis
+    + séries d'exercices rendues, sur le total publié pour sa classe.
 
-    UniSphere ne suit pas la consultation des ressources : un module sans
-    évaluation publiée est « non mesurable » (measurable=False, percent=0),
-    jamais affiché comme commencé ou terminé.
+    « assessed » / « assessment_percent » ne regardent que les évaluations
+    (quiz + séries) : ce sont eux qui décident des certificats et des prérequis,
+    ouvrir des documents ne vaut pas réussite.
     """
     from .models import ExerciseSeries, ExerciseSubmission
 
@@ -155,6 +157,8 @@ def _module_progress(user, course, quizzes=None):
         and user.is_authenticated
         and Enrollment.objects.filter(student=user, course=course).exists()
     )
+    program = getattr(getattr(user, "profile", None), "academic_level", "") or course.level
+    resource_ids = [r.pk for r in _student_visible_resources(course, program)]
 
     passed = 0
     best_scores = {}
@@ -181,10 +185,21 @@ def _module_progress(user, course, quizzes=None):
         ).count()
         started = started or subs.exists()
 
-    items_total = len(quizzes) + len(series_ids)
-    items_done = passed + series_done
+    opened_ids = set()
+    if resource_ids and enrolled:
+        opened_ids = set(
+            ResourceView.objects.filter(student=user, resource_id__in=resource_ids)
+            .values_list("resource_id", flat=True)
+        )
+
+    assessments_total = len(quizzes) + len(series_ids)
+    assessments_done = passed + series_done
+    items_total = len(resource_ids) + assessments_total
+    items_done = len(opened_ids) + assessments_done
     measurable = enrolled and items_total > 0
     percent = round(items_done * 100 / items_total) if measurable else 0
+    assessed = enrolled and assessments_total > 0
+    assessment_percent = round(assessments_done * 100 / assessments_total) if assessed else 0
 
     if not enrolled:
         label = "Non inscrit"
@@ -203,11 +218,15 @@ def _module_progress(user, course, quizzes=None):
         "label": label,
         "items_total": items_total,
         "items_done": items_done,
-        "resource_count": course.resources.count(),
+        "resource_count": len(resource_ids),
+        "resources_opened": len(opened_ids),
+        "opened_ids": opened_ids,
         "quiz_count": len(quizzes),
         "quizzes_passed": passed,
         "series_count": len(series_ids),
         "series_done": series_done,
+        "assessed": assessed,
+        "assessment_percent": assessment_percent,
         "best_scores": best_scores,
     }
 
@@ -498,7 +517,7 @@ def front_detail(request, slug):
 
     # Ressources : parcours + is_visible pour étudiants
     if user_is_student(request.user):
-        from .learning import build_learning_path, ensure_course_has_intro_chapter
+        from .learning import ensure_course_has_intro_chapter
 
         # Structure minimale si le cours a du contenu mais aucun chapitre
         ensure_course_has_intro_chapter(course)
@@ -521,66 +540,11 @@ def front_detail(request, slug):
     practice_quizzes = []
     chapter_series = []
     if request.user.is_authenticated and user_is_student(request.user):
-        enrolled = Enrollment.objects.filter(
-            student=request.user, course=course
-        ).exists()
-        attempts = QuizAttempt.objects.filter(
-            student=request.user, quiz__course=course, quiz__is_practice=False
-        ).order_by("-completed_at")
-        latest = {}
-        for a in attempts:
-            latest.setdefault(a.quiz_id, a)
-        module_progress = _module_progress(request.user, course, published_quizzes)
-        for q in published_quizzes:
-            quiz_cards.append({"quiz": q, "attempt": latest.get(q.id)})
-        from .learning import build_learning_path
-        from .models import ExerciseSeries, ExerciseSubmission
-        from .smart_features import maybe_issue_certificate
-
-        learning_path = build_learning_path(
-            course,
-            request.user,
-            visible_resources,
-            published_quizzes,
-            latest,
-        )
-        practice_quizzes = list(
-            course.quizzes.filter(
-                is_practice=True, is_published=True, created_by=request.user
-            ).order_by("-created_at")[:5]
-        )
-        series_qs = (
-            ExerciseSeries.objects.filter(course=course, is_published=True)
-            .select_related("chapter")
-            .prefetch_related("items")
-            .order_by("chapter__order", "order")
-        )
-        sub_map = {
-            s.series_id: s
-            for s in ExerciseSubmission.objects.filter(
-                student=request.user, series__course=course
-            )
-        }
-        chapter_series = [
-            {"series": s, "submission": sub_map.get(s.pk)} for s in series_qs
-        ]
-        resource_groups, unassigned_resources = _preview_resource_groups(
-            visible_resources
-        )
-        if module_progress and module_progress["percent"] >= 100:
-            maybe_issue_certificate(request.user, course, module_progress)
-            learning_path = build_learning_path(
-                course,
-                request.user,
-                visible_resources,
-                published_quizzes,
-                latest,
-            )
-    else:
-        quiz_cards = [{"quiz": q, "attempt": None} for q in published_quizzes]
-        resource_groups, unassigned_resources = _preview_resource_groups(
-            visible_resources
-        )
+        return _render_module_book(request, course, visible_resources, published_quizzes, related)
+    quiz_cards = [{"quiz": q, "attempt": None} for q in published_quizzes]
+    resource_groups, unassigned_resources = _preview_resource_groups(
+        visible_resources
+    )
 
     layout = (
         _role_layout(request.user)
@@ -605,6 +569,54 @@ def front_detail(request, slug):
             "practice_quizzes": practice_quizzes,
             "chapter_series": chapter_series,
             "layout": layout,
+        },
+    )
+
+
+def _render_module_book(request, course, visible_resources, published_quizzes, related):
+    """Page module étudiant : le « livre » avec l’état réel de chaque élément."""
+    from .models import ExerciseSeries, ExerciseSubmission
+    from .module_book import build_module_book
+    from .smart_features import maybe_issue_certificate, prerequisites_status
+
+    enrolled = Enrollment.objects.filter(student=request.user, course=course).exists()
+    latest = {}
+    for a in QuizAttempt.objects.filter(
+        student=request.user, quiz__course=course, quiz__is_practice=False
+    ).order_by("-completed_at"):
+        latest.setdefault(a.quiz_id, a)
+    progress = _module_progress(request.user, course, published_quizzes)
+    if progress["assessed"] and progress["percent"] >= 100:
+        maybe_issue_certificate(request.user, course, progress)
+    series = list(
+        ExerciseSeries.objects.filter(course=course, is_published=True)
+        .select_related("chapter").order_by("chapter__order", "order")
+    )
+    submissions = {
+        s.series_id: s
+        for s in ExerciseSubmission.objects.filter(student=request.user, series__course=course)
+    }
+    book = build_module_book(
+        course, request.user, resources=visible_resources, quizzes=published_quizzes,
+        series=series, latest_attempts=latest, submissions=submissions,
+        opened_ids=progress["opened_ids"], track=enrolled,
+    )
+    practice_quizzes = list(
+        course.quizzes.filter(is_practice=True, is_published=True, created_by=request.user)
+        .order_by("-created_at")[:5]
+    )
+    return render(
+        request,
+        "courses/student/module.html",
+        {
+            "course": course,
+            "book": book,
+            "module_progress": progress,
+            "enrolled": enrolled,
+            "prereq": prerequisites_status(request.user, course),
+            "practice_quizzes": practice_quizzes,
+            "related": related,
+            "is_preview": False,
         },
     )
 
@@ -725,12 +737,23 @@ def front_quiz_result(request, quiz_pk, attempt_pk):
         quiz_id=quiz_pk,
         student=request.user,
     )
+    quiz = attempt.quiz
+    history = list(
+        QuizAttempt.objects.filter(student=request.user, quiz=quiz).order_by("-completed_at")[:6]
+    )
+    progress = None if quiz.is_practice else _module_progress(request.user, quiz.course)
     return render(
         request,
         "courses/front/quiz_result.html",
         {
             "attempt": attempt,
-            "quiz": attempt.quiz,
+            "quiz": quiz,
+            "history": history,
+            "progress": progress,
+            "points": (
+                round(attempt.score * sum(q.points for q in quiz.questions.all()) / 100)
+            ),
+            "max_points": sum(q.points for q in quiz.questions.all()),
             "layout": "layouts/student.html",
         },
     )
@@ -864,6 +887,40 @@ def student_dashboard(request):
 
 @login_required
 @student_required
+def student_resource_open(request, pk):
+    """
+    Ouvre une ressource pour l’étudiant et enregistre la consultation
+    (progression « documents ouverts »). Accès vérifié comme pour la page module.
+    """
+    from django.db.models import F
+
+    resource = get_object_or_404(
+        Resource.objects.select_related("course"),
+        pk=pk,
+        course__status=Course.Status.PUBLISHED,
+        course__is_visible=True,
+        course__enrollments__student=request.user,
+    )
+    program = _student_program(request.user)
+    if (
+        resource.course.level != program
+        or not resource.is_available_to_students
+        or (resource.target_level or resource.course.level) != program
+    ):
+        raise Http404("Ressource indisponible")
+    target = resource.file.url if resource.file else resource.url
+    if not target:
+        raise Http404("Ressource sans fichier ni lien")
+    view, created = ResourceView.objects.get_or_create(student=request.user, resource=resource)
+    if not created:
+        ResourceView.objects.filter(pk=view.pk).update(
+            open_count=F("open_count") + 1, last_opened_at=timezone.now()
+        )
+    return redirect(target)
+
+
+@login_required
+@student_required
 def student_resources(request):
     """Bibliothèque numérique — ressources des modules affectés (données existantes)."""
     profile = get_profile(request.user)
@@ -894,8 +951,15 @@ def student_resources(request):
                 continue
             if q and q.lower() not in r.title.lower() and q.lower() not in course.code.lower():
                 continue
-            r.open_url = r.file.url if r.file else r.url
+            r.open_url = reverse("courses:student_resource_open", args=[r.pk])
             items.append({"resource": r, "course": course})
+    opened = set(
+        ResourceView.objects.filter(
+            student=request.user, resource_id__in=[it["resource"].pk for it in items]
+        ).values_list("resource_id", flat=True)
+    )
+    for it in items:
+        it["resource"].was_opened = it["resource"].pk in opened
     # Hiérarchie visible : Module → ressources (dans l’ordre des chapitres)
     groups = {}
     for it in items:
@@ -944,100 +1008,54 @@ def student_quizzes(request):
 @login_required
 @student_required
 def student_charts(request):
-    """Dashboard Chart.js — stats réelles de l'étudiant."""
-    from datetime import timedelta
-
+    """Progression — par module, à partir de l’activité réelle (documents, quiz, séries)."""
     profile = get_profile(request.user)
     assign_modules_for_student(request.user)
     program = profile.academic_level
-    enrollments = (
-        Enrollment.objects.filter(student=request.user)
-        .select_related("course", "course__category")
-        .prefetch_related("course__resources", "course__quizzes")
-        .order_by("course__code")
-    )
-    my_courses = [
-        e.course
-        for e in enrollments
-        if e.course.status == Course.Status.PUBLISHED
-        and e.course.is_visible
-        and e.course.level == program
-    ]
-
-    progress_labels, progress_values = [], []
-    all_progress = []
-    resource_total = 0
-    for course in my_courses:
-        quizzes_c = [q for q in course.quizzes.all() if q.is_published]
-        prog = _module_progress(request.user, course, quizzes_c)
-        all_progress.append(prog)
-        if prog["measurable"]:
-            progress_labels.append(course.code)
-            progress_values.append(prog["percent"])
-        resource_total += sum(
-            1
-            for r in course.resources.all()
-            if r.is_available_to_students
-            and (r.target_level or course.level) == program
+    my_courses = list(
+        Course.objects.filter(
+            enrollments__student=request.user,
+            status=Course.Status.PUBLISHED,
+            is_visible=True,
+            level=program,
         )
-    avg_progress = _average_progress(all_progress)
+        .select_related("category")
+        .prefetch_related("quizzes")
+        .order_by("code")
+    )
+    rows = []
+    for course in my_courses:
+        prog = _module_progress(request.user, course, list(course.quizzes.all()))
+        rows.append({"course": course, "progress": prog})
+    rows.sort(key=lambda r: (not r["progress"]["measurable"], -r["progress"]["percent"], r["course"].code))
 
-    quizzes = Quiz.objects.filter(
-        is_published=True, course__in=my_courses
-    ).select_related("course")
-    all_attempts = list(
-        QuizAttempt.objects.filter(student=request.user)
+    def total(key):
+        return sum(r["progress"][key] for r in rows)
+
+    attempts = list(
+        QuizAttempt.objects.filter(student=request.user, quiz__is_practice=False)
         .select_related("quiz", "quiz__course")
         .order_by("completed_at")
     )
-    passed = sum(1 for a in all_attempts if a.passed)
-    failed = sum(1 for a in all_attempts if not a.passed)
-    avg_score = (
-        round(sum(a.score for a in all_attempts) / len(all_attempts), 1)
-        if all_attempts
-        else 0
-    )
-    score_labels = [a.completed_at.strftime("%d/%m") for a in all_attempts[-12:]]
-    score_values = [a.score for a in all_attempts[-12:]]
-
-    days, day_counts = [], []
-    for i in range(13, -1, -1):
-        day = timezone.localdate() - timedelta(days=i)
-        days.append(day.strftime("%d/%m"))
-        day_counts.append(
-            sum(1 for a in all_attempts if a.completed_at.date() == day)
-        )
-
-    upcoming_count = sum(
-        1 for q in quizzes if q.due_date and q.due_date >= timezone.now()
-    )
-    unread = Notification.objects.filter(
-        recipient=request.user, is_read=False
-    ).count()
-
     return render(
         request,
         "courses/student/charts.html",
         {
             "profile": profile,
-            "module_count": len(my_courses),
-            "resource_total": resource_total,
-            "avg_progress": avg_progress,
-            "quiz_count": quizzes.count(),
-            "upcoming_count": upcoming_count,
-            "attempt_count": len(all_attempts),
-            "avg_score": avg_score,
-            "unread": unread,
-            "chart_progress": json.dumps(
-                {"labels": progress_labels, "data": progress_values}
+            "rows": rows,
+            "avg_progress": _average_progress([r["progress"] for r in rows]),
+            "finished": sum(1 for r in rows if r["progress"]["measurable"] and r["progress"]["percent"] >= 100),
+            "measurable": sum(1 for r in rows if r["progress"]["measurable"]),
+            "docs": (total("resources_opened"), total("resource_count")),
+            "assessments": (
+                total("quizzes_passed") + total("series_done"),
+                total("quiz_count") + total("series_count"),
             ),
-            "chart_scores": json.dumps(
-                {"labels": score_labels, "data": score_values}
-            ),
-            "chart_pass": json.dumps(
-                {"labels": ["Réussis", "Échoués"], "data": [passed, failed]}
-            ),
-            "chart_activity": json.dumps({"labels": days, "data": day_counts}),
+            "attempt_count": len(attempts),
+            "chart_scores": json.dumps({
+                "labels": [f"{a.quiz.course.code} · {a.completed_at:%d/%m}" for a in attempts[-12:]],
+                "data": [round(a.score) for a in attempts[-12:]],
+            }),
         },
     )
 
@@ -1890,7 +1908,7 @@ def back_course_preview(request, pk):
                 "order", "id"
             )
         )
-    from .learning import build_learning_path, ensure_course_has_intro_chapter
+    from .learning import ensure_course_has_intro_chapter
 
     if not preview_blocked:
         ensure_course_has_intro_chapter(course)
@@ -1900,33 +1918,31 @@ def back_course_preview(request, pk):
                 "order", "id"
             )
         )
-    resource_groups, unassigned_resources = _preview_resource_groups(
-        visible_resources
+    from .models import ExerciseSeries
+    from .module_book import build_module_book
+
+    series = [] if preview_blocked else list(
+        ExerciseSeries.objects.filter(course=course, is_published=True)
+        .select_related("chapter").order_by("chapter__order", "order")
     )
-    quiz_cards = [{"quiz": q, "attempt": None} for q in published_quizzes]
-    learning_path = build_learning_path(
-        course, request.user, visible_resources, published_quizzes, {}
+    book = build_module_book(
+        course, request.user, resources=visible_resources, quizzes=published_quizzes,
+        series=series, latest_attempts={}, submissions={}, opened_ids=set(), track=False,
     )
     return render(
         request,
-        "courses/front/detail.html",
+        "courses/student/module.html",
         {
             **_preview_context(course),
             "course": course,
-            "related": [],
-            "visible_resources": visible_resources,
-            "resource_groups": resource_groups,
-            "unassigned_resources": unassigned_resources,
-            "published_quizzes": published_quizzes,
-            "quiz_cards": quiz_cards,
-            "learning_path": learning_path,
+            "book": book,
+            "module_progress": None,
             "enrolled": True,
-            "is_student_view": True,
+            "prereq": {"ok": True, "missing": [], "required": list(course.required_courses.all())},
+            "practice_quizzes": [],
+            "related": [],
             "is_preview": True,
             "preview_blocked": preview_blocked,
-            "module_progress": None,
-            "practice_quizzes": [],
-            "chapter_series": [],
             "layout": "layouts/preview_student.html",
         },
     )
