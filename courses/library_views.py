@@ -53,6 +53,29 @@ def back_resource_library(request):
         # Alias used by Needs Attention — hidden resources
         resources = [r for r in resources if r.studio_state == "hidden"]
 
+    # Hiérarchie visible : Classe → Module → documents (+ ouvertures réelles)
+    from django.db.models import Count as _Count
+
+    from .models import ResourceView
+
+    opened = dict(
+        ResourceView.objects.filter(resource__in=[r.pk for r in resources])
+        .values("resource").annotate(n=_Count("student", distinct=True)).values_list("resource", "n")
+    )
+    enrolled = dict(
+        Course.objects.filter(instructor=request.user)
+        .annotate(n=_Count("enrollments", distinct=True)).values_list("pk", "n")
+    )
+    tree = {}
+    for r in sorted(resources, key=lambda r: (r.course.level, r.course.code, (r.chapter.order if r.chapter else 999), r.order)):
+        r.opened_count = opened.get(r.pk, 0)
+        r.enrolled_count = enrolled.get(r.course_id, 0)
+        cls = tree.setdefault(r.course.level, {"code": r.course.level, "courses": {}})
+        cls["courses"].setdefault(r.course_id, {"course": r.course, "resources": []})["resources"].append(r)
+    groups = [
+        {"code": c["code"], "courses": list(c["courses"].values())} for c in tree.values()
+    ]
+
     courses = Course.objects.filter(instructor=request.user).order_by("code")
     all_mine = list(
         Resource.objects.filter(course__instructor=request.user)
@@ -69,6 +92,7 @@ def back_resource_library(request):
         "courses/back/resource_library.html",
         {
             "resources": resources,
+            "groups": groups,
             "courses": courses,
             "q": q,
             "type_filter": type_filter,

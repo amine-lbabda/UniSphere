@@ -1,116 +1,91 @@
 {% extends "layouts/teacher.html" %}
-{% load static %}
+{% load static unisphere %}
 {% block title %}Bibliothèque de ressources — Academic Studio{% endblock %}
 {% block page_title %}Bibliothèque de ressources{% endblock %}
-{% block page_sub %}Recherchez, filtrez, publiez et programmez vos supports{% endblock %}
+{% block page_sub %}{{ stats.total }} document{{ stats.total|pluralize }} · {{ stats.visible }} visible{{ stats.visible|pluralize }} · {{ stats.hidden }} masqué{{ stats.hidden|pluralize }} · {{ stats.scheduled }} programmé{{ stats.scheduled|pluralize }}{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">Mes classes</a>
-<a href="{% url 'courses:back_resource_create_standalone' %}" class="btn btn-primary btn-sm btn-glow">+ Ajouter une ressource</a>
+<a href="{% url 'courses:back_resource_create_standalone' %}" class="us-btn us-btn-primary">{% icon "plus" %}Ajouter une ressource</a>
 {% endblock %}
-
-
-{% block teacher_css %}
-<link rel="stylesheet" href="{% static 'css/studio-resources.css' %}">
-{% endblock %}
+{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/studio-library.css' %}">{% endblock %}
 
 {% block content %}
 {% csrf_token %}
-<p class="help" style="margin:-0.25rem 0 1rem;">
-  Vue d’ensemble de vos supports. Pour placer une ressource dans un chapitre, ouvrez le module → <strong>Éditeur de module</strong>.
-</p>
-<section class="reslib-stats" aria-label="Statistiques des ressources">
-  <div class="reslib-stat"><span>Total</span><strong data-count="{{ stats.total }}">0</strong></div>
-  <div class="reslib-stat"><span>Visible</span><strong data-count="{{ stats.visible }}">0</strong></div>
-  <div class="reslib-stat"><span>Masqué</span><strong data-count="{{ stats.hidden }}">0</strong></div>
-  <div class="reslib-stat"><span>Programmé</span><strong data-count="{{ stats.scheduled }}">0</strong></div>
-</section>
-
-<form method="get" class="reslib-toolbar" id="reslib-filters">
-  <input
-    type="search"
-    name="q"
-    value="{{ q }}"
-    class="form-control"
-    placeholder="Rechercher une ressource…"
-    aria-label="Rechercher une ressource"
-  >
-  <div class="reslib-chips" role="group" aria-label="Filtres de type">
-    <a class="reslib-chip {% if not type_filter %}is-on{% endif %}" href="?q={{ q }}&visibility={{ visibility }}&course={{ course_id }}">Tous</a>
-    {% for value, label in type_choices %}
-    <a class="reslib-chip {% if type_filter == value %}is-on{% endif %}" href="?q={{ q }}&type={{ value }}&visibility={{ visibility }}&course={{ course_id }}">{{ label }}</a>
-    {% endfor %}
-  </div>
-  <div class="reslib-chips" role="group" aria-label="Filtres de visibilité">
-    <a class="reslib-chip {% if not visibility %}is-on{% endif %}" href="?q={{ q }}&type={{ type_filter }}&course={{ course_id }}">Tous les statuts</a>
-    <a class="reslib-chip {% if visibility == 'visible' %}is-on{% endif %}" href="?q={{ q }}&type={{ type_filter }}&visibility=visible&course={{ course_id }}">Visible</a>
-    <a class="reslib-chip {% if visibility == 'hidden' %}is-on{% endif %}" href="?q={{ q }}&type={{ type_filter }}&visibility=hidden&course={{ course_id }}">Masqué</a>
-    <a class="reslib-chip {% if visibility == 'scheduled' %}is-on{% endif %}" href="?q={{ q }}&type={{ type_filter }}&visibility=scheduled&course={{ course_id }}">Programmé</a>
-  </div>
-  <select name="course" class="form-control" onchange="this.form.submit()" aria-label="Filtrer par module">
+<form method="get" class="dp-toolbar" id="reslib-filters" role="search">
+  <label class="dp-search">
+    {% icon "search" %}<span class="us-sr">Rechercher une ressource</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="Titre, module ou mot-clé…">
+  </label>
+  {% if type_filter %}<input type="hidden" name="type" value="{{ type_filter }}">{% endif %}
+  {% if visibility %}<input type="hidden" name="visibility" value="{{ visibility }}">{% endif %}
+  <select name="course" class="sl-select" onchange="this.form.submit()" aria-label="Filtrer par module">
     <option value="">Tous les modules</option>
-    {% for c in courses %}
-    <option value="{{ c.pk }}" {% if course_id == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.code }} — {{ c.title }}</option>
-    {% endfor %}
+    {% for c in courses %}<option value="{{ c.pk }}"{% if course_id == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.level }} · {{ c.code }} — {{ c.title }}</option>{% endfor %}
   </select>
+  <nav class="dp-chips" aria-label="Filtrer par état">
+    <a class="dp-chip{% if not visibility %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;type={{ type_filter }}&amp;course={{ course_id }}">Tous les états</a>
+    <a class="dp-chip{% if visibility == 'visible' %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;type={{ type_filter }}&amp;visibility=visible&amp;course={{ course_id }}">Visible</a>
+    <a class="dp-chip{% if visibility == 'hidden' %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;type={{ type_filter }}&amp;visibility=hidden&amp;course={{ course_id }}">Masqué</a>
+    <a class="dp-chip{% if visibility == 'scheduled' %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;type={{ type_filter }}&amp;visibility=scheduled&amp;course={{ course_id }}">Programmé</a>
+  </nav>
+  <nav class="dp-chips" aria-label="Filtrer par type">
+    <a class="dp-chip{% if not type_filter %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;visibility={{ visibility }}&amp;course={{ course_id }}">Tous les types</a>
+    {% for value, label in type_choices %}
+    <a class="dp-chip{% if type_filter == value %} is-on{% endif %}" href="?q={{ q|urlencode }}&amp;type={{ value }}&amp;visibility={{ visibility }}&amp;course={{ course_id }}">{% icon value|resource_icon %}{{ label }}</a>
+    {% endfor %}
+  </nav>
 </form>
 
-{% if resources %}
-<div class="reslib-grid">
-  {% for r in resources %}
-  <article class="reslib-card reveal" data-res-id="{{ r.pk }}">
-    <a href="{% url 'courses:back_resource_edit' r.pk %}" class="reslib-card-face" data-type="{{ r.resource_type }}" aria-label="Ouvrir {{ r.title }}">
-      <span class="reslib-card-ico" aria-hidden="true">{{ r.type_icon }}</span>
-    </a>
-    <div class="reslib-card-body">
-      <h3><a href="{% url 'courses:back_resource_edit' r.pk %}" style="color:inherit;text-decoration:none;">{{ r.title }}</a></h3>
-      <div class="reslib-card-meta">
-        {{ r.get_resource_type_display }} · {{ r.course.code }}
-        <br>Enseignant : {{ r.course.instructor.get_full_name|default:r.course.instructor.username }}
-      </div>
-      <div class="reslib-card-foot">
-        <span class="studio-state" data-state="{{ r.studio_state }}">
-          {% if r.studio_state == "scheduled" %}
-            Programmé
-            {% if r.scheduled_at %}<br><small style="font-weight:600;">{{ r.scheduled_at|date:"d M · H:i" }}</small>{% endif %}
-          {% else %}
-            {{ r.studio_state_label }}
-          {% endif %}
-        </span>
-      </div>
-      <div class="reslib-card-actions">
-        <button
-          type="button"
-          class="vis-toggle btn btn-sm btn-ghost"
-          data-toggle-visibility="{% url 'courses:back_resource_toggle_visibility' r.pk %}"
-          aria-label="Afficher / masquer"
-        >
-          <span class="vis-pill {% if r.is_available_to_students %}on{% else %}off{% endif %}">
-            <span class="vis-text">{{ r.visibility_label }}</span>
+{% if groups %}
+  {% for cl in groups %}
+  <section class="sl-class" aria-labelledby="sl-cl-{{ cl.code }}">
+    <h2 class="sl-class-title" id="sl-cl-{{ cl.code }}">{% icon "folder" %}Classe {{ cl.code }}</h2>
+    {% for g in cl.courses %}
+    <section class="dp-group" aria-labelledby="sl-c-{{ g.course.pk }}">
+      <header class="dp-group-head" data-dept="{{ g.course|dept_slot }}">
+        <span class="dp-group-spine" aria-hidden="true"></span>
+        <div>
+          <span class="dp-group-code">{{ g.course.code }}</span>
+          <h3 id="sl-c-{{ g.course.pk }}"><a href="{% url 'courses:back_course_detail' g.course.pk %}">{{ g.course.title }}</a></h3>
+        </div>
+        <a class="dp-group-count" href="{% url 'courses:back_resource_create' g.course.pk %}">{% icon "plus" %}Ajouter</a>
+      </header>
+      <ul class="us-docs">
+        {% for r in g.resources %}
+        <li class="us-doc sl-doc" data-type="{{ r.resource_type }}">
+          <span class="us-doc-glyph" aria-hidden="true">{% icon r.resource_type|resource_icon %}</span>
+          <span class="us-doc-main">
+            <strong><a href="{% url 'courses:back_resource_edit' r.pk %}">{{ r.title }}</a></strong>
+            <small>{{ r.get_resource_type_display }}{% if r.chapter %} · {{ r.chapter.title }}{% else %} · hors chapitre{% endif %} · {{ r.opened_count }}/{{ r.enrolled_count }} l’ont ouvert{% if r.studio_state == "scheduled" and r.scheduled_at %} · visible le {{ r.scheduled_at|date:"j M, H:i" }}{% endif %}</small>
           </span>
-        </button>
-        <a href="{% url 'courses:back_resource_edit' r.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
-        <a href="{% url 'courses:back_resource_preview' r.pk %}" class="btn btn-sm btn-ghost">Aperçu</a>
-        <a href="{% url 'courses:back_course_detail' r.course_id %}" class="btn btn-sm btn-ghost">Module</a>
-        <form method="post" action="{% url 'courses:back_resource_delete' r.pk %}" data-confirm="Supprimer « {{ r.title }} » ?">
-          {% csrf_token %}
-          <input type="hidden" name="next" value="{% url 'courses:back_resource_library' %}">
-          <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
-        </form>
-      </div>
-      <div class="reslib-card-meta">
-        Créé le {{ r.created_at|date:"d/m/Y" }}
-        · Mis à jour {{ r.updated_at|date:"d/m/Y" }}
-      </div>
-    </div>
-  </article>
+          <span class="us-doc-state" data-state="{{ r.studio_state }}" data-studio-state><span data-studio-label>{{ r.studio_state_label }}</span></span>
+          <span class="sl-actions">
+            <button type="button" class="vis-toggle sl-btn" data-toggle-visibility="{% url 'courses:back_resource_toggle_visibility' r.pk %}" aria-label="Afficher ou masquer {{ r.title }} pour les étudiants">
+              <span class="vis-pill {% if r.is_available_to_students %}on{% else %}off{% endif %}"><span class="vis-text">{{ r.visibility_label }}</span></span>
+            </button>
+            <details class="studio-menu">
+              <summary class="sl-btn" aria-label="Plus d’actions pour {{ r.title }}">⋯</summary>
+              <div class="studio-menu-panel">
+                <a href="{% url 'courses:back_resource_edit' r.pk %}">Modifier</a>
+                <a href="{% url 'courses:back_resource_preview' r.pk %}">Aperçu étudiant</a>
+                <form method="post" action="{% url 'courses:back_resource_delete' r.pk %}" data-confirm="Supprimer « {{ r.title }} » ?">
+                  {% csrf_token %}<input type="hidden" name="next" value="{% url 'courses:back_resource_library' %}">
+                  <button type="submit" class="is-danger">Supprimer</button>
+                </form>
+              </div>
+            </details>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </section>
   {% endfor %}
-</div>
+{% elif q or type_filter or visibility or course_id %}
+  {% url 'courses:back_resource_library' as reset_url %}
+  {% include "partials/components/empty_state.html" with icon="search" title="Aucune ressource ne correspond" text="Modifiez la recherche ou retirez un filtre." action_url=reset_url action_label="Tout afficher" %}
 {% else %}
-<div class="empty-state">
-  <div class="icon">📁</div>
-  <p><strong>Aucune ressource pour l’instant.</strong></p>
-  <p>Téléversez PDF, vidéos, présentations ou liens pour vos modules.</p>
-  <a href="{% url 'courses:back_resource_create_standalone' %}" class="btn btn-primary" style="margin-top:1rem;">+ Ajouter une ressource</a>
-</div>
+  {% url 'courses:back_resource_create_standalone' as add_url %}
+  {% include "partials/components/empty_state.html" with icon="library" title="Votre bibliothèque est vide" text="Ajoutez un PDF, une vidéo, une présentation ou un lien : il sera rangé dans son module et sa classe." action_url=add_url action_label="Ajouter une ressource" %}
 {% endif %}
 {% endblock %}
