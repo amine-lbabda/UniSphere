@@ -1,0 +1,14 @@
+{% load unisphere %}
+{% if us_space %}
+<nav class="us-context" aria-label="Où suis-je">
+  <a class="us-context-space" href="{{ us_space_url }}">{% icon us_space_icon %}<span>{{ us_space_label }}</span></a>
+  <ol class="us-context-trail">
+    {% for c in us_trail %}
+    <li class="us-context-step">
+      <a href="{{ c.url }}">{% if c.level %}<small>{{ c.level }}</small>{% endif %}<span>{{ c.label }}</span></a>
+    </li>
+    {% endfor %}
+    {% if us_current %}<li class="us-context-step is-current" aria-current="page"><span>{{ us_current }}</span></li>{% endif %}
+  </ol>
+</nav>
+{% endif %}

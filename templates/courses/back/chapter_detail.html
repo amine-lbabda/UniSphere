@@ -9,19 +9,6 @@
 <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm">+ Ressource</a>
 {% endblock %}
 
-{% block breadcrumbs %}
-<nav class="studio-crumbs" aria-label="Fil d’Ariane">
-  <a href="{% url 'courses:back_dashboard' %}">Tableau de bord</a>
-  <span aria-hidden="true">/</span>
-  <a href="{% url 'courses:back_course_list' %}?level={{ course.level }}">{{ course.get_level_display }}</a>
-  <span aria-hidden="true">/</span>
-  <a href="{% url 'courses:back_course_detail' course.pk %}">{{ course.title }}</a>
-  <span aria-hidden="true">/</span>
-  <a href="{% url 'courses:back_course_builder' course.pk %}">Éditeur</a>
-  <span aria-hidden="true">/</span>
-  <span aria-current="page">{{ chapter.title }}</span>
-</nav>
-{% endblock %}
 
 {% block teacher_css %}
 <link rel="stylesheet" href="{% static 'css/course-builder.css' %}">

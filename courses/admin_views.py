@@ -764,6 +764,7 @@ def admin_notifications(request):
                     message=message,
                     level=level,
                     link="/notifications/",
+                    kind=Notification.Kind.ANNOUNCEMENT,  # bulk_create ne passe pas par save()
                 )
                 for u in users
             ]

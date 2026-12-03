@@ -1,4 +1,4 @@
-{% load static %}
+{% load static unisphere %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -13,77 +13,65 @@
   <link rel="stylesheet" href="{% static 'css/main.css' %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   {% block extra_css %}{% endblock %}
+  {# Coquille et composants UniSphere : chargés en dernier, classes préfixées us- #}
+  <link rel="stylesheet" href="{% static 'css/shell.css' %}">
+  <link rel="stylesheet" href="{% static 'css/components.css' %}">
+  <script>
+    /* Appliqué avant l'affichage pour éviter un saut de mise en page */
+    try { if (localStorage.getItem("unisphere.sidebar") === "collapsed" && window.matchMedia("(min-width: 961px)").matches) document.documentElement.classList.add("us-collapsed"); } catch (e) {}
+  </script>
 </head>
-<body class="app-body {% block body_class %}{% endblock %}">
+<body class="app-body us-app {% block body_class %}{% endblock %}" data-space="{{ us_space|default:'' }}">
+  <a class="us-skip" href="#us-main-content">Aller au contenu</a>
   {% block pre_shell %}{% endblock %}
-  <div class="app-shell" id="app-shell">
-    <aside class="app-sidebar" id="app-sidebar">
-      {% block brand %}
-      <a href="{% block brand_url %}{% url 'courses:front_home' %}{% endblock %}" class="app-brand">
-        <img src="{% static 'img/logo-unisphere.png' %}" alt="UniSphere">
-        <div>
-          <strong>UniSphere</strong>
-          <small>{% block space_label %}Espace{% endblock %}</small>
-        </div>
-      </a>
-      {% endblock %}
-      <nav class="app-side-nav" aria-label="Navigation principale">
-        {% block sidebar %}{% endblock %}
-      </nav>
-      {% block sidebar_foot %}
-      <div class="app-side-foot">
-        <div class="app-user-chip">
-          {% if user_profile and user_profile.photo %}
-          <img class="app-avatar app-avatar-img" src="{{ user_profile.photo.url }}" alt="">
-          {% else %}
-          <div class="app-avatar" aria-hidden="true">{{ user.first_name|default:user.username|slice:":1"|upper }}</div>
-          {% endif %}
-          <div>
-            <strong>{{ user.get_full_name|default:user.username }}</strong>
-            <small>{% if user_profile %}{{ user_profile.get_role_display }}{% endif %}</small>
-          </div>
-        </div>
-      </div>
-      {% endblock %}
+  <div class="us-ambient" aria-hidden="true"></div>
+  <div class="us-backdrop" data-us-backdrop hidden></div>
+
+  <div class="us-shell" id="app-shell">
+    <aside class="us-sidebar" id="app-sidebar" aria-label="Menu {{ us_space_label|default:'UniSphere' }}">
+      {% block sidebar_full %}{% include "partials/shell/sidebar.html" %}{% endblock %}
     </aside>
 
-    <div class="app-main">
-      <header class="app-topbar">
-        <div class="app-topbar-left">
-          {% block nav_toggle %}{% endblock %}
-          <div>
-            <h1 class="app-page-title">{% block page_title %}Tableau de bord{% endblock %}</h1>
-            <p class="app-page-sub">{% block page_sub %}{% endblock %}</p>
-          </div>
+    <div class="us-main">
+      <header class="us-topbar">
+        <button type="button" class="us-icon-btn us-menu-btn" data-us-menu aria-controls="app-sidebar" aria-expanded="false" aria-label="Ouvrir le menu">{% icon "menu" %}</button>
+        <div class="us-heading">
+          <h1 class="us-page-title app-page-title">{% block page_title %}Tableau de bord{% endblock %}</h1>
+          <p class="us-page-sub app-page-sub">{% block page_sub %}{% endblock %}</p>
         </div>
-        <div class="app-top-actions">
+        <div class="us-actions">
           {% block top_actions %}{% endblock %}
-          <a href="{% url 'courses:front_notifications' %}" class="app-icon-btn" title="Notifications" aria-label="Notifications">
-            <span aria-hidden="true">🔔</span>{% if unread_notifications %}<span class="nav-badge">{{ unread_notifications }}</span>{% endif %}
+          <button type="button" class="us-icon-btn" id="theme-toggle" aria-pressed="false" title="Mode nuit">
+            {% icon "moon" %}<span class="us-sr">Mode nuit</span>
+          </button>
+          <a href="{% url 'courses:front_notifications' %}" class="us-icon-btn" title="Notifications">
+            {% icon "bell" label="Notifications" %}{% if unread_notifications %}<span class="us-dot-badge">{{ unread_notifications }}</span>{% endif %}
           </a>
-          <form action="{% url 'logout' %}" method="post">{% csrf_token %}
-            <button type="submit" class="btn btn-secondary btn-sm">Déconnexion</button>
+          <form action="{% url 'logout' %}" method="post" class="us-logout">{% csrf_token %}
+            <button type="submit" class="us-icon-btn" title="Déconnexion">{% icon "logout" label="Déconnexion" %}</button>
           </form>
         </div>
       </header>
 
+      {% block breadcrumbs %}{% include "partials/shell/context_bar.html" %}{% endblock %}
+
       {% if messages %}
-      <div class="messages app-messages">
+      <div class="messages app-messages us-messages" role="status">
         {% for message in messages %}
         <div class="alert alert-{{ message.tags }}">{{ message }}</div>
         {% endfor %}
       </div>
       {% endif %}
 
-      <div class="app-content">
-        {% block breadcrumbs %}{% endblock %}
+      <main class="app-content us-content" id="us-main-content" tabindex="-1">
         {% block content %}{% endblock %}
-      </div>
+      </main>
     </div>
   </div>
 
   <script src="{% static 'js/main.js' %}"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="{% static 'js/shell.js' %}"></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -1,0 +1,340 @@
+"""
+Navigation UniSphere : sommaires par espace + contexte académique.
+
+Un seul endroit décrit ce que voit chaque rôle (sidebar) et où l'utilisateur
+se trouve (barre de contexte : espace › classe › module › section).
+Toutes les entrées pointent vers des routes existantes.
+"""
+
+from django.urls import NoReverseMatch, reverse
+
+from .programs import PROGRAM_LABELS
+
+SPACES = {
+    "student": {"label": "Digital Student Desk", "home": "courses:student_dashboard", "icon": "book"},
+    "teacher": {"label": "Academic Studio", "home": "courses:back_dashboard", "icon": "folder"},
+    "admin": {"label": "Academic Control Center", "home": "courses:admin_dashboard", "icon": "shield"},
+    "preview": {"label": "Aperçu étudiant", "home": "courses:back_course_list", "icon": "eye"},
+}
+
+
+def _item(label, url_name, icon, match, badge=None):
+    return {"label": label, "url_name": url_name, "icon": icon, "match": match, "badge": badge}
+
+
+NAV = {
+    "student": [
+        ("Mon bureau", [
+            _item("Aujourd’hui", "student_dashboard", "home", ["student_dashboard"]),
+            _item("Mes modules", "front_catalog", "books",
+                  ["front_catalog", "front_detail", "front_enroll", "student_series_detail",
+                   "student_course_assistant", "student_generate_practice_quiz"]),
+            _item("Ressources", "student_resources", "library", ["student_resources"]),
+            _item("Quiz", "student_quizzes", "quiz", ["student_quizzes", "front_quiz_take", "front_quiz_result"]),
+        ]),
+        ("Mon parcours", [
+            _item("Progression", "student_charts", "chart", ["student_charts"]),
+            _item("Résultats", "student_results", "result", ["student_results"]),
+            _item("Certificats", "student_certificates", "certificate",
+                  ["student_certificates", "student_certificate_detail"]),
+        ]),
+        ("Compte", [
+            _item("Notes", "front_notifications", "bell", ["front_notifications"], badge="unread"),
+            _item("Profil", "profile", "user", ["profile", "profile_edit"]),
+        ]),
+    ],
+    "teacher": [
+        ("Studio", [
+            _item("Tableau de bord", "back_dashboard", "dashboard", ["back_dashboard"]),
+            _item("Mes classes", "back_course_list", "folder",
+                  ["back_course_list", "back_course_create", "back_course_detail", "back_course_edit",
+                   "back_course_builder", "back_course_analytics", "back_course_submissions",
+                   "back_chapter_", "back_series_", "back_submission_grade",
+                   "back_resource_create", "back_quiz_create"]),
+            _item("Ressources", "back_resource_library", "library",
+                  ["back_resource_library", "back_resource_create_standalone", "back_resource_edit"]),
+            _item("Centre de quiz", "back_quizzes", "quiz",
+                  ["back_quizzes", "back_quiz_create_standalone", "back_quiz_detail", "back_quiz_edit",
+                   "back_question_create"]),
+            _item("Étudiants", "back_students", "users", ["back_students"]),
+        ]),
+        ("Compte", [
+            _item("Notifications", "front_notifications", "bell", ["front_notifications"], badge="unread"),
+            _item("Profil", "profile", "user", ["profile", "profile_edit"]),
+        ]),
+    ],
+    "admin": [
+        ("Supervision", [
+            _item("Vue d’ensemble", "admin_dashboard", "dashboard", ["admin_dashboard"]),
+            _item("Utilisateurs", "admin_users", "users", ["admin_users", "admin_user_"]),
+            _item("Modules", "admin_courses", "books", ["admin_courses", "admin_course_"]),
+        ]),
+        ("Contenus", [
+            _item("Ressources", "admin_resources", "library", ["admin_resources", "admin_resource_"]),
+            _item("Quiz", "admin_quizzes", "quiz", ["admin_quizzes", "admin_quiz_", "admin_question_"]),
+            _item("Inscriptions", "admin_enrollments", "enroll", ["admin_enrollments", "admin_enrollment_"]),
+        ]),
+        ("Plateforme", [
+            _item("Départements", "admin_categories", "tag", ["admin_categories"]),
+            _item("Diffusion", "admin_notifications", "announcement", ["admin_notifications"]),
+        ]),
+        ("Compte", [
+            _item("Profil", "profile", "user", ["profile", "profile_edit"]),
+        ]),
+    ],
+}
+
+PREVIEW_NAMES = {"back_course_preview", "back_resource_preview", "back_quiz_preview"}
+STUDENT_NAMES = {"front_catalog", "front_detail", "front_enroll", "front_quiz_take", "front_quiz_result"}
+
+
+def detect_space(url_name, is_admin, is_teacher, is_student):
+    if url_name in PREVIEW_NAMES:
+        return "preview"
+    if url_name.startswith("back_"):
+        return "teacher"
+    if url_name.startswith("admin_"):
+        return "admin"
+    if url_name.startswith("student_") or (url_name in STUDENT_NAMES and is_student):
+        return "student"
+    # Pages partagées (profil, notifications, fiche module vue par un enseignant…)
+    if is_admin:
+        return "admin"
+    if is_teacher:
+        return "teacher"
+    if is_student:
+        return "student"
+    return None
+
+
+def _matches(url_name, patterns):
+    return any(url_name == p or (p.endswith("_") and url_name.startswith(p)) for p in patterns)
+
+
+def build_nav(space, url_name, unread=0):
+    sections = []
+    for title, items in NAV.get(space, []):
+        built = []
+        for it in items:
+            try:
+                url = reverse(f"courses:{it['url_name']}")
+            except NoReverseMatch:
+                continue
+            built.append({
+                "label": it["label"],
+                "url": url,
+                "icon": it["icon"],
+                "active": _matches(url_name, it["match"]),
+                "badge": unread if it["badge"] == "unread" and unread else None,
+            })
+        sections.append({"title": title, "items": built})
+    # Une seule entrée active (la première qui correspond)
+    seen = False
+    for s in sections:
+        for it in s["items"]:
+            if it["active"] and seen:
+                it["active"] = False
+            seen = seen or it["active"]
+    return sections
+
+
+# ─── Barre de contexte : espace › classe › module › section ─────────────
+
+def _crumb(label, url="", level=""):
+    return {"label": label, "url": url, "level": level}
+
+
+def _class_crumb(level_code):
+    return _crumb(
+        level_code,
+        f"{reverse('courses:back_course_list')}?level={level_code}",
+        "Classe",
+    )
+
+
+def _teacher_course_crumbs(course):
+    return [
+        _crumb("Mes classes", reverse("courses:back_course_list")),
+        _class_crumb(course.level),
+        _crumb(course.title, reverse("courses:back_course_detail", args=[course.pk]), "Module"),
+    ]
+
+
+_TEACHER_COURSE_SECTIONS = {
+    "back_course_edit": "Modifier",
+    "back_course_builder": "Éditeur",
+    "back_course_analytics": "Statistiques",
+    "back_course_submissions": "Rendus",
+    "back_resource_create": "Nouvelle ressource",
+    "back_quiz_create": "Nouveau quiz",
+}
+
+
+def build_context(request, space, url_name, kwargs):
+    """
+    Retourne (trail, current, class_code). Ne s'exécute qu'au rendu d'une page
+    réussie : la vue a déjà vérifié les droits ; les requêtes restent tout de
+    même limitées à l'utilisateur quand c'est pertinent.
+    """
+    from .models import Certificate, Course, CourseChapter, ExerciseSeries, ExerciseSubmission, Quiz, Resource
+
+    user = request.user
+    trail, current, class_code = [], "", ""
+    pk = kwargs.get("pk")
+
+    def get(model, **flt):
+        return model.objects.filter(**flt).select_related(*_related(model)).first()
+
+    if space == "teacher":
+        own = {"instructor": user}
+        course = None
+        if url_name in ("back_course_detail", *_TEACHER_COURSE_SECTIONS) and (pk or kwargs.get("course_pk")):
+            course = get(Course, pk=pk or kwargs.get("course_pk"), **own)
+            if course:
+                trail = _teacher_course_crumbs(course)
+                current = _TEACHER_COURSE_SECTIONS.get(url_name, "")
+                if not current:  # fiche du module : le module est la page courante
+                    current = trail.pop()["label"]
+        elif url_name.startswith("back_chapter_") and pk:
+            ch = get(CourseChapter, pk=pk, course__instructor=user)
+            if ch:
+                course = ch.course
+                trail = _teacher_course_crumbs(course)
+                if url_name == "back_chapter_edit":
+                    trail.append(_crumb(ch.title, reverse("courses:back_chapter_detail", args=[ch.pk]), "Chapitre"))
+                    current = "Modifier"
+                else:
+                    current = ch.title
+        elif url_name in ("back_quiz_detail", "back_quiz_edit", "back_question_create"):
+            q = get(Quiz, pk=pk or kwargs.get("quiz_pk"), course__instructor=user)
+            if q:
+                course = q.course
+                trail = _teacher_course_crumbs(course)
+                if url_name == "back_quiz_detail":
+                    current = q.title
+                else:
+                    trail.append(_crumb(q.title, reverse("courses:back_quiz_detail", args=[q.pk]), "Quiz"))
+                    current = "Modifier" if url_name == "back_quiz_edit" else "Nouvelle question"
+        elif url_name == "back_resource_edit" and pk:
+            r = get(Resource, pk=pk, course__instructor=user)
+            if r:
+                course = r.course
+                trail = _teacher_course_crumbs(course)
+                current = f"Ressource · {r.title}"
+        elif url_name == "back_series_detail" and pk:
+            s = get(ExerciseSeries, pk=pk, course__instructor=user)
+            if s:
+                course = s.course
+                trail = _teacher_course_crumbs(course)
+                current = s.title
+        elif url_name == "back_submission_grade" and pk:
+            sub = get(ExerciseSubmission, pk=pk, series__course__instructor=user)
+            if sub:
+                course = sub.series.course
+                trail = _teacher_course_crumbs(course)
+                trail.append(_crumb(sub.series.title, reverse("courses:back_series_detail", args=[sub.series.pk]), "Série"))
+                current = "Correction"
+        elif url_name in ("back_course_list", "back_course_create"):
+            level = (request.GET.get("level") or "").strip()
+            if level:
+                class_code = level
+                if url_name == "back_course_list":
+                    trail = [_crumb("Mes classes", reverse("courses:back_course_list"))]
+                    current = PROGRAM_LABELS.get(level, level)
+                else:
+                    trail = [_crumb("Mes classes", reverse("courses:back_course_list")), _class_crumb(level)]
+                    current = "Nouveau module"
+        elif url_name == "back_resource_create_standalone":
+            trail, current = [_crumb("Ressources", reverse("courses:back_resource_library"))], "Nouvelle ressource"
+        elif url_name == "back_quiz_create_standalone":
+            trail, current = [_crumb("Centre de quiz", reverse("courses:back_quizzes"))], "Nouveau quiz"
+        if course:
+            class_code = course.level
+
+    elif space == "student":
+        root = _crumb("Mes modules", reverse("courses:front_catalog"))
+        course = None
+        if url_name in ("front_detail", "student_course_assistant") and kwargs.get("slug"):
+            course = Course.objects.filter(slug=kwargs["slug"], status=Course.Status.PUBLISHED).first()
+            if course:
+                trail = [root]
+                if url_name == "front_detail":
+                    current = course.title
+                else:
+                    trail.append(_crumb(course.title, course.get_absolute_url(), course.code))
+                    current = "Assistant"
+        elif url_name in ("front_quiz_take", "front_quiz_result"):
+            q = get(Quiz, pk=pk or kwargs.get("quiz_pk"), is_published=True)
+            if q:
+                course = q.course
+                trail = [root, _crumb(course.title, course.get_absolute_url(), course.code)]
+                if url_name == "front_quiz_take":
+                    current = q.title
+                else:
+                    trail.append(_crumb(q.title, reverse("courses:front_quiz_take", args=[q.pk]), "Quiz"))
+                    current = "Résultat"
+        elif url_name == "student_series_detail" and pk:
+            s = get(ExerciseSeries, pk=pk, is_published=True)
+            if s:
+                course = s.course
+                trail = [root, _crumb(course.title, course.get_absolute_url(), course.code)]
+                current = s.title
+        elif url_name == "student_certificate_detail" and pk:
+            c = get(Certificate, pk=pk, student=user)
+            if c:
+                trail = [_crumb("Certificats", reverse("courses:student_certificates"))]
+                current = c.course.code
+        if course:
+            class_code = course.level
+
+    elif space == "admin":
+        sections = {
+            "admin_user_": ("Utilisateurs", "admin_users"),
+            "admin_course_": ("Modules", "admin_courses"),
+            "admin_resource_": ("Ressources", "admin_resources"),
+            "admin_quiz_": ("Quiz", "admin_quizzes"),
+            "admin_question_": ("Quiz", "admin_quizzes"),
+        }
+        labels = {"create": "Nouveau", "edit": "Modifier", "detail": "Fiche"}
+        for prefix, (label, list_name) in sections.items():
+            if url_name.startswith(prefix):
+                trail = [_crumb(label, reverse(f"courses:{list_name}"))]
+                action = url_name.rsplit("_", 1)[-1]
+                current = labels.get(action, "")
+                if pk and prefix == "admin_user_":
+                    from django.contrib.auth import get_user_model
+
+                    u = get_user_model().objects.filter(pk=pk).first()
+                    if u:
+                        name = u.get_full_name() or u.username
+                        current = name if action == "detail" else f"{current} · {name}"
+                break
+
+    elif space == "preview":
+        obj_course = None
+        if url_name == "back_course_preview" and pk:
+            obj_course = get(Course, pk=pk, instructor=user)
+        elif url_name == "back_resource_preview" and pk:
+            r = get(Resource, pk=pk, course__instructor=user)
+            obj_course = r.course if r else None
+        elif url_name == "back_quiz_preview" and pk:
+            q = get(Quiz, pk=pk, course__instructor=user)
+            obj_course = q.course if q else None
+        if obj_course:
+            trail = _teacher_course_crumbs(obj_course)
+            class_code = obj_course.level
+        current = "Aperçu étudiant"
+
+    return trail, current, class_code
+
+
+def _related(model):
+    name = model.__name__
+    return {
+        "CourseChapter": ("course",),
+        "Quiz": ("course",),
+        "Resource": ("course",),
+        "ExerciseSeries": ("course",),
+        "ExerciseSubmission": ("series", "series__course"),
+        "Certificate": ("course",),
+    }.get(name, ())

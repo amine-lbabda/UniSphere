@@ -1,0 +1,13 @@
+{% load unisphere %}
+{% comment %}
+État vide académique : icône, titre factuel, une phrase, action seulement si elle existe pour ce rôle.
+  {% include "partials/components/empty_state.html" with icon="books" title="Aucun module" text="…" action_url=url action_label="Créer un module" %}
+{% endcomment %}
+<div class="us-empty">
+  <span class="us-empty-icon" aria-hidden="true">{% icon icon|default:"book" %}</span>
+  <h3 class="us-empty-title">{{ title }}</h3>
+  {% if text %}<p class="us-empty-text">{{ text }}</p>{% endif %}
+  {% if action_url and action_label %}
+  <a class="us-btn us-btn-primary" href="{{ action_url }}">{% icon "plus" %}{{ action_label }}</a>
+  {% endif %}
+</div>

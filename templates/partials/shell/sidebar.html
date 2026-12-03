@@ -1,0 +1,70 @@
+{% load static unisphere %}
+<div class="us-brand">
+  <a href="{{ us_space_url|default:'/' }}" class="us-brand-link" aria-label="UniSphere — {{ us_space_label|default:'Accueil' }}">
+    <img src="{% static 'img/logo-unisphere.png' %}" alt="" class="us-brand-logo" width="34" height="34">
+    <span class="us-brand-text">
+      <strong>UniSphere</strong>
+      <small>{{ us_space_label|default:"Campus numérique" }}</small>
+    </span>
+  </a>
+  <button type="button" class="us-collapse-btn" data-us-collapse aria-controls="app-sidebar" aria-expanded="true" aria-label="Réduire le menu" title="Réduire le menu">
+    {% icon "chevron-left" %}
+  </button>
+  <button type="button" class="us-close-btn" data-us-close aria-label="Fermer le menu">{% icon "close" %}</button>
+</div>
+
+<nav class="us-nav" aria-label="Navigation principale">
+  {% if us_space == "preview" %}
+    <p class="us-nav-title">Aperçu étudiant</p>
+    <ul class="us-nav-list">
+      {% if preview_course_url %}<li><a class="us-nav-link is-active" href="{{ preview_course_url }}" aria-current="page" data-tooltip="Aperçu du module">{% icon "eye" %}<span class="us-nav-label">Aperçu du module</span></a></li>{% endif %}
+      {% if preview_builder_url %}<li><a class="us-nav-link" href="{{ preview_builder_url }}" data-tooltip="Éditeur de module">{% icon "book" %}<span class="us-nav-label">Éditeur de module</span></a></li>{% endif %}
+      {% if preview_edit_url %}<li><a class="us-nav-link" href="{{ preview_edit_url }}" data-tooltip="Modifier">{% icon "edit" %}<span class="us-nav-label">Modifier</span></a></li>{% endif %}
+    </ul>
+    <p class="us-nav-title">Academic Studio</p>
+    <ul class="us-nav-list">
+      <li><a class="us-nav-link" href="{{ preview_back_url|default:'' }}{% if not preview_back_url %}{% url 'courses:back_course_list' %}{% endif %}" data-tooltip="Retour au Studio">{% icon "chevron-left" %}<span class="us-nav-label">Retour au Studio</span></a></li>
+      <li><a class="us-nav-link" href="{% url 'courses:back_course_list' %}" data-tooltip="Mes classes">{% icon "folder" %}<span class="us-nav-label">Mes classes</span></a></li>
+    </ul>
+  {% else %}
+    {% for section in us_nav %}
+    <p class="us-nav-title">{{ section.title }}</p>
+    <ul class="us-nav-list">
+      {% for it in section.items %}
+      <li>
+        <a class="us-nav-link{% if it.active %} is-active{% endif %}" href="{{ it.url }}"{% if it.active %} aria-current="page"{% endif %} data-tooltip="{{ it.label }}">
+          {% icon it.icon %}<span class="us-nav-label">{{ it.label }}</span>
+          {% if it.badge %}<span class="us-nav-badge" aria-label="{{ it.badge }} non lue{{ it.badge|pluralize }}">{{ it.badge }}</span>{% endif %}
+        </a>
+      </li>
+      {% endfor %}
+      {% if forloop.last %}
+        {% if us_space == "teacher" and is_admin %}
+        <li><a class="us-nav-link" href="{% url 'courses:admin_dashboard' %}" data-tooltip="Academic Control Center">{% icon "shield" %}<span class="us-nav-label">Control Center</span></a></li>
+        {% elif us_space == "admin" %}
+        <li><a class="us-nav-link" href="{% url 'courses:back_dashboard' %}" data-tooltip="Academic Studio">{% icon "folder" %}<span class="us-nav-label">Academic Studio</span></a></li>
+        <li><a class="us-nav-link" href="/admin/" data-tooltip="Django Admin" target="_blank" rel="noopener">{% icon "settings" %}<span class="us-nav-label">Django Admin</span></a></li>
+        {% endif %}
+      {% endif %}
+    </ul>
+    {% if forloop.first and us_quick_action %}
+    <p class="us-nav-title">Action rapide</p>
+    <a class="us-quick" href="{{ us_quick_action.url }}" data-tooltip="{{ us_quick_action.label }}"{% if us_quick_action.hint %} title="{{ us_quick_action.hint }}"{% endif %}>
+      {% icon "plus" %}<span class="us-nav-label">{{ us_quick_action.label }}</span>
+    </a>
+    {% endif %}
+    {% endfor %}
+  {% endif %}
+</nav>
+
+<a class="us-identity" href="{% url 'courses:profile' %}" data-tooltip="Profil">
+  {% if user_profile and user_profile.photo %}
+  <img class="us-avatar" src="{{ user_profile.photo.url }}" alt="">
+  {% else %}
+  <span class="us-avatar" aria-hidden="true">{{ user.first_name|default:user.username|slice:":1"|upper }}</span>
+  {% endif %}
+  <span class="us-identity-text">
+    <strong>{{ user.get_full_name|default:user.username }}</strong>
+    <small>{% if user_profile %}{{ user_profile.get_role_display }}{% if user_profile.academic_level %} · {{ user_profile.academic_level }}{% endif %}{% endif %}</small>
+  </span>
+</a>

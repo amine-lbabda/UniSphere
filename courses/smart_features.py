@@ -538,6 +538,7 @@ def maybe_issue_certificate(user, course: Course, progress: dict | None = None) 
     )
     Notification.objects.create(
         recipient=user,
+        kind=Notification.Kind.MILESTONE,
         title=f"Certificat — {course.code}",
         message=(
             f"Félicitations ! Vous avez obtenu le certificat de réussite pour "
@@ -584,6 +585,7 @@ def send_deadline_reminders(within_hours: int = 72) -> int:
                 continue
             Notification.objects.create(
                 recipient=enr.student,
+                kind=Notification.Kind.DEADLINE,
                 title=title,
                 message=(
                     f"{marker} Le quiz « {quiz.title} » est à rendre avant le {due_label}."

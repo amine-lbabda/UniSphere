@@ -8,13 +8,6 @@
 <a href="{% url 'courses:back_resource_create_standalone' %}" class="btn btn-primary btn-sm btn-glow">+ Ajouter une ressource</a>
 {% endblock %}
 
-{% block breadcrumbs %}
-<nav class="studio-crumbs" aria-label="Fil d’Ariane">
-  <a href="{% url 'courses:back_dashboard' %}">Tableau de bord</a>
-  <span aria-hidden="true">/</span>
-  <span aria-current="page">Bibliothèque de ressources</span>
-</nav>
-{% endblock %}
 
 {% block teacher_css %}
 <link rel="stylesheet" href="{% static 'css/studio-resources.css' %}">
