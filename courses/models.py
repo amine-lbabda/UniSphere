@@ -157,6 +157,14 @@ class Course(models.Model):
         blank=True,
         help_text="Texte libre : ce que ce module exige (compétences, cours, outils…).",
     )
+    required_courses = models.ManyToManyField(
+        "self",
+        symmetrical=False,
+        blank=True,
+        related_name="unlocks_courses",
+        verbose_name="Modules prérequis",
+        help_text="Modules structurés à réussir avant celui-ci.",
+    )
     is_visible = models.BooleanField(
         "Visible pour les étudiants",
         default=True,
@@ -184,6 +192,11 @@ class Course(models.Model):
                 n += 1
             self.slug = slug
         super().save(*args, **kwargs)
+        # Keep resources in the course's class when the class changes.
+        if self.pk:
+            self.resources.exclude(target_level=self.level).update(
+                target_level=self.level
+            )
 
     def get_absolute_url(self):
         return reverse("courses:front_detail", kwargs={"slug": self.slug})
@@ -290,6 +303,17 @@ class CourseChapter(models.Model):
     )
     title = models.CharField("Titre du chapitre", max_length=200)
     order = models.PositiveIntegerField("Ordre", default=0)
+    summary = models.TextField(
+        "Résumé du chapitre",
+        blank=True,
+        help_text="Résumé pédagogique (générable depuis les ressources liées).",
+    )
+    summary_by_level = models.JSONField(
+        "Résumés par niveau",
+        default=dict,
+        blank=True,
+        help_text="Ex. {\"1A\": \"…\", \"2A\": \"…\"} — explications adaptées.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -299,6 +323,14 @@ class CourseChapter(models.Model):
 
     def __str__(self):
         return f"{self.course.code} · {self.title}"
+
+    def summary_for_level(self, level_code):
+        """Return level-adapted summary when available, else the base summary."""
+        if level_code and isinstance(self.summary_by_level, dict):
+            text = (self.summary_by_level.get(level_code) or "").strip()
+            if text:
+                return text
+        return (self.summary or "").strip()
 
 
 class Resource(models.Model):
@@ -371,7 +403,8 @@ class Resource(models.Model):
         return f"{self.title} ({self.get_resource_type_display()})"
 
     def save(self, *args, **kwargs):
-        if not self.target_level and self.course_id:
+        # Class → Course → Resource: target_level mirrors the course's class.
+        if self.course_id:
             self.target_level = self.course.level
         super().save(*args, **kwargs)
 
@@ -472,6 +505,26 @@ class Quiz(models.Model):
     duration_minutes = models.PositiveIntegerField("Durée (min)", default=15)
     passing_score = models.PositiveIntegerField("Seuil de réussite (%)", default=60)
     is_published = models.BooleanField("Publié", default=False)
+    is_practice = models.BooleanField(
+        "Quiz d’entraînement",
+        default=False,
+        help_text="N’entre pas dans la note / progression officielle du module.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_quizzes",
+        verbose_name="Créé par",
+    )
+    generation_source = models.CharField(
+        "Source de génération",
+        max_length=20,
+        blank=True,
+        default="",
+        help_text="llm | heuristic | manual",
+    )
     due_date = models.DateTimeField("Échéance", null=True, blank=True)
     order = models.PositiveIntegerField("Ordre", default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -555,6 +608,183 @@ class QuizAttempt(models.Model):
         return f"{self.student} — {self.quiz.title} ({self.score}%)"
 
 
+class ExerciseSeries(models.Model):
+    """Série d’exercices liée à un chapitre (devoir à rendre)."""
+
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name="exercise_series",
+        verbose_name="Module",
+    )
+    chapter = models.ForeignKey(
+        CourseChapter,
+        on_delete=models.CASCADE,
+        related_name="exercise_series",
+        verbose_name="Chapitre",
+    )
+    title = models.CharField("Titre", max_length=200)
+    instructions = models.TextField(
+        "Consignes générales",
+        blank=True,
+        help_text="Consignes pour toute la série (format de rendu, critères, etc.).",
+    )
+    max_score = models.PositiveIntegerField("Note maximale", default=20)
+    is_published = models.BooleanField("Publiée aux étudiants", default=False)
+    generated_by_ai = models.BooleanField("Générée par IA", default=False)
+    generation_source = models.CharField(
+        "Source",
+        max_length=20,
+        blank=True,
+        default="",
+    )
+    due_date = models.DateTimeField("Échéance", null=True, blank=True)
+    order = models.PositiveIntegerField("Ordre", default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_exercise_series",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Série d’exercices"
+        verbose_name_plural = "Séries d’exercices"
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return f"{self.course.code} · {self.title}"
+
+
+class ExerciseItem(models.Model):
+    series = models.ForeignKey(
+        ExerciseSeries,
+        on_delete=models.CASCADE,
+        related_name="items",
+        verbose_name="Série",
+    )
+    title = models.CharField("Titre", max_length=200)
+    prompt = models.TextField("Énoncé")
+    hints = models.TextField("Indices / conseils", blank=True)
+    max_points = models.PositiveIntegerField("Points", default=5)
+    order = models.PositiveIntegerField("Ordre", default=0)
+
+    class Meta:
+        verbose_name = "Exercice"
+        verbose_name_plural = "Exercices"
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class ExerciseSubmission(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Brouillon"
+        SUBMITTED = "submitted", "Soumis"
+        GRADED = "graded", "Corrigé"
+        RETURNED = "returned", "À retravailler"
+
+    series = models.ForeignKey(
+        ExerciseSeries,
+        on_delete=models.CASCADE,
+        related_name="submissions",
+        verbose_name="Série",
+    )
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="exercise_submissions",
+        verbose_name="Étudiant",
+    )
+    text_answer = models.TextField("Réponse écrite", blank=True)
+    status = models.CharField(
+        "Statut",
+        max_length=20,
+        choices=Status.choices,
+        default=Status.DRAFT,
+    )
+    score = models.FloatField("Note", null=True, blank=True)
+    teacher_feedback = models.TextField("Remarques de l’enseignant", blank=True)
+    submitted_at = models.DateTimeField("Soumis le", null=True, blank=True)
+    graded_at = models.DateTimeField("Corrigé le", null=True, blank=True)
+    graded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="graded_exercise_submissions",
+        verbose_name="Corrigé par",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Rendu d’exercices"
+        verbose_name_plural = "Rendus d’exercices"
+        ordering = ["-updated_at"]
+        unique_together = [("series", "student")]
+
+    def __str__(self):
+        return f"{self.student} → {self.series.title} ({self.get_status_display()})"
+
+
+class ExerciseSubmissionFile(models.Model):
+    submission = models.ForeignKey(
+        ExerciseSubmission,
+        on_delete=models.CASCADE,
+        related_name="files",
+        verbose_name="Rendu",
+    )
+    file = models.FileField("Fichier", upload_to="exercise_submissions/%Y/%m/")
+    original_name = models.CharField("Nom original", max_length=255, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Fichier de rendu"
+        verbose_name_plural = "Fichiers de rendu"
+        ordering = ["uploaded_at"]
+
+    def __str__(self):
+        return self.original_name or self.file.name
+
+
+class Certificate(models.Model):
+    """Attestation de réussite générée automatiquement à la fin d’un module."""
+
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="certificates",
+        verbose_name="Étudiant",
+    )
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name="certificates",
+        verbose_name="Module",
+    )
+    code = models.CharField("Code de vérification", max_length=32, unique=True)
+    score_average = models.FloatField("Score moyen (%)", default=0)
+    progress_percent = models.PositiveIntegerField("Progression (%)", default=100)
+    issued_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Certificat"
+        verbose_name_plural = "Certificats"
+        ordering = ["-issued_at"]
+        unique_together = [("student", "course")]
+
+    def __str__(self):
+        return f"{self.course.code} · {self.student} · {self.code}"
+
+    def get_absolute_url(self):
+        return reverse("courses:student_certificate_detail", kwargs={"pk": self.pk})
+
+
 class Notification(models.Model):
     class Level(models.TextChoices):
         INFO = "info", "Info"
@@ -593,6 +823,59 @@ class Notification(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class TeacherProgramAssignment(models.Model):
+    """Admin assigns academic programmes (classes) to a teacher."""
+
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="program_assignments",
+        verbose_name="Enseignant",
+    )
+    program_code = models.CharField(
+        "Classe / parcours",
+        max_length=30,
+        choices=PROGRAM_CHOICES,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Affectation enseignant–classe"
+        verbose_name_plural = "Affectations enseignant–classe"
+        unique_together = ("teacher", "program_code")
+        ordering = ["program_code"]
+
+    def __str__(self):
+        return f"{self.teacher} → {self.program_code}"
+
+    @property
+    def program_label(self):
+        return PROGRAM_LABELS.get(self.program_code, self.program_code)
+
+
+def teacher_assigned_program_codes(user):
+    """
+    Programmes (classes) assigned to this teacher by admin.
+
+    TeacherProgramAssignment is the single source of truth: removing every
+    assignment really revokes access (legacy data is backfilled by
+    migration 0013, not derived from Course.level at runtime).
+    """
+    if not user or not user.is_authenticated:
+        return []
+    return list(
+        TeacherProgramAssignment.objects.filter(teacher=user)
+        .order_by("program_code")
+        .values_list("program_code", flat=True)
+    )
+
+
+def teacher_can_teach_program(user, program_code):
+    if not program_code:
+        return False
+    return program_code in teacher_assigned_program_codes(user)
 
 
 def sync_program_enrollments(course, *, notify=False, notify_callback=None):

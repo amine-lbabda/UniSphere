@@ -1,0 +1,65 @@
+{% extends "layouts/student.html" %}
+{% block title %}Assistant — {{ course.code }}{% endblock %}
+{% block page_title %}Assistant pédagogique{% endblock %}
+{% block page_sub %}{{ course.code }} · {{ course.title }}{% endblock %}
+{% block top_actions %}
+<a href="{{ course.get_absolute_url }}" class="btn btn-ghost btn-sm">← Module</a>
+{% endblock %}
+
+{% block content %}
+<section class="info-card reveal-up">
+  <h2 style="margin-top:0;">Posez une question sur ce cours</h2>
+  <p class="help">
+    L’assistant IA lit le contenu de <strong>{{ course.title }}</strong>
+    (chapitres, résumés, ressources) et rédige une réponse pour votre niveau
+    {{ course.get_level_display }}.
+  </p>
+
+  {% if not prereq.ok %}
+  <div class="alert alert-warning">
+    Prérequis manquants :
+    {% for c in prereq.missing %}<strong>{{ c.code }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}.
+  </div>
+  {% endif %}
+
+  <form method="post" class="form-card" style="box-shadow:none;border:0;padding:0;max-width:none;">
+    {% csrf_token %}
+    <div class="form-group">
+      <label for="id_question">Votre question</label>
+      <textarea class="form-control" id="id_question" name="question" rows="3" required placeholder="Ex. Qu’est-ce qu’une variable ? Quels documents lire en premier ?">{{ question }}</textarea>
+    </div>
+    <button type="submit" class="desk-btn desk-btn-primary">Demander à l’assistant</button>
+  </form>
+</section>
+
+{% if answer %}
+<section class="info-card reveal-up" style="margin-top:1.25rem;">
+  <h3 style="margin-top:0;">Réponse{% if engine == "llm" %} <small style="font-weight:500;color:#047857;">· IA</small>{% elif engine == "heuristic" %} <small style="font-weight:500;color:#b45309;">· secours local</small>{% endif %}</h3>
+  <pre style="white-space:pre-wrap;font-family:inherit;margin:0;">{{ answer }}</pre>
+  {% if sources %}
+  <h4 style="margin-top:1rem;">Ressources du module</h4>
+  <ul>
+    {% for s in sources %}
+    <li>{{ s.title }} · {{ s.type }}{% if s.chapter %} · {{ s.chapter }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if chapters %}
+<section class="info-card reveal-up" style="margin-top:1.25rem;">
+  <h3 style="margin-top:0;">Résumés de chapitres (adaptés à votre niveau)</h3>
+  {% for row in chapters %}
+  <article style="margin-bottom:1rem;">
+    <h4 style="margin:0 0 0.35rem;">{{ row.chapter.title }}</h4>
+    {% if row.summary %}
+    <p style="white-space:pre-line;margin:0;color:var(--desk-muted,#64748b);">{{ row.summary }}</p>
+    {% else %}
+    <p class="help" style="margin:0;">Pas encore de résumé — l’enseignant peut le générer depuis le Course Builder.</p>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

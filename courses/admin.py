@@ -2,17 +2,30 @@ from django.contrib import admin
 
 from .models import (
     Category,
+    Certificate,
     Choice,
     Course,
     CourseChapter,
     Enrollment,
+    ExerciseItem,
+    ExerciseSeries,
+    ExerciseSubmission,
+    ExerciseSubmissionFile,
     Notification,
     Question,
     Quiz,
     QuizAttempt,
     Resource,
+    TeacherProgramAssignment,
     UserProfile,
 )
+
+
+@admin.register(TeacherProgramAssignment)
+class TeacherProgramAssignmentAdmin(admin.ModelAdmin):
+    list_display = ("teacher", "program_code", "created_at")
+    list_filter = ("program_code",)
+    search_fields = ("teacher__username", "teacher__email", "program_code")
 
 
 @admin.register(UserProfile)
@@ -44,7 +57,16 @@ class CourseAdmin(admin.ModelAdmin):
     list_filter = ("status", "level", "category")
     search_fields = ("title", "code", "description")
     prepopulated_fields = {"slug": ("title",)}
+    filter_horizontal = ("required_courses",)
     inlines = [CourseChapterInline, ResourceInline]
+
+
+@admin.register(Certificate)
+class CertificateAdmin(admin.ModelAdmin):
+    list_display = ("code", "student", "course", "score_average", "issued_at")
+    list_filter = ("course__level", "issued_at")
+    search_fields = ("code", "student__username", "course__code", "course__title")
+    readonly_fields = ("code", "issued_at")
 
 
 @admin.register(CourseChapter)
@@ -93,11 +115,44 @@ class QuizAdmin(admin.ModelAdmin):
         "chapter",
         "order",
         "is_published",
+        "is_practice",
         "passing_score",
         "due_date",
     )
-    list_filter = ("is_published", "course")
+    list_filter = ("is_published", "is_practice", "course")
     inlines = [QuestionInline]
+
+
+class ExerciseItemInline(admin.StackedInline):
+    model = ExerciseItem
+    extra = 0
+
+
+@admin.register(ExerciseSeries)
+class ExerciseSeriesAdmin(admin.ModelAdmin):
+    list_display = (
+        "title",
+        "course",
+        "chapter",
+        "is_published",
+        "max_score",
+        "generated_by_ai",
+    )
+    list_filter = ("is_published", "generated_by_ai", "course")
+    inlines = [ExerciseItemInline]
+
+
+class ExerciseSubmissionFileInline(admin.TabularInline):
+    model = ExerciseSubmissionFile
+    extra = 0
+
+
+@admin.register(ExerciseSubmission)
+class ExerciseSubmissionAdmin(admin.ModelAdmin):
+    list_display = ("student", "series", "status", "score", "submitted_at", "graded_at")
+    list_filter = ("status", "series__course")
+    search_fields = ("student__username", "series__title")
+    inlines = [ExerciseSubmissionFileInline]
 
 
 @admin.register(Question)

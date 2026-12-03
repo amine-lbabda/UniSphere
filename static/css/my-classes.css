@@ -1,0 +1,242 @@
+/* Teacher — My Classes hierarchy */
+
+.mc-view {
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+.mc-view.is-hidden {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.mc-view.is-active {
+  opacity: 1;
+  transform: none;
+}
+
+.mc-search-bar {
+  margin-bottom: 1.1rem;
+  max-width: 360px;
+}
+
+.mc-class-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1rem;
+}
+
+.mc-class-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.35rem 1.2rem 1.15rem;
+  border-radius: 20px;
+  text-decoration: none;
+  color: inherit;
+  background: var(--studio-card, #fff);
+  border: 1px solid rgba(30, 41, 59, 0.08);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.mc-class-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: linear-gradient(180deg, #5b5ce2, #06b6d4);
+}
+.mc-class-card[data-accent="2"]::before { background: linear-gradient(180deg, #7c3aed, #a78bfa); }
+.mc-class-card[data-accent="3"]::before { background: linear-gradient(180deg, #0891b2, #22d3ee); }
+.mc-class-card[data-accent="4"]::before { background: linear-gradient(180deg, #059669, #34d399); }
+.mc-class-card[data-accent="5"]::before { background: linear-gradient(180deg, #d97706, #fbbf24); }
+.mc-class-card[data-accent="6"]::before { background: linear-gradient(180deg, #e11d48, #fb7185); }
+
+.mc-class-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 20px 40px rgba(91, 92, 226, 0.16);
+  border-color: rgba(91, 92, 226, 0.22);
+}
+.mc-class-card:focus-visible {
+  outline: 2px solid #5b5ce2;
+  outline-offset: 3px;
+}
+
+.mc-class-ico {
+  font-size: 1.75rem;
+  line-height: 1;
+  transition: transform 0.25s ease;
+  display: inline-block;
+  width: fit-content;
+}
+.mc-class-card:hover .mc-class-ico {
+  transform: translateY(-2px) scale(1.08);
+}
+
+.mc-class-code {
+  margin: 0.35rem 0 0;
+  font-family: var(--studio-display, Georgia, serif);
+  font-size: 1.55rem;
+  letter-spacing: -0.03em;
+  color: var(--studio-text, #1e293b);
+}
+.mc-class-label {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--studio-muted, #64748b);
+  line-height: 1.35;
+}
+.mc-class-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.65rem;
+  font-size: 0.8rem;
+  color: var(--studio-muted, #64748b);
+}
+.mc-class-meta strong {
+  color: var(--studio-text, #1e293b);
+  font-weight: 700;
+}
+.mc-class-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+  font-size: 0.72rem;
+  color: var(--studio-muted, #64748b);
+}
+.mc-class-stats span {
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(91, 92, 226, 0.06);
+}
+.mc-class-cta {
+  margin-top: auto;
+  padding-top: 0.85rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #5b5ce2;
+  opacity: 0.75;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.mc-class-card:hover .mc-class-cta {
+  opacity: 1;
+  transform: translateX(3px);
+}
+
+.mc-class-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(91, 92, 226, 0.1), rgba(6, 182, 212, 0.08));
+  border: 1px solid rgba(91, 92, 226, 0.14);
+}
+.mc-page-kicker {
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #5b5ce2;
+}
+.mc-class-banner h2 {
+  margin: 0.2rem 0;
+  font-family: var(--studio-display, Georgia, serif);
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+}
+.mc-class-banner p {
+  margin: 0;
+  color: var(--studio-muted, #64748b);
+  font-size: 0.88rem;
+}
+
+.mc-add-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 220px;
+  padding: 1.5rem;
+  border-radius: 20px;
+  border: 2px dashed rgba(91, 92, 226, 0.35);
+  background: rgba(91, 92, 226, 0.04);
+  text-decoration: none;
+  color: var(--studio-text, #1e293b);
+  text-align: center;
+  transition: transform 0.22s, background 0.22s, border-color 0.22s, box-shadow 0.22s;
+}
+.mc-add-card:hover {
+  transform: translateY(-4px);
+  background: rgba(91, 92, 226, 0.1);
+  border-color: rgba(91, 92, 226, 0.55);
+  box-shadow: 0 14px 28px rgba(91, 92, 226, 0.12);
+}
+.mc-add-plus {
+  font-size: 2rem;
+  line-height: 1;
+  color: #5b5ce2;
+  font-weight: 300;
+}
+.mc-add-card strong {
+  font-size: 1.05rem;
+}
+.mc-add-card span:last-child {
+  font-size: 0.8rem;
+  color: var(--studio-muted, #64748b);
+}
+
+.mc-cover-1 { background: linear-gradient(145deg, #5b5ce2, #4338ca); }
+.mc-cover-2 { background: linear-gradient(145deg, #0891b2, #0e7490); }
+.mc-cover-3 { background: linear-gradient(145deg, #059669, #047857); }
+.mc-cover-4 { background: linear-gradient(145deg, #d97706, #b45309); }
+.mc-cover-5 { background: linear-gradient(145deg, #7c3aed, #6d28d9); }
+.studio-course-card:nth-child(6n+1) .studio-course-cover:not([style*="url"]) { background: linear-gradient(145deg, #5b5ce2, #4338ca); }
+.studio-course-card:nth-child(6n+2) .studio-course-cover:not([style*="url"]) { background: linear-gradient(145deg, #0891b2, #0e7490); }
+.studio-course-card:nth-child(6n+3) .studio-course-cover:not([style*="url"]) { background: linear-gradient(145deg, #059669, #047857); }
+.studio-course-card:nth-child(6n+4) .studio-course-cover:not([style*="url"]) { background: linear-gradient(145deg, #d97706, #b45309); }
+.studio-course-card:nth-child(6n+5) .studio-course-cover:not([style*="url"]) { background: linear-gradient(145deg, #7c3aed, #6d28d9); }
+.studio-course-card:nth-child(6n) .studio-course-cover:not([style*="url"]) { background: linear-gradient(145deg, #e11d48, #be123c); }
+
+.space-teacher.theme-study .mc-class-card,
+.space-teacher.theme-study .mc-class-banner,
+.space-teacher.theme-study .mc-add-card {
+  background: #111827;
+  border-color: rgba(148, 163, 184, 0.12);
+  color: #e2e8f0;
+}
+.space-teacher.theme-study .mc-class-code,
+.space-teacher.theme-study .mc-class-banner h2 {
+  color: #f8fafc;
+}
+.space-teacher.theme-study .mc-class-stats span {
+  background: rgba(99, 102, 241, 0.15);
+}
+
+@media (max-width: 700px) {
+  .mc-class-grid {
+    grid-template-columns: 1fr;
+  }
+  .mc-class-banner {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-view,
+  .mc-class-card,
+  .mc-class-ico,
+  .mc-add-card {
+    transition: none !important;
+  }
+}

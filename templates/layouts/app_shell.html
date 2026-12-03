@@ -14,6 +14,7 @@
   {% block pre_shell %}{% endblock %}
   <div class="app-shell" id="app-shell">
     <aside class="app-sidebar" id="app-sidebar">
+      {% block brand %}
       <a href="{% block brand_url %}{% url 'courses:front_home' %}{% endblock %}" class="app-brand">
         <img src="{% static 'img/logo-unisphere.png' %}" alt="UniSphere">
         <div>
@@ -21,18 +22,25 @@
           <small>{% block space_label %}Espace{% endblock %}</small>
         </div>
       </a>
+      {% endblock %}
       <nav class="app-side-nav" aria-label="Navigation principale">
         {% block sidebar %}{% endblock %}
       </nav>
+      {% block sidebar_foot %}
       <div class="app-side-foot">
         <div class="app-user-chip">
-          <div class="app-avatar">{{ user.username|slice:":1"|upper }}</div>
+          {% if user_profile and user_profile.photo %}
+          <img class="app-avatar app-avatar-img" src="{{ user_profile.photo.url }}" alt="">
+          {% else %}
+          <div class="app-avatar" aria-hidden="true">{{ user.first_name|default:user.username|slice:":1"|upper }}</div>
+          {% endif %}
           <div>
             <strong>{{ user.get_full_name|default:user.username }}</strong>
             <small>{% if user_profile %}{{ user_profile.get_role_display }}{% endif %}</small>
           </div>
         </div>
       </div>
+      {% endblock %}
     </aside>
 
     <div class="app-main">
@@ -64,6 +72,7 @@
       {% endif %}
 
       <div class="app-content">
+        {% block breadcrumbs %}{% endblock %}
         {% block content %}{% endblock %}
       </div>
     </div>

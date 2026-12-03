@@ -1,0 +1,74 @@
+{% extends "layouts/teacher.html" %}
+{% block title %}{{ series.title }} — Academic Studio{% endblock %}
+{% block page_title %}Série d’exercices{% endblock %}
+{% block page_sub %}{{ course.code }} · {{ chapter.title }}{% endblock %}
+{% block studio_actions %}
+<a href="{% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-ghost btn-sm">← Chapitre</a>
+<form method="post" action="{% url 'courses:back_series_toggle_publish' series.pk %}" style="display:inline;">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-primary btn-sm">{% if series.is_published %}Dépublier{% else %}Publier aux étudiants{% endif %}</button>
+</form>
+<a href="{% url 'courses:back_course_submissions' course.pk %}" class="btn btn-secondary btn-sm">Tous les rendus</a>
+{% endblock %}
+
+{% block content %}
+<section class="info-card reveal">
+  <h2 style="margin-top:0;">{{ series.title }}</h2>
+  <p>
+    Chapitre <strong>{{ chapter.title }}</strong>
+    · Note max <strong>{{ series.max_score }}</strong>
+    · {% if series.is_published %}<span style="color:#047857;">Publiée</span>{% else %}<span style="color:#b45309;">Brouillon</span>{% endif %}
+    · Source {{ series.generation_source|default:"manual" }}
+  </p>
+  {% if series.instructions %}
+  <p style="white-space:pre-line;">{{ series.instructions }}</p>
+  {% endif %}
+</section>
+
+<section class="info-card reveal" style="margin-top:1rem;">
+  <h3 class="mod-section-title" style="margin-top:0;">Exercices</h3>
+  {% for item in items %}
+  <div style="padding:0.75rem 0;border-bottom:1px solid rgba(30,41,59,.08);">
+    <strong>{{ forloop.counter }}. {{ item.title }}</strong> · {{ item.max_points }} pts
+    <p style="white-space:pre-line;margin:0.35rem 0 0;color:#334155;">{{ item.prompt }}</p>
+    {% if item.hints %}<p class="help" style="margin:0.35rem 0 0;">Indices : {{ item.hints }}</p>{% endif %}
+  </div>
+  {% empty %}
+  <p>Aucun exercice.</p>
+  {% endfor %}
+</section>
+
+<section class="info-card reveal" style="margin-top:1rem;">
+  <h3 class="mod-section-title" style="margin-top:0;">Rendus étudiants</h3>
+  {% if submissions %}
+  <div class="table-wrap" style="margin:0;">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Étudiant</th>
+          <th>Statut</th>
+          <th>Note</th>
+          <th>Soumis</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in submissions %}
+        <tr>
+          <td>{{ s.student.get_full_name|default:s.student.username }}</td>
+          <td>{{ s.get_status_display }}</td>
+          <td>{% if s.score is not None %}{{ s.score }}/{{ series.max_score }}{% else %}—{% endif %}</td>
+          <td>{% if s.submitted_at %}{{ s.submitted_at|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
+          <td class="actions">
+            <a href="{% url 'courses:back_submission_grade' s.pk %}" class="btn btn-sm btn-primary">Corriger</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>Aucun rendu pour l’instant.</p>
+  {% endif %}
+</section>
+{% endblock %}

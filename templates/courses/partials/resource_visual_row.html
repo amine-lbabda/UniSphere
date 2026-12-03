@@ -1,4 +1,5 @@
-<div class="resource-visual">
+<div class="resource-visual {% if r.url or r.file %}is-openable{% endif %}" {% if step_n %}data-step="{{ step_n }}"{% endif %}>
+  {% if step_n %}<span class="resource-step" aria-hidden="true">{{ step_n }}</span>{% endif %}
   <div class="resource-visual-ico {{ r.resource_type }}" aria-hidden="true">
     {% if r.resource_type == "pdf" %}PDF
     {% elif r.resource_type == "video" %}▶
@@ -11,9 +12,11 @@
   </div>
   <div class="resource-visual-actions">
     {% if r.url %}
-    <a href="{{ r.url }}" target="_blank" rel="noopener" class="desk-btn desk-btn-ghost">Ouvrir</a>
+    <a href="{{ r.url }}" target="_blank" rel="noopener" class="desk-btn desk-btn-primary">Ouvrir</a>
     {% elif r.file %}
-    <a href="{{ r.file.url }}" target="_blank" class="desk-btn desk-btn-ghost">Télécharger</a>
+    <a href="{{ r.file.url }}" target="_blank" class="desk-btn desk-btn-primary">Ouvrir / Télécharger</a>
+    {% else %}
+    <span class="help">Lien indisponible</span>
     {% endif %}
   </div>
 </div>

@@ -30,11 +30,12 @@ from .models import (
     Quiz,
     QuizAttempt,
     Resource,
+    TeacherProgramAssignment,
     UserProfile,
     make_course_available_to_program,
     sync_program_enrollments,
 )
-from .programs import PROGRAM_GROUPS, dept_levels_by_category_id
+from .programs import PROGRAM_CHOICES, PROGRAM_GROUPS, PROGRAM_LABELS, dept_levels_by_category_id
 from .roles import admin_required
 
 
@@ -234,11 +235,54 @@ def admin_user_detail(request, pk):
     User = get_user_model()
     user = get_object_or_404(User.objects.select_related("profile"), pk=pk)
     profile, _ = UserProfile.objects.get_or_create(user=user)
+    assigned = set(
+        TeacherProgramAssignment.objects.filter(teacher=user).values_list(
+            "program_code", flat=True
+        )
+    )
     return render(
         request,
         "courses/admin/user_detail.html",
-        {"edit_user": user, "profile": profile},
+        {
+            "edit_user": user,
+            "profile": profile,
+            "program_choices": PROGRAM_CHOICES,
+            "assigned_programs": assigned,
+            "program_labels": PROGRAM_LABELS,
+        },
     )
+
+
+@login_required
+@admin_required
+@require_POST
+def admin_user_assign_programs(request, pk):
+    """Assign academic classes (programmes) to a teacher."""
+    User = get_user_model()
+    user = get_object_or_404(User.objects.select_related("profile"), pk=pk)
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+    if profile.role not in (UserProfile.Role.TEACHER, UserProfile.Role.ADMIN) and not user.is_superuser:
+        messages.error(request, "Seuls les enseignants peuvent recevoir des classes.")
+        return redirect("courses:admin_user_detail", pk=pk)
+
+    valid = {code for code, _ in PROGRAM_CHOICES}
+    selected = [
+        code
+        for code in request.POST.getlist("programs")
+        if code in valid
+    ]
+    TeacherProgramAssignment.objects.filter(teacher=user).exclude(
+        program_code__in=selected
+    ).delete()
+    for code in selected:
+        TeacherProgramAssignment.objects.get_or_create(
+            teacher=user, program_code=code
+        )
+    messages.success(
+        request,
+        f"{len(selected)} classe(s) affectée(s) à {user.get_full_name() or user.username}.",
+    )
+    return redirect("courses:admin_user_detail", pk=pk)
 
 
 @login_required
@@ -342,6 +386,7 @@ def admin_course_create(request):
             if course.status == Course.Status.PUBLISHED and not course.published_at:
                 course.published_at = timezone.now()
             course.save()
+            form.save_m2m()
             newly = make_course_available_to_program(course)
             if course.is_student_accessible:
                 messages.success(
@@ -386,6 +431,7 @@ def admin_course_edit(request, pk):
             if course.status == Course.Status.PUBLISHED and not course.published_at:
                 course.published_at = timezone.now()
             course.save()
+            form.save_m2m()
             newly = make_course_available_to_program(course)
             if newly:
                 messages.success(

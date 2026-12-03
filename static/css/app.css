@@ -107,6 +107,11 @@
   background: linear-gradient(135deg, #22b8cf, #845ef7);
   display: grid; place-items: center; font-weight: 700;
 }
+.app-avatar-img {
+  object-fit: cover;
+  padding: 0;
+  background: transparent;
+}
 .app-user-chip strong { display: block; font-size: 0.88rem; }
 .app-user-chip small { opacity: 0.65; font-size: 0.75rem; }
 

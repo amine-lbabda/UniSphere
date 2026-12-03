@@ -7,6 +7,8 @@
 
   const toggle = document.getElementById("studio-nav-toggle");
   const backdrop = document.getElementById("studio-nav-backdrop");
+  const collapseBtn = document.getElementById("studio-collapse-btn");
+  const COLLAPSE_KEY = "unisphere.studio.sidebarCollapsed";
 
   function setNav(open) {
     document.body.classList.toggle("nav-open", open);
@@ -20,6 +22,39 @@
   document.querySelectorAll(".app-side-nav a").forEach((a) => {
     a.addEventListener("click", () => setNav(false));
   });
+
+  function setCollapsed(collapsed) {
+    if (!document.body.classList.contains("space-teacher")) return;
+    document.body.classList.toggle("sidebar-collapsed", collapsed);
+    if (collapseBtn) {
+      collapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      collapseBtn.setAttribute(
+        "aria-label",
+        collapsed ? "Agrandir le menu" : "Réduire le menu"
+      );
+      collapseBtn.title = collapsed ? "Agrandir le menu" : "Réduire le menu";
+    }
+    try {
+      localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
+  if (collapseBtn && document.body.classList.contains("space-teacher")) {
+    let initial = false;
+    try {
+      initial = localStorage.getItem(COLLAPSE_KEY) === "1";
+    } catch (_) {
+      initial = false;
+    }
+    // Never start collapsed on mobile drawer
+    if (window.matchMedia("(max-width: 860px)").matches) initial = false;
+    setCollapsed(initial);
+    collapseBtn.addEventListener("click", () => {
+      setCollapsed(!document.body.classList.contains("sidebar-collapsed"));
+    });
+  }
 
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const blobs = document.querySelectorAll(".living-bg span");

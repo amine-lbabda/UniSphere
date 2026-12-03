@@ -1,0 +1,72 @@
+{% extends "layouts/student.html" %}
+{% block title %}Certificat {{ certificate.course.code }} — UniSphere{% endblock %}
+{% block page_title %}Certificat{% endblock %}
+{% block page_sub %}{{ certificate.course.title }}{% endblock %}
+{% block top_actions %}
+<button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Imprimer / PDF</button>
+<a href="{% url 'courses:student_certificates' %}" class="btn btn-ghost btn-sm">← Certificats</a>
+{% endblock %}
+
+{% block content %}
+<article class="certificate-sheet reveal-up">
+  <p class="certificate-kicker">UniSphere · Academic Certificate</p>
+  <h1>Attestation de réussite</h1>
+  <p class="certificate-lead">
+    Ceci certifie que
+    <strong>{{ certificate.student.get_full_name|default:certificate.student.username }}</strong>
+    a complété avec succès le module
+  </p>
+  <h2>{{ certificate.course.code }} — {{ certificate.course.title }}</h2>
+  <p>
+    Parcours {{ certificate.course.get_level_display }}
+    · Progression {{ certificate.progress_percent }}%
+    · Score moyen {{ certificate.score_average }}%
+  </p>
+  <p>
+    Enseignant :
+    {{ certificate.course.instructor.get_full_name|default:certificate.course.instructor.username }}
+  </p>
+  <p class="certificate-meta">
+    Émis le {{ certificate.issued_at|date:"d F Y" }}
+    · Code de vérification <code>{{ certificate.code }}</code>
+  </p>
+</article>
+
+<style>
+.certificate-sheet {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2.5rem 2rem;
+  border: 1px solid rgba(30,41,59,0.12);
+  border-radius: 20px;
+  background:
+    linear-gradient(180deg, rgba(91,92,226,0.06), transparent 35%),
+    #fff;
+  text-align: center;
+  box-shadow: 0 16px 40px rgba(15,23,42,0.06);
+}
+.certificate-kicker {
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #5b5ce2;
+}
+.certificate-sheet h1 {
+  font-family: Georgia, serif;
+  font-size: 2rem;
+  margin: 0.5rem 0 1rem;
+}
+.certificate-sheet h2 {
+  font-size: 1.25rem;
+  margin: 0.75rem 0 1rem;
+}
+.certificate-lead { color: #64748b; }
+.certificate-meta { margin-top: 1.75rem; color: #64748b; font-size: 0.9rem; }
+@media print {
+  .app-sidebar, .app-topbar, .living-bg, .desk-nav-toggle { display: none !important; }
+  .app-shell { display: block !important; }
+  .certificate-sheet { box-shadow: none; border-color: #111; }
+}
+</style>
+{% endblock %}

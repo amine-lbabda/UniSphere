@@ -2,7 +2,16 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
-from .models import Category, Choice, Course, Question, Quiz, Resource, UserProfile
+from .models import (
+    Category,
+    Choice,
+    Course,
+    CourseChapter,
+    Question,
+    Quiz,
+    Resource,
+    UserProfile,
+)
 from .roles import get_profile
 from .programs import (
     DEPARTMENT_SLUGS,
@@ -36,6 +45,7 @@ class CourseForm(forms.ModelForm):
             "is_visible",
             "level",
             "duration_hours",
+            "required_courses",
             "prerequisites",
         ]
         widgets = {
@@ -51,6 +61,7 @@ class CourseForm(forms.ModelForm):
                     "placeholder": "Ex. Bases d’algorithmique, INF101, notions de maths…",
                 }
             ),
+            "required_courses": forms.SelectMultiple(attrs={"size": 6}),
             "duration_hours": forms.NumberInput(attrs={"min": 1}),
             "level": forms.Select(),
             "category": forms.Select(attrs={"id": "id_category"}),
@@ -58,7 +69,8 @@ class CourseForm(forms.ModelForm):
         labels = {
             "category": "Département",
             "level": "Niveau destiné",
-            "prerequisites": "Prérequis (texte libre)",
+            "required_courses": "Modules prérequis",
+            "prerequisites": "Prérequis (notes libres)",
             "is_visible": "Visible pour les étudiants",
         }
         help_texts = {
@@ -68,10 +80,12 @@ class CourseForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         user = kwargs.pop("user", None)
         include_instructor = kwargs.pop("include_instructor", False)
+        locked_level = kwargs.pop("locked_level", None)
         ensure_departments()
         super().__init__(*args, **kwargs)
         self._user = user
         self._include_instructor = include_instructor
+        self._locked_level = locked_level
 
         # Uniquement les 4 départements officiels (ordre fixe)
         from django.db.models import Case, IntegerField, When
@@ -111,12 +125,45 @@ class CourseForm(forms.ModelForm):
             "Tous les étudiants de ce parcours verront le module dès qu’il est visible."
         )
         self.fields["level"].widget.attrs["id"] = "id_level"
+
+        # Restrict teacher to assigned programmes (admin course form bypasses via include_instructor)
+        from .models import teacher_assigned_program_codes
+        from .programs import PROGRAM_LABELS
+
+        if user and not include_instructor:
+            assigned = set(teacher_assigned_program_codes(user))
+            if locked_level:
+                label = PROGRAM_LABELS.get(locked_level, locked_level)
+                self.fields["level"].choices = [(locked_level, label)]
+                self.fields["level"].initial = locked_level
+                self.initial["level"] = locked_level
+                self.fields["level"].disabled = True
+            elif assigned:
+                filtered = [
+                    (c, lab)
+                    for c, lab in self.fields["level"].choices
+                    if c and c in assigned
+                ]
+                self.fields["level"].choices = filtered or [
+                    ("", "Aucune classe affectée — contactez l’admin")
+                ]
+
         # Nouveau module : publié par défaut pour que la classe cible le voie immédiatement
         if not self.instance.pk and "status" not in self.data:
             self.fields["status"].initial = Course.Status.PUBLISHED
         self.fields["prerequisites"].required = False
         self.fields["prerequisites"].help_text = (
-            "Indiquez librement ce que ce module exige — pas de liste fermée."
+            "Notes libres (compétences, outils…). Les modules structurés se choisissent ci-dessus."
+        )
+        self.fields["required_courses"].required = False
+        req_qs = Course.objects.all().order_by("code")
+        if self.instance and self.instance.pk:
+            req_qs = req_qs.exclude(pk=self.instance.pk)
+        if user and not include_instructor:
+            req_qs = req_qs.filter(instructor=user)
+        self.fields["required_courses"].queryset = req_qs
+        self.fields["required_courses"].help_text = (
+            "Sélectionnez les modules à réussir avant d’accéder pleinement à celui-ci."
         )
         if include_instructor:
             from django.db.models import Q
@@ -145,13 +192,34 @@ class CourseForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         category = cleaned.get("category")
-        level = cleaned.get("level")
+        level = cleaned.get("level") or self._locked_level
+        if self._locked_level:
+            cleaned["level"] = self._locked_level
+            level = self._locked_level
         if category and level:
             allowed = {c for c, _ in programs_for_department(category.slug)}
             if level not in allowed:
                 self.add_error(
                     "level",
                     "Ce niveau ne correspond pas au département sélectionné.",
+                )
+        from .models import teacher_can_teach_program
+
+        if self._user and not self._include_instructor and level:
+            if not teacher_can_teach_program(self._user, level):
+                self.add_error(
+                    "level",
+                    "Cette classe ne vous a pas été affectée par l’administrateur.",
+                )
+        # Admin form: the chosen teacher must already be assigned to this class.
+        instructor = cleaned.get("instructor")
+        if self._include_instructor and instructor and level:
+            if not teacher_can_teach_program(instructor, level):
+                name = instructor.get_full_name() or instructor.username
+                self.add_error(
+                    "level",
+                    f"{name} n’est pas affecté(e) à la classe {level}. "
+                    "Affectez d’abord la classe depuis sa fiche utilisateur.",
                 )
         return cleaned
 
@@ -165,6 +233,7 @@ class ResourceForm(forms.ModelForm):
             "description",
             "file",
             "url",
+            "chapter",
             "target_level",
             "order",
             "is_required",
@@ -181,18 +250,22 @@ class ResourceForm(forms.ModelForm):
                 attrs={"type": "datetime-local"},
                 format="%Y-%m-%dT%H:%M",
             ),
+            "chapter": forms.Select(),
         }
         labels = {
             "target_level": "Target programme",
             "is_visible": "Visible to students",
             "scheduled_at": "Scheduled publication",
+            "chapter": "Chapter",
         }
 
     def __init__(self, *args, **kwargs):
         course = kwargs.pop("course", None)
         include_course = kwargs.pop("include_course", False)
         user = kwargs.pop("user", None)
+        chapter = kwargs.pop("chapter", None)
         super().__init__(*args, **kwargs)
+        self._course = course
         self.fields["target_level"].choices = PROGRAM_GROUPS
         self.fields["target_level"].required = True
         self.fields["scheduled_at"].required = False
@@ -201,6 +274,17 @@ class ResourceForm(forms.ModelForm):
             "%Y-%m-%d %H:%M:%S",
             "%Y-%m-%d %H:%M",
         ]
+        # Chapter selector scoped to this course (optional)
+        chapter_qs = CourseChapter.objects.none()
+        if course is not None:
+            chapter_qs = course.chapters.order_by("order", "id")
+        elif self.instance and self.instance.pk and self.instance.course_id:
+            chapter_qs = self.instance.course.chapters.order_by("order", "id")
+        self.fields["chapter"].queryset = chapter_qs
+        self.fields["chapter"].required = False
+        self.fields["chapter"].empty_label = "— Unassigned —"
+        if chapter is not None and not self.is_bound:
+            self.initial["chapter"] = getattr(chapter, "pk", chapter)
         if include_course:
             qs = Course.objects.select_related("instructor").order_by("code")
             if user is not None:
@@ -215,6 +299,18 @@ class ResourceForm(forms.ModelForm):
                 self.fields["course"].initial = course.pk
             elif self.instance and self.instance.pk:
                 self.fields["course"].initial = self.instance.course_id
+            # On POST / initial course: refresh chapter choices for selected course
+            selected_course = course
+            raw_course = self.data.get("course") if self.is_bound else None
+            if raw_course:
+                try:
+                    selected_course = qs.filter(pk=int(raw_course)).first() or selected_course
+                except (TypeError, ValueError):
+                    pass
+            if selected_course is not None:
+                self.fields["chapter"].queryset = selected_course.chapters.order_by(
+                    "order", "id"
+                )
         if course and not self.initial.get("target_level") and not self.instance.pk:
             self.initial["target_level"] = course.level
         elif self.instance and self.instance.pk and not self.instance.target_level and course:
@@ -254,6 +350,17 @@ class ResourceForm(forms.ModelForm):
                 )
         if not cleaned.get("target_level"):
             self.add_error("target_level", "Choose the target programme.")
+        # A resource lives in its course, so it targets the course's class.
+        course = cleaned.get("course") or self._course
+        if course is None and self.instance.course_id:
+            course = self.instance.course
+        target = cleaned.get("target_level")
+        if course is not None and target and target != course.level:
+            self.add_error(
+                "target_level",
+                f"This resource belongs to {course.code}, which is taught "
+                f"in {course.get_level_display()}. Choose that class.",
+            )
         # Visibility mode from Studio UI radios
         mode = (self.data.get("publish_mode") or "").strip()
         scheduled_at = cleaned.get("scheduled_at")
@@ -300,6 +407,17 @@ class CourseFilterForm(forms.Form):
         choices=[("", "Tous les statuts")] + list(Course.Status.choices),
         widget=forms.Select(attrs={"class": "form-control"}),
     )
+    sort = forms.ChoiceField(
+        required=False,
+        choices=[
+            ("recent", "Plus récents"),
+            ("title", "Titre A→Z"),
+            ("code", "Code"),
+            ("hours", "Volume horaire"),
+        ],
+        widget=forms.Select(attrs={"class": "form-control"}),
+        label="Tri",
+    )
 
     def __init__(self, *args, **kwargs):
         from django.db.models import Case, IntegerField, When
@@ -319,6 +437,7 @@ class CourseFilterForm(forms.Form):
         self.fields["level"].choices = [("", "Tous les parcours")] + [
             (group, opts) for group, opts in PROGRAM_GROUPS
         ]
+        self.fields["sort"].initial = "recent"
 
 
 class UniSphereLoginForm(AuthenticationForm):
@@ -338,7 +457,9 @@ class UniSphereLoginForm(AuthenticationForm):
     error_messages = {
         **AuthenticationForm.error_messages,
         "invalid_login": (
-            "Identifiant ou mot de passe incorrect. Vérifiez vos informations."
+            "Identifiant ou mot de passe incorrect. "
+            "Vérifiez aussi le statut (Étudiant / Enseignant / Admin) : "
+            "ex. enseignant + edu2024, etudiant1 + etu2024, admin + Admin@2024."
         ),
         "inactive": (
             "Votre compte est désactivé. Veuillez contacter l’administrateur."

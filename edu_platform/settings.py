@@ -1,12 +1,45 @@
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv(path: Path) -> None:
+    """Minimal .env loader (no extra dependency). Does not override existing env vars."""
+    if not path.is_file():
+        return
+    try:
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip()
+            value = value.strip().strip("'").strip('"')
+            if key and key not in os.environ:
+                os.environ[key] = value
+    except OSError:
+        pass
+
+
+_load_dotenv(BASE_DIR / ".env")
 
 SECRET_KEY = "django-insecure-o49aw26#-i101c9q5tuf&3f&%hkx=u+%%-r8h&@ycy1%f!(d8y"
 
 DEBUG = True
 
 ALLOWED_HOSTS = ["*"]
+
+# LLM (OpenAI-compatible). Leave OPENAI_API_KEY empty to use heuristic fallback.
+# Free default: Groq — see .env.example
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
+OPENAI_BASE_URL = os.environ.get(
+    "OPENAI_BASE_URL", "https://api.groq.com/openai/v1"
+).rstrip("/")
+OPENAI_MODEL = (
+    os.environ.get("OPENAI_MODEL", "openai/gpt-oss-20b").strip()
+    or "openai/gpt-oss-20b"
+)
 
 INSTALLED_APPS = [
     "django.contrib.admin",

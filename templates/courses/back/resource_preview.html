@@ -1,27 +1,25 @@
 {% extends layout|default:"layouts/preview_student.html" %}
 {% block title %}Preview · {{ resource.title }} — UniSphere{% endblock %}
 {% block page_title %}{{ resource.title }}{% endblock %}
-{% block page_sub %}{{ course.code }} · student resource view{% endblock %}
+{% block page_sub %}{{ course.code }} · resource preview{% endblock %}
 
 {% block content %}
 {% if not student_sees %}
-<div class="preview-unavailable reveal-up">
-  <div class="icon" aria-hidden="true">🔒</div>
-  <h2>Students cannot see this resource</h2>
+<div class="preview-unavailable reveal-up" style="margin-bottom:1.25rem;">
+  <div class="icon" aria-hidden="true">👁</div>
+  <h2>Teacher preview</h2>
   <p>
-    Course state: <strong>{{ course.studio_state_label }}</strong>
-    · Resource state: <strong>{{ resource.studio_state_label }}</strong>
+    Students cannot see this resource yet.
+    Course: <strong>{{ course.studio_state_label }}</strong>
+    · Resource: <strong>{{ resource.studio_state_label }}</strong>
     {% if resource.scheduled_at and resource.is_scheduled_future %}
     · Scheduled for <strong>{{ resource.scheduled_at|date:"d M Y · H:i" }}</strong>
     {% endif %}
   </p>
-  <p style="margin-bottom:1.25rem;">Hidden, unpublished, or future-scheduled content never appears on the Digital Student Desk.</p>
-  <div style="display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap;">
-    <a href="{% url 'courses:back_resource_edit' resource.pk %}" class="desk-btn desk-btn-primary">Edit resource</a>
-    <a href="{% url 'courses:back_resource_library' %}" class="desk-btn desk-btn-ghost">← Resource Library</a>
-  </div>
+  <p style="margin-bottom:0;">You can still open the file or link below to verify it.</p>
 </div>
-{% else %}
+{% endif %}
+
 <div class="manual" style="max-width:760px;margin:0 auto;">
   <section class="manual-section reveal-up">
     <h2><span class="sec-ico" aria-hidden="true">▣</span> Resource</h2>
@@ -31,6 +29,28 @@
     {% if resource.description %}
     <div class="manual-prose" style="margin-top:1rem;">{{ resource.description }}</div>
     {% endif %}
+
+    {% if resource.url or resource.file %}
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:1.15rem;">
+      {% if resource.url %}
+      <a href="{{ resource.url }}" target="_blank" rel="noopener" class="desk-btn desk-btn-primary">Open link</a>
+      {% endif %}
+      {% if resource.file %}
+      <a href="{{ resource.file.url }}" target="_blank" rel="noopener" class="desk-btn desk-btn-primary">
+        {% if resource.resource_type == "pdf" or resource.resource_type == "document" or resource.resource_type == "presentation" %}
+        Open / download file
+        {% elif resource.resource_type == "video" %}
+        Open video file
+        {% else %}
+        Open file
+        {% endif %}
+      </a>
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="help" style="margin-top:1rem;">No file or URL is attached to this resource yet. Edit it to add one.</p>
+    {% endif %}
+
     <p style="color:var(--desk-muted);font-size:0.85rem;margin-top:1rem;">
       {{ resource.get_resource_type_display }}
       · {{ course.code }}
@@ -39,9 +59,11 @@
     </p>
   </section>
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:1rem;">
-    <a href="{% url 'courses:back_course_preview' course.pk %}" class="desk-btn desk-btn-primary">Open full course preview</a>
-    <a href="{% url 'courses:back_resource_library' %}" class="desk-btn desk-btn-ghost">← Back to Academic Studio</a>
+    {% if resource.chapter_id %}
+    <a href="{% url 'courses:back_chapter_detail' resource.chapter_id %}" class="desk-btn desk-btn-ghost">← Back to chapter</a>
+    {% endif %}
+    <a href="{% url 'courses:back_resource_edit' resource.pk %}" class="desk-btn desk-btn-ghost">Edit resource</a>
+    <a href="{% url 'courses:back_course_builder' course.pk %}" class="desk-btn desk-btn-ghost">Course Builder</a>
   </div>
 </div>
-{% endif %}
 {% endblock %}

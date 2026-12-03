@@ -4,9 +4,23 @@
 {% block page_title %}Course Builder{% endblock %}
 {% block page_sub %}Organize {{ course.code }} as an academic book{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Course</a>
-<a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-secondary btn-sm">Preview as student</a>
+<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Course hub</a>
+<a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-secondary btn-sm">Preview</a>
 <button type="button" class="btn btn-primary btn-sm" id="builder-save-now">Save structure</button>
+{% endblock %}
+
+{% block breadcrumbs %}
+<nav class="studio-crumbs" aria-label="Breadcrumb">
+  <a href="{% url 'courses:back_dashboard' %}">Dashboard</a>
+  <span aria-hidden="true">/</span>
+  <a href="{% url 'courses:back_course_list' %}">My Classes</a>
+  <span aria-hidden="true">/</span>
+  <a href="{% url 'courses:back_course_list' %}?level={{ course.level }}">{{ course.get_level_display }}</a>
+  <span aria-hidden="true">/</span>
+  <a href="{% url 'courses:back_course_detail' course.pk %}">{{ course.title }}</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">Builder</span>
+</nav>
 {% endblock %}
 
 {% block teacher_css %}
@@ -25,15 +39,15 @@
 >
   <header class="builder-hero reveal">
     <div>
-      <p class="builder-eyebrow">Academic Studio · Organize</p>
-      <h2>📘 {{ course.title }}</h2>
-      <p>Drag chapters and items to shape the student journey. Order is saved to the database.</p>
+      <p class="builder-eyebrow">Step 2 · Organize</p>
+      <h2>{{ course.title }}</h2>
+      <p>Add chapters, attach resources or quizzes, then drag to set the student order. Changes auto-save; use <strong>Save structure</strong> to force a sync.</p>
       <p class="builder-save-status" id="builder-save-status" aria-live="polite"></p>
     </div>
     <div class="builder-hero-actions">
-      <a href="{% url 'courses:back_resource_create' course.pk %}" class="btn btn-secondary btn-sm">+ Resource</a>
+      <a href="{% url 'courses:back_resource_create' course.pk %}?next={% url 'courses:back_course_builder' course.pk %}" class="btn btn-secondary btn-sm">+ Resource</a>
       <a href="{% url 'courses:back_quiz_create' course.pk %}" class="btn btn-secondary btn-sm">+ Quiz</a>
-      <a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">Manage course</a>
+      <a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">Course hub</a>
     </div>
   </header>
 
@@ -63,6 +77,9 @@
             aria-label="Chapter title"
           >
           <div class="builder-chapter-actions">
+            <a class="btn btn-ghost btn-sm" href="{{ ch.view_url }}">View</a>
+            <a class="btn btn-ghost btn-sm" href="{{ ch.edit_url }}">Edit</a>
+            <a class="btn btn-secondary btn-sm" href="{{ ch.add_resource_url }}">+ Resource</a>
             <button type="button" class="btn btn-ghost btn-sm" data-delete-chapter>Remove</button>
           </div>
         </div>
@@ -80,13 +97,17 @@
               <strong>{{ item.title }}</strong>
               <small>{{ item.meta }}{% if not item.visible %} · hidden{% endif %}</small>
             </div>
-            <a class="builder-item-link" href="{{ item.edit_url }}">Open</a>
+            <span class="builder-item-links">
+              {% if item.open_url %}<a class="builder-item-link builder-item-open" href="{{ item.open_url }}" target="_blank" rel="noopener">Open</a>{% endif %}
+              {% if item.view_url %}<a class="builder-item-link" href="{{ item.view_url }}">Preview</a>{% endif %}
+              <a class="builder-item-link" href="{{ item.edit_url }}">Edit</a>
+            </span>
           </li>
           {% empty %}
-          <li class="builder-empty-hint">Drop resources or quizzes here</li>
+          <li class="builder-empty-hint">Drop resources or quizzes here — or use + Resource</li>
           {% endfor %}
           {% if ch.items %}
-          <li class="builder-empty-hint" hidden>Drop resources or quizzes here</li>
+          <li class="builder-empty-hint" hidden>Drop resources or quizzes here — or use + Resource</li>
           {% endif %}
         </ul>
       </section>
@@ -96,6 +117,10 @@
 
     <form class="builder-add-row" id="builder-add-chapter">
       <input class="form-control" type="text" name="title" placeholder="New chapter title…" aria-label="New chapter title">
+      <label class="builder-add-resource-opt">
+        <input type="checkbox" name="add_resource" value="1">
+        Then add a resource
+      </label>
       <button type="submit" class="btn btn-primary btn-sm">+ Add chapter</button>
     </form>
 
@@ -116,7 +141,11 @@
             <strong>{{ item.title }}</strong>
             <small>{{ item.meta }}{% if not item.visible %} · hidden{% endif %}</small>
           </div>
-          <a class="builder-item-link" href="{{ item.edit_url }}">Open</a>
+          <span class="builder-item-links">
+            {% if item.open_url %}<a class="builder-item-link builder-item-open" href="{{ item.open_url }}" target="_blank" rel="noopener">Open</a>{% endif %}
+            {% if item.view_url %}<a class="builder-item-link" href="{{ item.view_url }}">Preview</a>{% endif %}
+            <a class="builder-item-link" href="{{ item.edit_url }}">Edit</a>
+          </span>
         </li>
         {% empty %}
         <li class="builder-empty-hint">All items are organized in chapters.</li>
