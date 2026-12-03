@@ -1,0 +1,61 @@
+{% load unisphere %}
+{# Fiche enseignant (dans un <template>) — t = control_center.teacher_card #}
+<template id="card-te-{{ t.pk }}">
+  <article class="cc-card cc-card-teacher"{% if t.slot != None %} data-dept="{{ t.slot }}"{% endif %}>
+    <header class="cc-card-head">
+      <span class="cc-avatar is-coat" aria-hidden="true">{% if t.photo_url %}<img src="{{ t.photo_url }}" alt="">{% else %}{{ t.initials }}{% endif %}</span>
+      <div class="cc-card-id">
+        <p class="cc-card-kicker">Enseignant{% if t.classes %} · {{ t.classes|length }} classe{{ t.classes|length|pluralize }}{% endif %}</p>
+        <h2 class="cc-card-name">{{ t.name }}</h2>
+        <p class="cc-card-meta">@{{ t.user.username }} · {% if t.last_login %}connecté {{ t.last_login_label }}{% else %}jamais connecté{% endif %}</p>
+      </div>
+      <span class="cc-pill" data-on="{{ t.is_active|yesno:'1,0' }}">{{ t.is_active|yesno:"Compte actif,Compte désactivé" }}</span>
+    </header>
+
+    <dl class="cc-stats">
+      <div><dt>Modules</dt><dd>{{ t.courses|length }}<small>{{ t.published_count }} publié{{ t.published_count|pluralize }}</small></dd></div>
+      <div><dt>Étudiants touchés</dt><dd>{{ t.students_reached }}</dd></div>
+      <div><dt>Quiz officiels</dt><dd>{{ t.quiz_count }}</dd></div>
+      <div><dt>Rendus à corriger</dt><dd{% if t.to_grade %} class="is-warn"{% endif %}>{{ t.to_grade }}</dd></div>
+    </dl>
+
+    <section class="cc-card-sec">
+      <h3>Classes affectées</h3>
+      {% if t.classes %}
+      <p class="cc-chips">{% for c in t.classes %}<a class="cc-chip" href="{% url 'courses:admin_class_detail' c.code %}" title="{{ c.label }}">{{ c.code }}</a>{% endfor %}</p>
+      {% else %}
+      <p class="cc-calm">Aucune classe affectée : cet enseignant ne peut encore créer aucun module.</p>
+      {% endif %}
+      {% if t.outside_classes %}<p class="cc-small is-warn">Modules hors affectation : {{ t.outside_classes|join:", " }}</p>{% endif %}
+    </section>
+
+    <section class="cc-card-sec">
+      <h3>Modules enseignés</h3>
+      {% if t.courses %}
+      <ul class="cc-mods">
+        {% for c in t.courses %}
+        <li>
+          <span class="cc-mod-code">{{ c.level }}</span>
+          <span class="cc-mod-main"><strong>{{ c.code }} · {{ c.title }}</strong><small>{{ c.chapter_count }} chapitre{{ c.chapter_count|pluralize }} · {{ c.student_count }} inscrit{{ c.student_count|pluralize }}</small></span>
+          <span class="us-book-state cc-mod-state" data-state="{{ c.studio_state }}">{{ c.studio_state_label }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="cc-calm">Aucun module pour l’instant.</p>
+      {% endif %}
+    </section>
+
+    {% if t.email or t.phone %}
+    <section class="cc-card-sec">
+      <h3>Contact</h3>
+      <p>{% if t.email %}<a href="mailto:{{ t.email }}">{{ t.email }}</a>{% endif %}{% if t.email and t.phone %} · {% endif %}{{ t.phone }}</p>
+    </section>
+    {% endif %}
+
+    <footer class="cc-card-foot">
+      <a class="us-btn us-btn-ghost" href="{% url 'courses:admin_user_edit' t.pk %}">{% icon "edit" %}Modifier</a>
+      <a class="us-btn us-btn-primary" href="{% url 'courses:admin_user_detail' t.pk %}">Fiche complète {% icon "chevron-right" %}</a>
+    </footer>
+  </article>
+</template>

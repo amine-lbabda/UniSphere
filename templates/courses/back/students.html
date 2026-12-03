@@ -2,11 +2,22 @@
 {% load static unisphere %}
 {% block title %}Étudiants — Academic Studio{% endblock %}
 {% block page_title %}Étudiants{% endblock %}
-{% block page_sub %}{{ total }} étudiant{{ total|pluralize }} dans vos classes · progression réelle par module{% endblock %}
-{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/desk-today.css' %}"><link rel="stylesheet" href="{% static 'css/studio-today.css' %}">{% endblock %}
+{% block page_sub %}{{ total }} étudiant{{ total|pluralize }} dans vos classes · {% if view == "salle" %}cliquez sur une table pour ouvrir la fiche{% else %}progression réelle par module{% endif %}{% endblock %}
+{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/desk-today.css' %}"><link rel="stylesheet" href="{% static 'css/studio-today.css' %}"><link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
 
 {% block content %}
-{% if classes %}
+<nav class="dp-chips cc-view-toggle" aria-label="Affichage">
+  <a class="dp-chip{% if view == 'tableau' %} is-on{% endif %}" href="{% url 'courses:back_students' %}"{% if view == 'tableau' %} aria-current="page"{% endif %}>{% icon "chart" %}Tableau</a>
+  <a class="dp-chip{% if view == 'salle' %} is-on{% endif %}" href="{% url 'courses:back_students' %}?vue=salle"{% if view == 'salle' %} aria-current="page"{% endif %}>{% icon "users" %}Salle de classe</a>
+</nav>
+{% if view == "salle" %}
+  {% for room in rooms %}
+    {% include "partials/control/classroom.html" with room=room viewer="teacher" %}
+  {% empty %}
+    {% include "partials/components/empty_state.html" with icon="users" title="Aucune classe affectée" text="Vos étudiants apparaîtront ici, classe par classe, dès que l’administration vous aura affecté des classes." %}
+  {% endfor %}
+  {% include "partials/control/dialog.html" %}
+{% elif classes %}
   {% for cl in classes %}
   <section class="st-class" aria-labelledby="st-cl-{{ cl.code }}">
     <header class="st-class-head">
@@ -53,3 +64,5 @@
   {% include "partials/components/empty_state.html" with icon="users" title="Aucune classe affectée" text="Vos étudiants apparaîtront ici, classe par classe, dès que l’administration vous aura affecté des classes." %}
 {% endif %}
 {% endblock %}
+
+{% block teacher_js %}{% if view == "salle" %}<script src="{% static 'js/control-center.js' %}" defer></script>{% endif %}{% endblock %}

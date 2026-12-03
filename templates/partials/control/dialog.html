@@ -1,0 +1,6 @@
+{% load unisphere %}
+{# Fenêtre de fiche commune : le contenu est cloné depuis un <template id="card-…"> rendu côté serveur. #}
+<dialog id="cc-dialog" class="cc-dialog" aria-labelledby="cc-dlg-title">
+  <button type="button" class="cc-dialog-close" data-cc-close aria-label="Fermer la fiche">{% icon "close" %}</button>
+  <div data-cc-body></div>
+</dialog>

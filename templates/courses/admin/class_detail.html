@@ -1,0 +1,56 @@
+{% extends "layouts/admin.html" %}
+{% load static unisphere %}
+{% block title %}Classe {{ room.code }} — Academic Control Center{% endblock %}
+{% block page_title %}Classe {{ room.code }}{% endblock %}
+{% block page_sub %}{{ room.label }} · cliquez sur une table pour ouvrir la fiche de l’étudiant{% endblock %}
+{% block admin_actions %}
+<a href="{% url 'courses:admin_classes' %}" class="us-btn us-btn-ghost">{% icon "chevron-left" %}Toutes les classes</a>
+{% endblock %}
+{% block admin_css %}<link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
+
+{% block content %}
+{% include "partials/control/classroom.html" with room=room viewer="admin" teacher_cards=teacher_cards %}
+
+<div class="cc-panels">
+  <section class="cc-panel" aria-labelledby="cc-mods-title">
+    <h2 id="cc-mods-title">Modules de la classe</h2>
+    {% if room.courses %}
+    <ul class="cc-mods">
+      {% for c in room.courses %}
+      <li>
+        <span class="cc-mod-code">{{ c.code }}</span>
+        <span class="cc-mod-main"><strong>{{ c.title }}</strong><small>{% if c.instructor %}{{ c.instructor.get_full_name|default:c.instructor.username }}{% if c.instructor_id not in assigned_ids %} · <em class="is-warn">non affecté à {{ room.code }}</em>{% endif %}{% else %}sans enseignant{% endif %}</small></span>
+        <span class="us-book-state cc-mod-state" data-state="{{ c.studio_state }}">{{ c.studio_state_label }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="cc-calm">Aucun module n’a encore été créé pour {{ room.code }}.</p>
+    {% endif %}
+  </section>
+
+  <section class="cc-panel" aria-labelledby="cc-assign-title">
+    <h2 id="cc-assign-title">Enseignants affectés</h2>
+    <p class="cc-small">Seuls les enseignants cochés peuvent créer et voir des modules pour {{ room.code }}.</p>
+    <form method="post" action="{% url 'courses:admin_class_assign' room.code %}" class="cc-assign">
+      {% csrf_token %}
+      <fieldset>
+        <legend class="us-sr">Enseignants de la classe {{ room.code }}</legend>
+        {% for t in all_teachers %}
+        <label class="cc-check">
+          <input type="checkbox" name="teachers" value="{{ t.pk }}"{% if t.pk in assigned_ids %} checked{% endif %}>
+          <span>{{ t.get_full_name|default:t.username }}</span>
+        </label>
+        {% empty %}
+        <p class="cc-calm">Aucun compte enseignant.</p>
+        {% endfor %}
+      </fieldset>
+      {% if all_teachers %}<button type="submit" class="us-btn us-btn-primary">Enregistrer les affectations</button>{% endif %}
+    </form>
+  </section>
+</div>
+
+{% include "partials/control/dialog.html" %}
+{% endblock %}
+
+{% block admin_js %}<script src="{% static 'js/control-center.js' %}" defer></script>{% endblock %}

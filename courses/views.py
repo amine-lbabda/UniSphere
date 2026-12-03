@@ -1236,6 +1236,18 @@ def back_quiz_create_standalone(request):
 @teacher_required
 def back_students(request):
     """Étudiants regroupés par classe, avec leur progression réelle dans chaque module."""
+    if request.GET.get("vue") == "salle":
+        from .control_center import classroom
+
+        rooms = [
+            classroom(code, teacher=request.user, include_private=False)
+            for code in teacher_assigned_program_codes(request.user)
+        ]
+        return render(
+            request,
+            "courses/back/students.html",
+            {"rooms": rooms, "view": "salle", "total": sum(len(r["students"]) for r in rooms)},
+        )
     classes = []
     for code in teacher_assigned_program_codes(request.user):
         courses = list(
@@ -1271,7 +1283,7 @@ def back_students(request):
     return render(
         request,
         "courses/back/students.html",
-        {"classes": classes, "total": sum(len(c["rows"]) for c in classes)},
+        {"classes": classes, "view": "tableau", "total": sum(len(c["rows"]) for c in classes)},
     )
 
 

@@ -1,0 +1,70 @@
+{% load unisphere %}
+{# Fiche étudiant (dans un <template>) — s = control_center.student_card ; viewer = "admin" | "teacher" #}
+<template id="card-st-{{ s.pk }}">
+  <article class="cc-card" data-state="{{ s.state }}">
+    <header class="cc-card-head">
+      <span class="cc-avatar" aria-hidden="true">{% if s.photo_url %}<img src="{{ s.photo_url }}" alt="">{% else %}{{ s.initials }}{% endif %}</span>
+      <div class="cc-card-id">
+        <p class="cc-card-kicker">Étudiant{% if s.class_code %} · classe {{ s.class_code }}{% endif %}</p>
+        <h2 class="cc-card-name">{{ s.name }}</h2>
+        <p class="cc-card-meta">@{{ s.user.username }}{% if s.matricule %} · matricule {{ s.matricule }}{% endif %}</p>
+      </div>
+      {% if viewer == "admin" %}<span class="cc-pill" data-on="{{ s.is_active|yesno:'1,0' }}">{{ s.is_active|yesno:"Compte actif,Compte désactivé" }}</span>{% endif %}
+    </header>
+
+    <dl class="cc-stats">
+      <div><dt>Progression{% if viewer == "teacher" %} dans vos modules{% endif %}</dt><dd>{% if s.average != None %}{{ s.average }} %{% else %}<span class="cc-na">non mesurable</span>{% endif %}</dd></div>
+      <div><dt>Modules suivis</dt><dd>{{ s.modules|length }}</dd></div>
+      <div><dt>Quiz réussis</dt><dd>{{ s.quizzes_passed }}</dd></div>
+      <div><dt>Séries rendues</dt><dd>{{ s.series_done }}</dd></div>
+      <div><dt>Certificats</dt><dd>{{ s.certificates|length }}</dd></div>
+    </dl>
+
+    <section class="cc-card-sec">
+      <h3>Modules</h3>
+      {% if s.modules %}
+      <ul class="cc-mods">
+        {% for m in s.modules %}
+        <li>
+          <span class="cc-mod-code">{{ m.course.code }}</span>
+          <span class="cc-mod-main"><strong>{{ m.course.title }}</strong><small>{% if m.measurable %}{{ m.detail }}{% else %}{{ m.label }}{% endif %}</small></span>
+          {% if m.measurable %}
+          <span class="cc-mod-bar" aria-label="{{ m.percent }} %"><i style="width:{{ m.percent }}%"{% if m.percent >= 100 %} data-done="1"{% endif %}></i></span>
+          <b class="cc-mod-pct">{{ m.percent }} %</b>
+          {% else %}<span class="cc-mod-bar is-none" aria-hidden="true"></span><b class="cc-mod-pct">—</b>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="cc-calm">Inscrit à aucun module {% if viewer == "teacher" %}de vos modules{% else %}pour l’instant : il le sera dès qu’un module de sa classe sera publié.{% endif %}</p>
+      {% endif %}
+    </section>
+
+    <section class="cc-card-sec cc-card-cols">
+      <div>
+        <h3>Activité</h3>
+        {% if s.last_activity %}
+        <p>Dernière action : {{ s.last_activity.what }}, <b>{{ s.last_activity.label }}</b>.</p>
+        {% else %}
+        <p class="cc-calm">Aucune activité enregistrée dans ces modules.</p>
+        {% endif %}
+        {% if viewer == "admin" %}<p class="cc-small">{% if s.last_login %}Dernière connexion {{ s.last_login_label }}.{% else %}Jamais connecté.{% endif %}</p>{% endif %}
+        {% if s.certificates %}<p class="cc-small">Certificats : {% for c in s.certificates %}{{ c.course.code }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+      </div>
+      {% if s.email or s.phone %}
+      <div>
+        <h3>Contact</h3>
+        {% if s.email %}<p><a href="mailto:{{ s.email }}">{{ s.email }}</a></p>{% endif %}
+        {% if s.phone %}<p>{{ s.phone }}</p>{% endif %}
+      </div>
+      {% endif %}
+    </section>
+
+    {% if viewer == "admin" %}
+    <footer class="cc-card-foot">
+      <a class="us-btn us-btn-ghost" href="{% url 'courses:admin_user_edit' s.pk %}">{% icon "edit" %}Modifier</a>
+      <a class="us-btn us-btn-primary" href="{% url 'courses:admin_user_detail' s.pk %}">Fiche complète {% icon "chevron-right" %}</a>
+    </footer>
+    {% endif %}
+  </article>
+</template>
