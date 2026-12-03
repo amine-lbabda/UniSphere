@@ -823,3 +823,56 @@ class ControlCenterTests(BaseFixture):
         self.assertEqual([s["pk"] for s in rooms[0]["students"]], [self.student_1a.pk])
         self.assertEqual(rooms[0]["students"][0]["email"], "")  # pas de coordonnées privées côté Studio
         self.assertNotContains(resp, self.student_2a.username)
+
+
+class ControlRoomTests(BaseFixture):
+    """Phase 6b : vue d'ensemble admin, listes Modules et Utilisateurs."""
+
+    def setUp(self):
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.doc = Resource.objects.create(course=self.course_1a, title="Cours",
+                                           resource_type="link", url="https://example.com/c")
+        self.client.force_login(self.admin)
+
+    def test_window_lit_only_with_real_activity(self):
+        resp = self.client.get(reverse("courses:admin_dashboard"))
+        classes = {c["code"]: c for d in resp.context["departments"] for c in d["classes"]}
+        self.assertEqual(classes["1A"]["window"], "dim")
+        self.assertEqual(classes["3IA"]["window"], "empty")
+        self.assertEqual(resp.context["pulse"]["total"], 0)
+        ResourceView.objects.create(student=self.student_1a, resource=self.doc)
+        resp = self.client.get(reverse("courses:admin_dashboard"))
+        classes = {c["code"]: c for d in resp.context["departments"] for c in d["classes"]}
+        self.assertEqual(classes["1A"]["window"], "lit")
+        self.assertEqual(resp.context["kpi"]["students_active"], 1)
+        self.assertEqual(resp.context["pulse"]["days"][-1]["docs"], 1)
+
+    def test_attention_lists_classes_without_teacher(self):
+        resp = self.client.get(reverse("courses:admin_dashboard"))
+        titles = [a["title"] for a in resp.context["attention_items"]]
+        self.assertTrue(any("sans enseignant affecté" in t for t in titles))
+
+    def test_courses_grouped_and_filtered(self):
+        resp = self.client.get(reverse("courses:admin_courses") + "?classe=2A")
+        codes = [c.code for d in resp.context["groups"] for cl in d["classes"] for c in cl["courses"]]
+        self.assertEqual(codes, ["BD2"])
+        TeacherProgramAssignment.objects.filter(teacher=self.teacher).delete()
+        resp = self.client.get(reverse("courses:admin_courses"))
+        alg = [c for d in resp.context["groups"] for cl in d["classes"] for c in cl["courses"] if c.code == "ALG1"][0]
+        self.assertTrue(alg.off_assignment)
+
+    def test_status_change_keeps_filters(self):
+        nxt = reverse("courses:admin_courses") + "?classe=1A"
+        resp = self.client.post(reverse("courses:admin_course_status", args=[self.course_1a.pk]),
+                                {"status": "draft", "next": nxt})
+        self.assertRedirects(resp, nxt)
+        resp = self.client.post(reverse("courses:admin_course_status", args=[self.course_1a.pk]),
+                                {"status": "published", "next": "https://evil.example/"})
+        self.assertRedirects(resp, reverse("courses:admin_courses"))
+
+    def test_users_inactive_filter(self):
+        self.student_2a.is_active = False
+        self.student_2a.save()
+        resp = self.client.get(reverse("courses:admin_users") + "?statut=inactif")
+        self.assertEqual([u.username for u in resp.context["users"]], ["student_2a"])
+        self.assertEqual(resp.context["inactive_count"], 1)

@@ -25,6 +25,7 @@ from .models import (
     Category,
     Course,
     Enrollment,
+    ExerciseSubmission,
     Notification,
     Question,
     Quiz,
@@ -39,138 +40,59 @@ from .programs import PROGRAM_CHOICES, PROGRAM_GROUPS, PROGRAM_LABELS, dept_leve
 from .roles import admin_required
 
 
-def _chart(payload):
-    return json.dumps(payload)
-
-
 @login_required
 @admin_required
 def admin_dashboard(request):
-    User = get_user_model()
-    roles = {
-        "students": UserProfile.objects.filter(role=UserProfile.Role.STUDENT).count(),
-        "teachers": UserProfile.objects.filter(role=UserProfile.Role.TEACHER).count(),
-        "admins": UserProfile.objects.filter(role=UserProfile.Role.ADMIN).count(),
-    }
-    status_counts = {
-        s: Course.objects.filter(status=s).count()
-        for s, _ in Course.Status.choices
-    }
-    level_counts = {
-        label: Course.objects.filter(level=val, status=Course.Status.PUBLISHED).count()
-        for val, label in Course._meta.get_field("level").choices
-    }
-    attempts = QuizAttempt.objects.all()
-    passed = attempts.filter(passed=True).count()
-    failed = attempts.filter(passed=False).count()
-    avg_score = attempts.aggregate(a=Avg("score"))["a"] or 0
-
-    # Last 14 days attempts
-    days = []
-    day_counts = []
-    for i in range(13, -1, -1):
-        day = timezone.localdate() - timedelta(days=i)
-        days.append(day.strftime("%d/%m"))
-        day_counts.append(
-            QuizAttempt.objects.filter(completed_at__date=day).count()
-        )
-
-    cat_labels = []
-    cat_values = []
-    for cat in Category.objects.annotate(
-        n=Count("courses", filter=Q(courses__status=Course.Status.PUBLISHED))
-    ):
-        cat_labels.append(cat.name)
-        cat_values.append(cat.n)
-
-    recent_users = User.objects.select_related("profile").order_by("-date_joined")[:6]
-    recent_courses = Course.objects.select_related("instructor", "category")[:6]
-    recent_attempts = QuizAttempt.objects.select_related(
-        "student", "quiz", "quiz__course"
-    )[:8]
-
-    hour = timezone.localtime().hour
-    if hour < 12:
-        greeting = "Bonjour"
-    elif hour < 18:
-        greeting = "Bon après-midi"
-    else:
-        greeting = "Bonsoir"
-
-    attention_items = []
-    drafts = status_counts.get(Course.Status.DRAFT, 0)
-    if drafts:
-        attention_items.append(
-            {
-                "title": f"{drafts} module{'s' if drafts != 1 else ''} en brouillon",
-                "detail": "À relire puis publier",
-                "url": reverse("courses:admin_courses"),
-                "icon": "📝",
-                "tone": "warn",
-            }
-        )
-    empty_quizzes = (
-        Quiz.objects.annotate(qn=Count("questions")).filter(qn=0).count()
+    """Salle de contrôle du campus : bâtiments, pouls d'activité, décisions à prendre."""
+    from .control_center import (
+        _active_student_ids,
+        activity_pulse,
+        campus_buildings,
+        class_overview,
+        control_attention,
     )
-    if empty_quizzes:
-        attention_items.append(
-            {
-                "title": f"{empty_quizzes} quiz sans question",
-                "detail": "Les étudiants ne peuvent pas passer un quiz vide",
-                "url": reverse("courses:admin_quizzes"),
-                "icon": "❓",
-                "tone": "warn",
-            }
-        )
-    inactive = User.objects.filter(is_active=False).count()
-    if inactive:
-        attention_items.append(
-            {
-                "title": f"{inactive} compte{'s' if inactive != 1 else ''} inactif{'s' if inactive != 1 else ''}",
-                "detail": "Vérifier les comptes désactivés",
-                "url": reverse("courses:admin_users"),
-                "icon": "👤",
-                "tone": "info",
-            }
-        )
 
-    context = {
-        "greeting": greeting,
-        "attention_items": attention_items,
-        "kpi": {
-            "users": User.objects.count(),
-            "courses": Course.objects.count(),
-            "published": status_counts.get("published", 0),
-            "drafts": drafts,
-            "quizzes": Quiz.objects.count(),
-            "enrollments": Enrollment.objects.count(),
-            "attempts": attempts.count(),
-            "resources": Resource.objects.count(),
-            "avg_score": round(avg_score, 1),
-        },
-        "chart_roles": _chart({
-            "labels": ["Étudiants", "Enseignants", "Admins"],
-            "data": [roles["students"], roles["teachers"], roles["admins"]],
-        }),
-        "chart_status": _chart({
-            "labels": [l for _, l in Course.Status.choices],
-            "data": [status_counts[s] for s, _ in Course.Status.choices],
-        }),
-        "chart_levels": _chart({
-            "labels": list(level_counts.keys()),
-            "data": list(level_counts.values()),
-        }),
-        "chart_pass": _chart({
-            "labels": ["Réussis", "Échoués"],
-            "data": [passed, failed],
-        }),
-        "chart_activity": _chart({"labels": days, "data": day_counts}),
-        "chart_categories": _chart({"labels": cat_labels, "data": cat_values}),
-        "recent_users": recent_users,
-        "recent_courses": recent_courses,
-        "recent_attempts": recent_attempts,
+    User = get_user_model()
+    departments = campus_buildings(class_overview())
+    week_ago = timezone.now() - timedelta(days=7)
+    active_ids = _active_student_ids(week_ago)
+    students = UserProfile.objects.filter(role=UserProfile.Role.STUDENT)
+    teachers = UserProfile.objects.filter(role=UserProfile.Role.TEACHER)
+    teachers_with_class = (
+        TeacherProgramAssignment.objects.values("teacher").distinct().count()
+    )
+    kpi = {
+        "students": students.count(),
+        "students_active": students.filter(user_id__in=active_ids).count(),
+        "teachers": teachers.count(),
+        "teachers_with_class": teachers_with_class,
+        "courses": Course.objects.count(),
+        "published": Course.objects.filter(
+            status=Course.Status.PUBLISHED, is_visible=True
+        ).count(),
+        "to_grade": ExerciseSubmission.objects.filter(
+            status=ExerciseSubmission.Status.SUBMITTED
+        ).count(),
     }
-    return render(request, "courses/admin/dashboard.html", context)
+    hour = timezone.localtime().hour
+    greeting = "Bonjour" if hour < 12 else ("Bon après-midi" if hour < 18 else "Bonsoir")
+    recent_users = User.objects.select_related("profile").order_by("-date_joined")[:5]
+    recent_courses = (
+        Course.objects.select_related("instructor", "category").order_by("-updated_at")[:5]
+    )
+    return render(
+        request,
+        "courses/admin/dashboard.html",
+        {
+            "greeting": greeting,
+            "departments": departments,
+            "kpi": kpi,
+            "pulse": activity_pulse(14),
+            "attention_items": control_attention(departments),
+            "recent_users": recent_users,
+            "recent_courses": recent_courses,
+        },
+    )
 
 
 @login_required
@@ -178,7 +100,7 @@ def admin_dashboard(request):
 def admin_users(request):
     """Liste des utilisateurs — Read + recherche / filtres."""
     User = get_user_model()
-    users = User.objects.select_related("profile").order_by("-date_joined")
+    users = User.objects.select_related("profile").prefetch_related("program_assignments").order_by("-date_joined")
     q = (request.GET.get("q") or "").strip()
     role = (request.GET.get("role") or "").strip()
     if q:
@@ -191,7 +113,14 @@ def admin_users(request):
         )
     if role in dict(UserProfile.Role.choices):
         users = users.filter(profile__role=role)
-    paginator = Paginator(users, 12)
+    statut = (request.GET.get("statut") or "").strip()
+    if statut == "inactif":
+        users = users.filter(is_active=False)
+    elif statut == "actif":
+        users = users.filter(is_active=True)
+    else:
+        statut = ""
+    paginator = Paginator(users, 20)
     page = paginator.get_page(request.GET.get("page"))
     return render(
         request,
@@ -202,6 +131,12 @@ def admin_users(request):
             "q": q,
             "role": role,
             "roles": UserProfile.Role.choices,
+            "statut": statut,
+            "role_counts": dict(
+                UserProfile.objects.values("role").annotate(n=Count("id")).values_list("role", "n")
+            ),
+            "inactive_count": get_user_model().objects.filter(is_active=False).count(),
+            "total": get_user_model().objects.count(),
         },
     )
 
@@ -365,12 +300,59 @@ def admin_user_toggle_active(request, pk):
 @login_required
 @admin_required
 def admin_courses(request):
-    courses = Course.objects.select_related("instructor", "category").annotate(
+    """Tous les modules, rangés par département puis par classe, avec filtres serveur."""
+    from .programs import DEPARTMENT_DEFS
+    from .templatetags.unisphere import dept_slot
+
+    base = Course.objects.select_related("instructor", "category").annotate(
         student_count=Count("enrollments", distinct=True),
-        quiz_count=Count("quizzes", distinct=True),
+        quiz_count=Count("quizzes", filter=Q(quizzes__is_practice=False), distinct=True),
         res_count=Count("resources", distinct=True),
+        chapter_count=Count("chapters", distinct=True),
     )
-    return render(request, "courses/admin/courses.html", {"courses": courses})
+    q = (request.GET.get("q") or "").strip()
+    status = (request.GET.get("status") or "").strip()
+    level = (request.GET.get("classe") or "").strip()
+    courses = base
+    if q:
+        courses = courses.filter(
+            Q(code__icontains=q) | Q(title__icontains=q)
+            | Q(instructor__first_name__icontains=q) | Q(instructor__last_name__icontains=q)
+            | Q(instructor__username__icontains=q)
+        )
+    if status in dict(Course.Status.choices):
+        courses = courses.filter(status=status)
+    if level in PROGRAM_LABELS:
+        courses = courses.filter(level=level)
+    assigned = set(TeacherProgramAssignment.objects.values_list("teacher_id", "program_code"))
+    by_level = {}
+    for c in courses.order_by("code"):
+        c.off_assignment = bool(c.instructor_id) and (c.instructor_id, c.level) not in assigned
+        by_level.setdefault(c.level, []).append(c)
+    groups = []
+    for slot, d in enumerate(DEPARTMENT_DEFS):
+        classes = [
+            {"code": code, "label": PROGRAM_LABELS.get(code, code), "courses": by_level[code]}
+            for code in d["levels"] if code in by_level
+        ]
+        if classes:
+            groups.append({"name": d["name"], "slot": slot, "classes": classes})
+    counts = {s: base.filter(status=s).count() for s, _ in Course.Status.choices}
+    return render(
+        request,
+        "courses/admin/courses.html",
+        {
+            "groups": groups,
+            "shown": sum(len(v) for v in by_level.values()),
+            "total": base.count(),
+            "counts": counts,
+            "status_choices": Course.Status.choices,
+            "program_groups": PROGRAM_GROUPS,
+            "q": q,
+            "status": status,
+            "level": level,
+        },
+    )
 
 
 @login_required
@@ -489,6 +471,9 @@ def admin_course_status(request, pk):
         if newly:
             msg += f" · {len(newly)} élève(s) de {course.get_level_display()} inscrit(s)"
         messages.success(request, msg)
+    nxt = request.POST.get("next") or ""
+    if nxt.startswith(reverse("courses:admin_courses")):
+        return redirect(nxt)
     return redirect("courses:admin_courses")
 
 

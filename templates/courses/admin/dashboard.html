@@ -1,171 +1,141 @@
 {% extends "layouts/admin.html" %}
-{% load static %}
+{% load static unisphere %}
 {% block title %}Academic Control Center — UniSphere{% endblock %}
-{% block page_title %}Academic Control Center{% endblock %}
-{% block page_sub %}Vue d’ensemble · utilisateurs, modules et activité{% endblock %}
+{% block page_title %}Vue d’ensemble{% endblock %}
+{% block page_sub %}Le campus en temps réel · classes, activité et décisions à prendre{% endblock %}
 {% block admin_actions %}
-<a href="{% url 'courses:admin_user_create' %}" class="btn btn-secondary btn-sm">+ Utilisateur</a>
-<a href="{% url 'courses:admin_course_create' %}" class="btn btn-primary btn-sm btn-glow">+ Module</a>
+<a href="{% url 'courses:admin_user_create' %}" class="us-btn us-btn-ghost">{% icon "plus" %}Utilisateur</a>
+<a href="{% url 'courses:admin_course_create' %}" class="us-btn us-btn-primary">{% icon "plus" %}Module</a>
 {% endblock %}
+{% block admin_css %}<link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
 
 {% block content %}
-<header class="studio-hero reveal">
-  <p class="studio-eyebrow">UniSphere · Academic Control Center</p>
-  <h2 class="studio-greeting">{{ greeting }}, {{ request.user.get_full_name|default:request.user.username }} 👋</h2>
-  <p class="studio-lead">Supervisez utilisateurs · modules · ressources · quiz · inscriptions</p>
+<header class="cr-hero">
+  <p class="cr-kicker">{% now "l j F Y" %} · Academic Control Center</p>
+  <h2>{{ greeting }}, {{ request.user.first_name|default:request.user.username }}</h2>
+  <p class="cr-lead">
+    {% if kpi.students_active %}<b>{{ kpi.students_active }} étudiant{{ kpi.students_active|pluralize }}</b> sur {{ kpi.students }} {{ kpi.students_active|pluralize:"a,ont" }} travaillé cette semaine.
+    {% else %}Aucune activité étudiante enregistrée cette semaine.{% endif %}
+    {% if attention_items %}{{ attention_items|length }} point{{ attention_items|length|pluralize }} demande{{ attention_items|length|pluralize:",nt" }} votre décision.{% else %}Rien n’attend de décision.{% endif %}
+  </p>
 </header>
 
-<section class="studio-kpi-row" aria-label="Indicateurs de la plateforme">
-  <article class="studio-kpi reveal" data-accent="students" data-tilt>
-    <span class="studio-kpi-label">Utilisateurs</span>
-    <span class="studio-kpi-value" data-count="{{ kpi.users }}">0</span>
-    <span class="studio-kpi-hint">Comptes de la plateforme</span>
-  </article>
-  <article class="studio-kpi reveal" data-accent="courses" data-tilt>
-    <span class="studio-kpi-label">Modules</span>
-    <span class="studio-kpi-value" data-count="{{ kpi.courses }}">0</span>
-    <span class="studio-kpi-hint">{{ kpi.published }} publié · {{ kpi.drafts }} brouillon</span>
-  </article>
-  <article class="studio-kpi reveal" data-accent="resources" data-tilt>
-    <span class="studio-kpi-label">Inscriptions</span>
-    <span class="studio-kpi-value" data-count="{{ kpi.enrollments }}">0</span>
-    <span class="studio-kpi-hint">{{ kpi.resources }} ressources · {{ kpi.quizzes }} quiz</span>
-  </article>
-  <article class="studio-kpi reveal" data-accent="quizzes" data-tilt>
-    <span class="studio-kpi-label">Score moy.</span>
-    <span class="studio-kpi-value">{{ kpi.avg_score }}%</span>
-    <span class="studio-kpi-hint">{{ kpi.attempts }} tentatives de quiz</span>
-  </article>
+<dl class="cr-kpis">
+  <div><dt>{% icon "users" %}Étudiants</dt><dd>{{ kpi.students }}</dd><small>{{ kpi.students_active }} actif{{ kpi.students_active|pluralize }} sur 7 jours</small></div>
+  <div><dt>{% icon "user" %}Enseignants</dt><dd>{{ kpi.teachers }}</dd><small>{{ kpi.teachers_with_class }} avec au moins une classe</small></div>
+  <div><dt>{% icon "books" %}Modules publiés</dt><dd>{{ kpi.published }}<span>/{{ kpi.courses }}</span></dd><small>visibles par leur classe</small></div>
+  <div><dt>{% icon "exercise" %}Rendus à corriger</dt><dd>{{ kpi.to_grade }}</dd><small>tous enseignants confondus</small></div>
+</dl>
+
+<section class="cr-campus" aria-labelledby="cr-campus-title">
+  <header class="cr-sec-head">
+    <h2 id="cr-campus-title">Le campus</h2>
+    <p>Une fenêtre par classe : allumée si un de ses étudiants a été actif ces 7 derniers jours.</p>
+    <a class="cr-more" href="{% url 'courses:admin_classes' %}">Toutes les classes {% icon "chevron-right" %}</a>
+  </header>
+  <div class="cr-skyline">
+    {% for d in departments %}
+    <article class="cr-building" data-dept="{{ d.slot }}">
+      <span class="cr-roof" aria-hidden="true"></span>
+      <ul class="cr-facade" role="list" aria-label="{{ d.name }} : {{ d.classes|length }} classes">
+        {% for c in d.classes %}
+        <li style="--i: {{ forloop.counter0 }}">
+          <a class="cr-window" data-window="{{ c.window }}" href="{% url 'courses:admin_class_detail' c.code %}"
+             aria-label="{{ c.code }} — {{ c.student_count }} étudiant{{ c.student_count|pluralize }}, {{ c.active_week }} actif{{ c.active_week|pluralize }} cette semaine{% if c.warnings %}, à vérifier{% endif %}">
+            <span>{{ c.code }}</span>{% if c.warnings %}<i class="cr-flag" aria-hidden="true"></i>{% endif %}
+          </a>
+          <span class="cr-tip" aria-hidden="true"><b>{{ c.code }}</b> {{ c.student_count }} étudiant{{ c.student_count|pluralize }} · {{ c.active_week }} actif{{ c.active_week|pluralize }}<br>{{ c.published_count }}/{{ c.module_count }} module{{ c.module_count|pluralize }} publié{{ c.published_count|pluralize }}{% for w in c.warnings %}<br><em>{{ w }}</em>{% endfor %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <footer class="cr-sign">
+        <strong>{{ d.name }}</strong>
+        <small>{{ d.lit }}/{{ d.classes|length }} salle{{ d.classes|length|pluralize }} allumée{{ d.lit|pluralize }} · {{ d.student_count }} étudiant{{ d.student_count|pluralize }}</small>
+      </footer>
+    </article>
+    {% endfor %}
+  </div>
+  <ul class="cr-legend" aria-label="Légende des fenêtres">
+    <li data-window="lit">Activité cette semaine</li>
+    <li data-window="dim">Étudiants inscrits, pas d’activité</li>
+    <li data-window="empty">Aucun étudiant</li>
+    <li class="has-flag">À vérifier (affectations)</li>
+  </ul>
 </section>
 
-<div class="studio-dash">
-  <section class="studio-panel studio-attention studio-span-12 reveal" aria-labelledby="attention-title">
-    <div class="studio-attention-head">
-      <h3 id="attention-title"><span aria-hidden="true">⚠️</span> À traiter</h3>
-      {% if attention_items %}
-      <span class="studio-attention-count">{{ attention_items|length }} élément{{ attention_items|length|pluralize }}</span>
-      {% endif %}
-    </div>
-    {% if attention_items %}
-    <ul class="studio-attention-list">
-      {% for item in attention_items %}
-      <li>
-        <a href="{{ item.url }}" data-tone="{{ item.tone }}">
-          <span class="studio-attention-ico" aria-hidden="true">{{ item.icon }}</span>
-          <span class="studio-attention-text">
-            <strong>{{ item.title }}</strong>
-            {% if item.detail %}<span>{{ item.detail }}</span>{% endif %}
-          </span>
-          <span class="studio-attention-arrow" aria-hidden="true">→</span>
-        </a>
+<div class="cr-grid">
+  <section class="cr-panel cr-pulse" aria-labelledby="cr-pulse-title">
+    <header class="cr-sec-head">
+      <h2 id="cr-pulse-title">Pouls du campus</h2>
+      <p>{{ pulse.total }} action{{ pulse.total|pluralize }} étudiante{{ pulse.total|pluralize }} sur 14 jours : quiz passés, séries rendues, documents ouverts pour la première fois.</p>
+    </header>
+    {% if pulse.total %}
+    <ol class="cr-bars" aria-hidden="true">
+      {% for d in pulse.days %}
+      <li class="{% if forloop.last %}is-today{% endif %}">
+        <span class="cr-bar" style="--h: {{ d.height }}%"></span>
+        <span class="cr-day">{{ d.day|date:"j" }}</span>
+        <span class="cr-tip"><b>{{ d.day|date:"l j F" }}</b>{{ d.total }} action{{ d.total|pluralize }}<br>{{ d.quiz }} quiz · {{ d.series }} rendu{{ d.series|pluralize }} · {{ d.docs }} document{{ d.docs|pluralize }}</span>
       </li>
       {% endfor %}
-    </ul>
+    </ol>
+    <p class="cr-peak">Pic : {{ pulse.peak }} action{{ pulse.peak|pluralize }} en un jour</p>
+    <div class="us-sr"><table>
+      <caption>Activité étudiante par jour, 14 derniers jours</caption>
+      <thead><tr><th scope="col">Jour</th><th scope="col">Quiz</th><th scope="col">Rendus</th><th scope="col">Documents</th><th scope="col">Total</th></tr></thead>
+      <tbody>{% for d in pulse.days %}<tr><th scope="row">{{ d.day|date:"j F" }}</th><td>{{ d.quiz }}</td><td>{{ d.series }}</td><td>{{ d.docs }}</td><td>{{ d.total }}</td></tr>{% endfor %}</tbody>
+    </table></div>
     {% else %}
-    <p class="studio-attention-empty">✓ Plateforme en bonne santé : rien d’urgent.</p>
+    <p class="cc-calm">Aucune activité étudiante enregistrée ces 14 derniers jours.</p>
     {% endif %}
   </section>
 
-  <section class="studio-panel studio-span-4 reveal">
-    <h3>Rôles</h3>
-    <div class="chart-wrap"><canvas id="chartRoles" aria-label="Répartition des rôles"></canvas></div>
-  </section>
-  <section class="studio-panel studio-span-4 reveal">
-    <h3>Statut des modules</h3>
-    <div class="chart-wrap"><canvas id="chartStatus" aria-label="Statut des modules"></canvas></div>
-  </section>
-  <section class="studio-panel studio-span-4 reveal">
-    <h3>Quiz : réussite / échec</h3>
-    <div class="chart-wrap"><canvas id="chartPass" aria-label="Quiz : réussite / échec"></canvas></div>
-  </section>
-
-  <section class="studio-panel studio-span-8 reveal">
-    <h3>Activité de la plateforme (14 jours)</h3>
-    <div class="chart-wrap"><canvas id="chartActivity" aria-label="Graphique d’activité"></canvas></div>
-  </section>
-  <section class="studio-panel studio-span-4 reveal">
-    <h3>Publiés par classe</h3>
-    <div class="chart-wrap"><canvas id="chartLevels" aria-label="Modules par classe"></canvas></div>
+  <section class="cr-panel" aria-labelledby="cr-att-title">
+    <header class="cr-sec-head"><h2 id="cr-att-title">À traiter</h2></header>
+    {% if attention_items %}
+    <ul class="cr-attention">
+      {% for it in attention_items %}
+      <li><a href="{{ it.url }}" data-tone="{{ it.tone }}">
+        <span class="cr-att-ico">{% icon it.icon %}</span>
+        <span class="cr-att-text"><strong>{{ it.title }}</strong><small>{{ it.detail }}</small></span>
+        {% icon "chevron-right" %}
+      </a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="cc-calm">Rien n’attend de décision : affectations, modules et quiz sont en ordre.</p>
+    {% endif %}
   </section>
 
-  <section class="studio-panel studio-span-6 reveal">
-    <h3>Par département</h3>
-    <div class="chart-wrap"><canvas id="chartCats" aria-label="Modules par département"></canvas></div>
-  </section>
-  <section class="studio-panel studio-span-6 reveal">
-    <h3>Tentatives récentes</h3>
-    <div class="table-wrap" style="border:0;box-shadow:none;">
-      <table class="data-table table-compact">
-        <thead><tr><th>Étudiant</th><th>Quiz</th><th>Score</th></tr></thead>
-        <tbody>
-          {% for a in recent_attempts %}
-          <tr>
-            <td>{{ a.student.username }}</td>
-            <td>{{ a.quiz.course.code }}</td>
-            <td><strong>{{ a.score }}%</strong></td>
-          </tr>
-          {% empty %}
-          <tr><td colspan="3">Aucune tentative</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+  <section class="cr-panel" aria-labelledby="cr-users-title">
+    <header class="cr-sec-head">
+      <h2 id="cr-users-title">Derniers comptes</h2>
+      <a class="cr-more" href="{% url 'courses:admin_users' %}">Utilisateurs {% icon "chevron-right" %}</a>
+    </header>
+    <ul class="cr-list">
+      {% for u in recent_users %}
+      <li>
+        <span class="cr-ava" data-role="{{ u.profile.role }}" aria-hidden="true">{{ u.first_name|default:u.username|slice:":1"|upper }}{{ u.last_name|slice:":1"|upper }}</span>
+        <a href="{% url 'courses:admin_user_detail' u.pk %}"><strong>{{ u.get_full_name|default:u.username }}</strong><small>{{ u.profile.get_role_display }}{% if u.profile.academic_level and u.profile.role == "student" %} · {{ u.profile.academic_level }}{% endif %} · créé le {{ u.date_joined|date:"j M" }}</small></a>
+      </li>
+      {% empty %}<li class="cc-calm">Aucun compte.</li>{% endfor %}
+    </ul>
   </section>
 
-  <section class="studio-panel studio-span-6 reveal">
-    <h3>Utilisateurs récents</h3>
-    <div class="table-wrap" style="border:0;box-shadow:none;">
-      <table class="data-table table-compact">
-        <thead><tr><th>Utilisateur</th><th>Rôle</th><th></th></tr></thead>
-        <tbody>
-          {% for u in recent_users %}
-          <tr>
-            <td>{{ u.username }}</td>
-            <td>{% if u.profile %}{{ u.profile.get_role_display }}{% endif %}</td>
-            <td><a href="{% url 'courses:admin_user_edit' u.pk %}" class="btn btn-sm btn-ghost">Modifier</a></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-  <section class="studio-panel studio-span-6 reveal">
-    <h3>Modules récents</h3>
-    <div class="table-wrap" style="border:0;box-shadow:none;">
-      <table class="data-table table-compact">
-        <thead><tr><th>Code</th><th>Enseignant</th><th>Statut</th></tr></thead>
-        <tbody>
-          {% for c in recent_courses %}
-          <tr>
-            <td>{{ c.code }}</td>
-            <td>{{ c.instructor.username }}</td>
-            <td><span class="badge {{ c.status_badge_class }}">{{ c.get_status_display }}</span></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+  <section class="cr-panel" aria-labelledby="cr-mods-title">
+    <header class="cr-sec-head">
+      <h2 id="cr-mods-title">Modules modifiés récemment</h2>
+      <a class="cr-more" href="{% url 'courses:admin_courses' %}">Modules {% icon "chevron-right" %}</a>
+    </header>
+    <ul class="cr-list">
+      {% for c in recent_courses %}
+      <li>
+        <span class="cr-ava is-book" data-dept="{{ c|dept_slot }}" aria-hidden="true">{{ c.level|slice:":3" }}</span>
+        <a href="{% url 'courses:admin_course_edit' c.pk %}"><strong>{{ c.code }} · {{ c.title }}</strong><small>{{ c.level }} · {{ c.instructor.get_full_name|default:c.instructor.username|default:"sans enseignant" }} · {{ c.updated_at|date:"j M" }}</small></a>
+        <span class="us-book-state" data-state="{{ c.studio_state }}">{{ c.studio_state_label }}</span>
+      </li>
+      {% empty %}<li class="cc-calm">Aucun module.</li>{% endfor %}
+    </ul>
   </section>
 </div>
-
-<script id="raw-roles" type="application/json">{{ chart_roles|safe }}</script>
-<script id="raw-status" type="application/json">{{ chart_status|safe }}</script>
-<script id="raw-pass" type="application/json">{{ chart_pass|safe }}</script>
-<script id="raw-activity" type="application/json">{{ chart_activity|safe }}</script>
-<script id="raw-levels" type="application/json">{{ chart_levels|safe }}</script>
-<script id="raw-cats" type="application/json">{{ chart_categories|safe }}</script>
-{% endblock %}
-
-{% block admin_js %}
-<script src="{% static 'js/charts.js' %}"></script>
-<script>
-document.addEventListener("DOMContentLoaded", () => {
-  UniCharts.doughnut("chartRoles", "raw-roles");
-  UniCharts.doughnut("chartStatus", "raw-status");
-  UniCharts.doughnut("chartPass", "raw-pass");
-  UniCharts.line("chartActivity", "raw-activity", { color: "#845ef7", fill: "rgba(132,94,247,0.12)" });
-  UniCharts.bar("chartLevels", "raw-levels", { color: "rgba(167,139,250,0.85)" });
-  UniCharts.bar("chartCats", "raw-cats", { color: "rgba(109,40,217,0.8)" });
-});
-</script>
 {% endblock %}

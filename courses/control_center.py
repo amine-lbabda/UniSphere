@@ -309,3 +309,134 @@ def teacher_locker_room():
         .order_by("last_name", "first_name", "username")
     )
     return [teacher_card(t) for t in teachers]
+
+
+# ─── Salle de contrôle (vue d'ensemble admin) ───────────────
+
+
+def _active_student_ids(since):
+    """Étudiants ayant une activité réelle depuis `since` (quiz, rendu, document)."""
+    ids = set(QuizAttempt.objects.filter(completed_at__gte=since).values_list("student", flat=True))
+    ids |= set(
+        ExerciseSubmission.objects.filter(submitted_at__gte=since).values_list("student", flat=True)
+    )
+    ids |= set(ResourceView.objects.filter(last_opened_at__gte=since).values_list("student", flat=True))
+    return ids
+
+
+def campus_buildings(departments=None):
+    """
+    Un bâtiment par département, une fenêtre par classe. Une fenêtre est
+    allumée si au moins un étudiant de la classe a été actif ces 7 derniers jours.
+    """
+    if departments is None:
+        departments = class_overview()
+    active = _active_student_ids(timezone.now() - timezone.timedelta(days=7))
+    by_class = {}
+    for pk, level in UserProfile.objects.filter(
+        role=UserProfile.Role.STUDENT, user_id__in=active
+    ).values_list("user_id", "academic_level"):
+        by_class[level] = by_class.get(level, 0) + 1
+    for d in departments:
+        lit = 0
+        for c in d["classes"]:
+            c["active_week"] = by_class.get(c["code"], 0)
+            if not c["student_count"]:
+                c["window"] = "empty"
+            elif c["active_week"]:
+                c["window"] = "lit"
+                lit += 1
+            else:
+                c["window"] = "dim"
+        d["lit"] = lit
+        d["active_week"] = sum(c["active_week"] for c in d["classes"])
+        d["published"] = sum(c["published_count"] for c in d["classes"])
+    return departments
+
+
+def activity_pulse(days=14):
+    """Activité réelle par jour : quiz passés, séries rendues, premiers documents ouverts."""
+    from django.db.models.functions import TruncDate
+
+    today = timezone.localdate()
+    start = today - timezone.timedelta(days=days - 1)
+    since = timezone.make_aware(timezone.datetime.combine(start, timezone.datetime.min.time()))
+
+    def per_day(qs, field):
+        return dict(
+            qs.filter(**{f"{field}__gte": since})
+            .annotate(d=TruncDate(field)).values("d").annotate(n=Count("id")).values_list("d", "n")
+        )
+
+    quiz = per_day(QuizAttempt.objects.filter(quiz__is_practice=False), "completed_at")
+    subs = per_day(ExerciseSubmission.objects.exclude(submitted_at__isnull=True), "submitted_at")
+    docs = per_day(ResourceView.objects.all(), "first_opened_at")
+    out = []
+    for i in range(days):
+        day = start + timezone.timedelta(days=i)
+        q, s, r = quiz.get(day, 0), subs.get(day, 0), docs.get(day, 0)
+        out.append({"day": day, "quiz": q, "series": s, "docs": r, "total": q + s + r})
+    peak = max((d["total"] for d in out), default=0)
+    for d in out:
+        d["height"] = round(d["total"] * 100 / peak) if peak else 0
+    return {"days": out, "peak": peak, "total": sum(d["total"] for d in out)}
+
+
+def control_attention(departments):
+    """Ce qui demande une décision de l'administration (données réelles uniquement)."""
+    from django.urls import reverse
+
+    items = []
+    no_teacher = [c["code"] for d in departments for c in d["classes"] if not c["teachers"]]
+    if no_teacher:
+        n = len(no_teacher)
+        items.append({
+            "icon": "users", "tone": "warn",
+            "title": f"{n} classe{'s' if n > 1 else ''} sans enseignant affecté",
+            "detail": ", ".join(no_teacher[:6]) + ("…" if n > 6 else ""),
+            "url": reverse("courses:admin_class_detail", args=[no_teacher[0]]),
+        })
+    orphan = [c for d in departments for c in d["classes"] if any("sans enseignant affecté" in w for w in c["warnings"])]
+    if orphan:
+        items.append({
+            "icon": "books", "tone": "warn",
+            "title": f"Modules hors affectation dans {len(orphan)} classe{'s' if len(orphan) > 1 else ''}",
+            "detail": "L’enseignant du module n’est pas affecté à sa classe : " + ", ".join(c["code"] for c in orphan[:6]),
+            "url": reverse("courses:admin_class_detail", args=[orphan[0]["code"]]),
+        })
+    drafts = Course.objects.filter(status=Course.Status.DRAFT).count()
+    if drafts:
+        items.append({
+            "icon": "edit", "tone": "info",
+            "title": f"{drafts} module{'s' if drafts > 1 else ''} en brouillon",
+            "detail": "Invisibles pour les étudiants tant qu’ils ne sont pas publiés",
+            "url": reverse("courses:admin_courses") + "?status=draft",
+        })
+    empty_quiz = Quiz.objects.filter(is_practice=False).annotate(n=Count("questions")).filter(n=0).count()
+    if empty_quiz:
+        items.append({
+            "icon": "quiz", "tone": "warn",
+            "title": f"{empty_quiz} quiz officiel{'s' if empty_quiz > 1 else ''} sans question",
+            "detail": "Un quiz vide ne peut pas être passé",
+            "url": reverse("courses:admin_quizzes"),
+        })
+    week_ago = timezone.now() - timezone.timedelta(days=7)
+    late = ExerciseSubmission.objects.filter(
+        status=ExerciseSubmission.Status.SUBMITTED, submitted_at__lt=week_ago
+    ).count()
+    if late:
+        items.append({
+            "icon": "exercise", "tone": "warn",
+            "title": f"{late} rendu{'s' if late > 1 else ''} en attente depuis plus de 7 jours",
+            "detail": "Visibles dans le vestiaire, sur la fiche de chaque enseignant",
+            "url": reverse("courses:admin_teachers"),
+        })
+    inactive = User.objects.filter(is_active=False).count()
+    if inactive:
+        items.append({
+            "icon": "user", "tone": "info",
+            "title": f"{inactive} compte{'s' if inactive > 1 else ''} désactivé{'s' if inactive > 1 else ''}",
+            "detail": "Ces utilisateurs ne peuvent plus se connecter",
+            "url": reverse("courses:admin_users") + "?statut=inactif",
+        })
+    return items
