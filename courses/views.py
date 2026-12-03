@@ -29,6 +29,7 @@ from .models import (
     Quiz,
     QuizAttempt,
     Resource,
+    UserProfile,
     assign_modules_for_student,
     make_course_available_to_program,
     sync_program_enrollments,
@@ -274,29 +275,83 @@ def profile_edit(request):
     )
 
 
+def _campus_map(student_program=None):
+    """
+    Real academic hierarchy for the home page:
+    Département → Classe → Module → Chapitres (published + visible modules only).
+    A student only gets links to the modules of their own class.
+    """
+    from .programs import DEPARTMENT_DEFS
+
+    courses = (
+        Course.objects.filter(status=Course.Status.PUBLISHED, is_visible=True)
+        .select_related("category")
+        .prefetch_related("chapters")
+        .order_by("code")
+    )
+    by_level = {}
+    for c in courses:
+        by_level.setdefault(c.level, []).append(c)
+
+    departments = []
+    for dept in DEPARTMENT_DEFS:
+        classes = []
+        for code in dept["levels"]:
+            mods = by_level.get(code, [])
+            if not mods:
+                continue
+            classes.append(
+                {
+                    "code": code,
+                    "label": PROGRAM_LABELS.get(code, code),
+                    "modules": [
+                        {
+                            "code": m.code,
+                            "title": m.title,
+                            "hours": m.duration_hours,
+                            "summary": m.short_description,
+                            "chapters": [ch.title for ch in m.chapters.all()],
+                            "url": (
+                                m.get_absolute_url()
+                                if student_program in (None, m.level)
+                                else ""
+                            ),
+                        }
+                        for m in mods
+                    ],
+                }
+            )
+        if classes:
+            departments.append(
+                {"slug": dept["slug"], "name": dept["name"], "classes": classes}
+            )
+    return departments
+
+
 def front_home(request):
-    if user_is_student(request.user):
-        published = _published_for_student(request.user)
+    is_student = user_is_student(request.user)
+    student_program = _student_program(request.user) if is_student else None
+    if is_student:
         assign_modules_for_student(request.user)
-    else:
-        published = Course.objects.filter(status=Course.Status.PUBLISHED)
-    featured_qs = published.select_related("category", "instructor")
-    cat_filter = Q(courses__status=Course.Status.PUBLISHED)
-    if user_is_student(request.user):
-        cat_filter &= Q(courses__level=_student_program(request.user))
+
+    campus = _campus_map(student_program if is_student else None)
+    modules = [m for d in campus for cl in d["classes"] for m in cl["modules"]]
     context = {
-        "featured": featured_qs[:6],
-        "categories": Category.objects.annotate(
-            course_count=Count("courses", filter=cat_filter)
-        ),
+        "campus": campus,
         "stats": {
-            "courses": published.count(),
-            "resources": Resource.objects.filter(course__in=published).count(),
-            "quizzes": Quiz.objects.filter(
-                is_published=True, course__in=published
+            "modules": len(modules),
+            "chapters": sum(len(m["chapters"]) for m in modules),
+            "classes": sum(len(d["classes"]) for d in campus),
+            "teachers": UserProfile.objects.filter(
+                role=UserProfile.Role.TEACHER
             ).count(),
-            "categories": Category.objects.count(),
+            "students": UserProfile.objects.filter(
+                role=UserProfile.Role.STUDENT
+            ).count(),
         },
+        "ticker": [f"{m['code']} · {m['title']}" for m in modules[:40]],
+        "student_program": student_program,
+        "student_program_label": PROGRAM_LABELS.get(student_program or "", ""),
     }
     return render(request, "courses/front/home.html", context)
 
@@ -1459,6 +1514,7 @@ def back_course_list(request):
             res_count=Count("resources", distinct=True),
             quiz_count=Count("quizzes", distinct=True),
             student_count=Count("enrollments", distinct=True),
+            chapter_count=Count("chapters", distinct=True),
         )
         .order_by("-updated_at")
     )
@@ -1467,7 +1523,8 @@ def back_course_list(request):
     class_cards = []
     for code in assigned_codes:
         qs = base_qs.filter(level=code)
-        course_n = qs.count()
+        class_courses = list(qs)
+        course_n = len(class_courses)
         student_n = (
             Enrollment.objects.filter(
                 course__instructor=request.user, course__level=code
@@ -1492,6 +1549,16 @@ def back_course_list(request):
                 "published_count": published_n,
                 "draft_count": draft_n,
                 "resource_count": res_n,
+                "chapter_count": sum(c.chapter_count for c in class_courses),
+                # moyenne de l'indicateur « Préparation du contenu » des modules
+                "readiness": (
+                    round(
+                        sum(c.readiness_score() for c in class_courses)
+                        / course_n
+                    )
+                    if course_n
+                    else 0
+                ),
             }
         )
 
@@ -1568,6 +1635,22 @@ def back_course_list(request):
             "visibility": visibility,
             "resource_filter": resource_filter,
             "status_choices": Course.Status.choices,
+            "class_map": [
+                {
+                    "id": c.pk,
+                    "code": c.code,
+                    "title": c.title,
+                    "state": c.studio_state,
+                    "state_label": c.studio_state_label,
+                    "ready": c.readiness_score(),
+                    "chapters": c.chapter_count,
+                    "resources": c.res_count,
+                    "quizzes": c.quiz_count,
+                    "students": c.student_count,
+                    "url": reverse("courses:back_course_detail", args=[c.pk]),
+                }
+                for c in courses
+            ],
             "unread_notifications": _unread_count(request.user),
         },
     )

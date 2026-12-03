@@ -42,6 +42,11 @@
       if (show) shown += 1;
     });
     if (empty) empty.hidden = shown > 0;
+    document.dispatchEvent(
+      new CustomEvent("mc:filter", {
+        detail: new Set(cards.filter((c) => !c.hidden).map((c) => c.dataset.courseId)),
+      })
+    );
   };
 
   qInput?.addEventListener("input", apply);
