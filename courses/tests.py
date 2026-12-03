@@ -656,3 +656,55 @@ class ModuleBookTests(BaseFixture):
         resp = self.client.get(reverse("courses:student_charts"))
         self.assertEqual([r["course"].code for r in resp.context["rows"]], ["ALG1"])
         self.assertEqual(resp.context["docs"], (0, 1))
+
+
+# ─── Phase 5a : Academic Studio ──────────────────────────────────────────
+from . import teacher_studio as studio  # noqa: E402
+
+
+class StudioTests(BaseFixture):
+    def setUp(self):
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
+
+    def test_dashboard_lists_submissions_to_grade_first(self):
+        s = ExerciseSeries.objects.create(course=self.course_1a, chapter=self.ch, title="TP", is_published=True)
+        ExerciseSubmission.objects.create(series=s, student=self.student_1a,
+                                          status=ExerciseSubmission.Status.SUBMITTED, submitted_at=timezone.now())
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:back_dashboard"))
+        self.assertEqual(resp.context["to_grade_count"], 1)
+        self.assertIn("rendu", resp.context["subtitle"]["lead"])
+        self.assertContains(resp, "Corriger")
+
+    def test_attention_flags_empty_quiz_and_published_empty_module(self):
+        Quiz.objects.create(course=self.course_1a, title="Vide", is_published=True)
+        kinds = {a["kind"] for a in studio.attention(self.teacher)}
+        self.assertIn("quiz", kinds)
+        Course.objects.create(title="Vide", code="VID1", description="d", category=self.depts["tronc-commun"],
+                              instructor=self.teacher, level="1A", status=Course.Status.PUBLISHED)
+        self.assertIn("empty", {a["kind"] for a in studio.attention(self.teacher)})
+
+    def test_deadline_participation_is_real(self):
+        q = Quiz.objects.create(course=self.course_1a, title="CC", is_published=True,
+                                due_date=timezone.now() + timedelta(days=2))
+        d = studio.upcoming_deadlines(self.teacher)[0]
+        self.assertEqual((d["done"], d["enrolled"]), (0, 1))
+        QuizAttempt.objects.create(quiz=q, student=self.student_1a, score=50, passed=False)
+        d = studio.upcoming_deadlines(self.teacher)[0]
+        self.assertEqual(d["done"], 1)
+
+    def test_class_folders_only_assigned_classes(self):
+        codes = [c["code"] for c in studio.class_cards(self.teacher)]
+        self.assertEqual(codes, ["1A"])
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:back_course_list") + "?level=1A")
+        self.assertContains(resp, 'class="st-book"')
+        self.assertContains(resp, "data-toggle-visibility")
+
+    def test_students_grouped_by_class_with_progress(self):
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:back_students"))
+        cl = resp.context["classes"][0]
+        self.assertEqual(cl["code"], "1A")
+        self.assertEqual([r["student"].username for r in cl["rows"]], ["student_1a"])

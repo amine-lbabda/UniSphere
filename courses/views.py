@@ -1077,241 +1077,32 @@ def student_results(request):
 @login_required
 @teacher_required
 def back_dashboard(request):
-    mine = Course.objects.filter(instructor=request.user).annotate(
-        student_count=Count("enrollments", distinct=True),
-        quiz_count=Count("quizzes", distinct=True),
-        res_count=Count("resources", distinct=True),
+    """Academic Studio — ce qui attend l’enseignant aujourd’hui (données réelles)."""
+    from . import teacher_studio as studio
+    from .student_desk import greeting_now
+
+    to_grade_count, to_grade = studio.submissions_to_grade(request.user)
+    attention_items = studio.attention(request.user)
+    deadlines = studio.upcoming_deadlines(request.user)
+    mine = Course.objects.filter(instructor=request.user)
+    return render(
+        request,
+        "courses/back/dashboard.html",
+        {
+            "greeting": greeting_now(),
+            "today": timezone.localtime(),
+            "subtitle": studio.day_subtitle(to_grade_count, deadlines, attention_items),
+            "to_grade_count": to_grade_count,
+            "to_grade": to_grade,
+            "attention_items": attention_items,
+            "deadlines": deadlines[:8],
+            "week_deadlines": sum(1 for d in deadlines if (d["due"] - timezone.now()).days < 7),
+            "activity": studio.recent_activity(request.user),
+            "class_cards": studio.class_cards(request.user),
+            "published_count": sum(1 for c in mine if c.is_student_accessible),
+            "course_total": mine.count(),
+        },
     )
-    quizzes = Quiz.objects.filter(course__instructor=request.user).annotate(
-        q_count=Count("questions")
-    )
-    attempts_qs = QuizAttempt.objects.filter(quiz__course__instructor=request.user)
-    recent_attempts = attempts_qs.select_related(
-        "student", "quiz", "quiz__course"
-    ).order_by("-completed_at")[:8]
-    passed = attempts_qs.filter(passed=True).count()
-    failed = attempts_qs.filter(passed=False).count()
-    avg_score = attempts_qs.aggregate(a=Avg("score"))["a"] or 0
-
-    from datetime import timedelta
-
-    days, day_counts = [], []
-    for i in range(13, -1, -1):
-        day = timezone.localdate() - timedelta(days=i)
-        days.append(day.strftime("%d/%m"))
-        day_counts.append(attempts_qs.filter(completed_at__date=day).count())
-
-    module_labels = [c.code for c in mine]
-    module_students = [c.student_count for c in mine]
-    status_data = [
-        mine.filter(status=Course.Status.DRAFT).count(),
-        mine.filter(status=Course.Status.PUBLISHED).count(),
-        mine.filter(status=Course.Status.ARCHIVED).count(),
-    ]
-
-    my_resources = Resource.objects.filter(course__instructor=request.user)
-    visible_courses = mine.filter(
-        status=Course.Status.PUBLISHED, is_visible=True
-    ).count()
-    hidden_courses = mine.count() - visible_courses
-    resources_hidden = my_resources.filter(is_visible=False).count()
-    drafts = status_data[0]
-
-    # Needs your attention — real DB signals only
-    attention_items = []
-    list_url = reverse("courses:back_course_list")
-    if drafts:
-        attention_items.append(
-            {
-                "icon": "📝",
-                "tone": "warning",
-                "title": (
-                    f"{drafts} module{'s' if drafts != 1 else ''} encore en brouillon"
-                ),
-                "detail": "Terminez le contenu, puis publiez quand il est prêt",
-                "url": f"{list_url}?status=draft",
-            }
-        )
-    if hidden_courses:
-        attention_items.append(
-            {
-                "icon": "👁",
-                "tone": "info",
-                "title": (
-                    f"{hidden_courses} module{'s' if hidden_courses != 1 else ''} "
-                    f"masqué{'s' if hidden_courses != 1 else ''} aux étudiants"
-                ),
-                "detail": "Inaccessible aux étudiants (brouillon, archivé ou visibilité désactivée)",
-                "url": f"{list_url}?visibility=hidden",
-            }
-        )
-    if resources_hidden:
-        attention_items.append(
-            {
-                "icon": "⚠️",
-                "tone": "warning",
-                "title": (
-                    f"{resources_hidden} ressource"
-                    f"{'s' if resources_hidden != 1 else ''} encore masquée{'s' if resources_hidden != 1 else ''}"
-                ),
-                "detail": "Les étudiants ne les verront qu’une fois rendues visibles",
-                "url": reverse("courses:back_resource_library") + "?visibility=hidden",
-            }
-        )
-    week_end = timezone.now() + timedelta(days=7)
-    scheduled_week = my_resources.filter(
-        is_visible=True,
-        scheduled_at__gt=timezone.now(),
-        scheduled_at__lte=week_end,
-    ).count()
-    if scheduled_week:
-        attention_items.append(
-            {
-                "icon": "📅",
-                "tone": "info",
-                "title": (
-                    f"{scheduled_week} ressource"
-                    f"{'s' if scheduled_week != 1 else ''} programmée{'s' if scheduled_week != 1 else ''} cette semaine"
-                ),
-                "detail": "Deviendra visible automatiquement à l’heure prévue",
-                "url": reverse("courses:back_resource_library")
-                + "?visibility=scheduled",
-            }
-        )
-    empty_quizzes = list(quizzes.filter(q_count=0).select_related("course")[:5])
-    for qz in empty_quizzes:
-        attention_items.append(
-            {
-                "icon": "🧠",
-                "tone": "danger",
-                "title": f'Le quiz « {qz.title} » n’a aucune question',
-                "detail": f"{qz.course.code} · ajoutez des questions avant de publier",
-                "url": reverse("courses:back_quiz_detail", args=[qz.pk]),
-            }
-        )
-    published_empty = mine.filter(
-        status=Course.Status.PUBLISHED, is_visible=True, res_count=0
-    )[:3]
-    for c in published_empty:
-        attention_items.append(
-            {
-                "icon": "📂",
-                "tone": "info",
-                "title": f'« {c.title} » est publié sans ressource',
-                "detail": "Les étudiants voient un module vide",
-                "url": reverse("courses:back_course_detail", args=[c.pk]),
-            }
-        )
-
-    # Activité récente réelle (cours + ressources + quiz)
-    recent_activity = []
-    for c in mine.order_by("-updated_at")[:8]:
-        if c.created_at and (timezone.now() - c.created_at).days < 2:
-            action = "créé"
-        elif c.status == Course.Status.PUBLISHED and c.is_visible:
-            action = "publié / visible"
-        elif not c.is_visible:
-            action = "masqué"
-        else:
-            action = "mis à jour"
-        recent_activity.append(
-            {
-                "kind": "course",
-                "label": f"Module {c.code}",
-                "detail": f"« {c.title} » — {action}",
-                "when": c.updated_at,
-                "url": reverse("courses:back_course_detail", args=[c.pk]),
-            }
-        )
-    for r in my_resources.select_related("course").order_by("-created_at")[:6]:
-        recent_activity.append(
-            {
-                "kind": "resource",
-                "label": r.title,
-                "detail": f"Ressource · {r.course.code} · {r.visibility_label}",
-                "when": r.created_at,
-                "url": reverse("courses:back_course_detail", args=[r.course_id]),
-            }
-        )
-    for qz in quizzes.select_related("course").order_by("-updated_at")[:4]:
-        recent_activity.append(
-            {
-                "kind": "quiz",
-                "label": qz.title,
-                "detail": (
-                    f"Quiz · {qz.course.code} · "
-                    f"{'publié' if qz.is_published else 'non publié'}"
-                ),
-                "when": qz.updated_at,
-                "url": reverse("courses:back_quiz_detail", args=[qz.pk]),
-            }
-        )
-    recent_activity.sort(key=lambda x: x["when"], reverse=True)
-    recent_activity = recent_activity[:10]
-
-    hour = timezone.localtime().hour
-    if hour < 12:
-        greeting = "Bonjour"
-    elif hour < 18:
-        greeting = "Bon après-midi"
-    else:
-        greeting = "Bonsoir"
-    professor_name = (
-        request.user.get_full_name()
-        or request.user.get_username()
-        or "Professor"
-    )
-    if professor_name and " " in professor_name:
-        # Prefer first name for greeting warmth
-        professor_name = professor_name.split()[0]
-
-    context = {
-        "greeting": greeting,
-        "professor_name": professor_name,
-        "total_courses": mine.count(),
-        "drafts": drafts,
-        "published": status_data[1],
-        "archived": status_data[2],
-        "visible_courses": visible_courses,
-        "hidden_courses": hidden_courses,
-        "resources_count": my_resources.count(),
-        "resources_visible": my_resources.filter(is_visible=True).count(),
-        "resources_hidden": resources_hidden,
-        "quizzes_count": quizzes.count(),
-        "attempts_count": attempts_qs.count(),
-        "students_count": Enrollment.objects.filter(
-            course__instructor=request.user
-        )
-        .values("student")
-        .distinct()
-        .count(),
-        "avg_score": round(avg_score, 1),
-        "attention_items": attention_items,
-        "recent_courses": mine.select_related("category")[:6],
-        "recent_quizzes": quizzes.select_related("course")[:5],
-        "recent_attempts": recent_attempts,
-        "recent_activity": recent_activity,
-        "chart_modules": json.dumps(
-            {"labels": module_labels, "data": module_students}
-        ),
-        "chart_activity": json.dumps({"labels": days, "data": day_counts}),
-        "chart_pass": json.dumps(
-            {"labels": ["Réussis", "Échoués"], "data": [passed, failed]}
-        ),
-        "chart_status": json.dumps(
-            {
-                "labels": ["Brouillon", "Publié", "Archivé"],
-                "data": status_data,
-            }
-        ),
-        "chart_visibility": json.dumps(
-            {
-                "labels": ["Visible", "Masqué"],
-                "data": [visible_courses, hidden_courses],
-            }
-        ),
-    }
-    return render(request, "courses/back/dashboard.html", context)
 
 
 @login_required
@@ -1424,12 +1215,44 @@ def back_quiz_create_standalone(request):
 @login_required
 @teacher_required
 def back_students(request):
-    enrollments = (
-        Enrollment.objects.filter(course__instructor=request.user)
-        .select_related("student", "student__profile", "course")
-        .order_by("course__code", "student__username")
+    """Étudiants regroupés par classe, avec leur progression réelle dans chaque module."""
+    classes = []
+    for code in teacher_assigned_program_codes(request.user):
+        courses = list(
+            Course.objects.filter(instructor=request.user, level=code)
+            .prefetch_related("quizzes").order_by("code")
+        )
+        enrolled = (
+            Enrollment.objects.filter(course__in=courses)
+            .select_related("student", "student__profile")
+            .order_by("student__last_name", "student__first_name", "student__username")
+        )
+        students = {}
+        for e in enrolled:
+            students.setdefault(e.student.pk, e.student)
+        rows = []
+        for student in students.values():
+            cells = []
+            for course in courses:
+                prog = _module_progress(student, course, list(course.quizzes.all()))
+                cells.append({"course": course, "progress": prog})
+            measured = [c["progress"]["percent"] for c in cells if c["progress"]["measurable"]]
+            rows.append({
+                "student": student,
+                "cells": cells,
+                "average": round(sum(measured) / len(measured)) if measured else None,
+            })
+        classes.append({
+            "code": code,
+            "label": PROGRAM_LABELS.get(code, code),
+            "courses": courses,
+            "rows": rows,
+        })
+    return render(
+        request,
+        "courses/back/students.html",
+        {"classes": classes, "total": sum(len(c["rows"]) for c in classes)},
     )
-    return render(request, "courses/back/students.html", {"enrollments": enrollments})
 
 
 @login_required
@@ -1456,48 +1279,10 @@ def back_course_list(request):
         .order_by("-updated_at")
     )
 
-    # My Classes cards (always from assigned programmes)
-    class_cards = []
-    for code in assigned_codes:
-        qs = base_qs.filter(level=code)
-        class_courses = list(qs)
-        course_n = len(class_courses)
-        student_n = (
-            Enrollment.objects.filter(
-                course__instructor=request.user, course__level=code
-            )
-            .values("student")
-            .distinct()
-            .count()
-        )
-        published_n = qs.filter(
-            status=Course.Status.PUBLISHED, is_visible=True
-        ).count()
-        draft_n = qs.filter(status=Course.Status.DRAFT).count()
-        res_n = Resource.objects.filter(
-            course__instructor=request.user, course__level=code
-        ).count()
-        class_cards.append(
-            {
-                "code": code,
-                "label": PROGRAM_LABELS.get(code, code),
-                "course_count": course_n,
-                "student_count": student_n,
-                "published_count": published_n,
-                "draft_count": draft_n,
-                "resource_count": res_n,
-                "chapter_count": sum(c.chapter_count for c in class_courses),
-                # moyenne de l'indicateur « Préparation du contenu » des modules
-                "readiness": (
-                    round(
-                        sum(c.readiness_score() for c in class_courses)
-                        / course_n
-                    )
-                    if course_n
-                    else 0
-                ),
-            }
-        )
+    # Dossiers de classe : même calcul que le tableau de bord du Studio
+    from .teacher_studio import class_cards as _class_cards
+
+    class_cards = _class_cards(request.user)
 
     courses = []
     stats = {

@@ -2,7 +2,7 @@
   if (!document.body.classList.contains("space-teacher")) return;
 
   // Class search
-  const classCards = [...document.querySelectorAll("#mc-class-grid .mc-class-card")];
+  const classCards = [...document.querySelectorAll("#mc-class-grid .us-folder")];
   const classQ = document.getElementById("mc-class-q");
   const classEmpty = document.getElementById("mc-class-empty-filter");
   classQ?.addEventListener("input", () => {
@@ -18,7 +18,7 @@
   });
 
   // Course filters inside a class
-  const cards = [...document.querySelectorAll("#mod-grid .studio-course-card")];
+  const cards = [...document.querySelectorAll("#mod-grid .st-book")];
   const qInput = document.getElementById("mod-live-q");
   const empty = document.getElementById("mod-empty-filter");
   const statusInput = document.getElementById("filter-status");

@@ -4,7 +4,7 @@ Class Folder — une classe est un contenant de modules.
   {% include "partials/components/folder.html" with card=card href=url %}
   card : code, label, course_count, student_count, chapter_count, readiness (facultatif), spines (liste de dept slots, facultatif)
 {% endcomment %}
-<a class="us-folder" href="{{ href }}" aria-label="Classe {{ card.code }} — {{ card.course_count }} module{{ card.course_count|pluralize }}, {{ card.student_count }} étudiant{{ card.student_count|pluralize }}">
+<a class="us-folder" href="{{ href }}"{% if search %} data-search="{{ search }}"{% endif %} aria-label="Classe {{ card.code }} — {{ card.course_count }} module{{ card.course_count|pluralize }}, {{ card.student_count }} étudiant{{ card.student_count|pluralize }}">
   <span class="us-folder-tab" aria-hidden="true">{% icon "folder" %} Classe</span>
   {% if card.spines %}
   <span class="us-folder-spines" aria-hidden="true">{% for s in card.spines|slice:":6" %}<span data-dept="{{ s }}" style="height:{% cycle '22' '17' '20' '15' '19' '16' %}px"></span>{% endfor %}</span>
