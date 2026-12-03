@@ -58,7 +58,7 @@ def prerequisites_status(user, course: Course) -> dict:
         from .views import _module_progress
 
         prog = _module_progress(user, req)
-        if prog["measurable"] and prog["percent"] < 60:
+        if prog["assessed"] and prog["assessment_percent"] < 60:
             missing.append(req)
     return {"ok": not missing, "missing": missing, "required": required}
 
@@ -520,8 +520,9 @@ def maybe_issue_certificate(user, course: Course, progress: dict | None = None) 
     from .views import _module_progress
 
     prog = progress or _module_progress(user, course)
-    # Un certificat de réussite exige des évaluations publiées, toutes accomplies.
-    if not prog.get("measurable") or prog.get("percent", 0) < 100:
+    # Un certificat de réussite exige des évaluations publiées et tout le module
+    # accompli (documents ouverts + évaluations) : ouvrir ne suffit pas.
+    if not prog.get("assessed") or prog.get("percent", 0) < 100:
         return None
     existing = Certificate.objects.filter(student=user, course=course).first()
     if existing:

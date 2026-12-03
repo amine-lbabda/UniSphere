@@ -192,6 +192,9 @@
 .us-doc-state { font-size: 0.72rem; font-weight: 600; color: var(--us-muted); white-space: nowrap; }
 .us-doc-state[data-state="published"] { color: var(--us-success); }
 .us-doc-state[data-state="scheduled"] { color: var(--us-warning); }
+.us-doc-state[data-state="opened"] { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--us-success); }
+.us-doc-state[data-state="opened"] .us-ico { width: 14px; height: 14px; }
+.us-doc-state[data-state="new"] { color: var(--us-primary); }
 .us-doc-act { font-size: 0.8rem; font-weight: 600; color: var(--us-primary); text-decoration: none; white-space: nowrap; }
 .us-doc-act:focus-visible { outline: 2px solid var(--us-primary); outline-offset: 2px; border-radius: 4px; }
 

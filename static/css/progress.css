@@ -1,0 +1,62 @@
+/* Progression étudiant */
+.pg-summary { display: grid; grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; }
+.pg-tile { display: flex; flex-direction: column; gap: 0.3rem; padding: 1rem 1.1rem; border-radius: var(--us-radius-lg); background: var(--us-surface); border: 1px solid var(--us-border); }
+.pg-tile span { font: 600 0.68rem/1 var(--us-font); letter-spacing: 0.1em; text-transform: uppercase; color: var(--us-muted); }
+.pg-tile strong { font: 600 1.7rem/1 var(--us-font-display); color: var(--us-ink); font-variant-numeric: tabular-nums; }
+.pg-tile small { font-size: 0.85rem; color: var(--us-muted); margin-left: 2px; }
+.pg-tile em { font-style: normal; font-size: 0.76rem; color: var(--us-muted); }
+.pg-tile.is-main { background: radial-gradient(360px 160px at 100% 0%, color-mix(in srgb, var(--us-accent) 12%, transparent), transparent 70%), var(--us-surface); }
+.pg-tile.is-main strong { font-size: 2.3rem; }
+
+.pg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 1.5rem; align-items: start; }
+.pg-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--us-border); border-radius: var(--us-radius-lg); background: var(--us-surface); overflow: hidden; }
+.pg-row {
+  --spine: var(--us-dept-0);
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(90px, 1fr) 52px;
+  grid-template-areas: "title bar pct" "title parts parts";
+  gap: 0.25rem 1rem;
+  align-items: center;
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--us-border);
+}
+.pg-row:last-child { border-bottom: 0; }
+.pg-row[data-dept="1"] { --spine: var(--us-dept-1); }
+.pg-row[data-dept="2"] { --spine: var(--us-dept-2); }
+.pg-row[data-dept="3"] { --spine: var(--us-dept-3); }
+.pg-row-title { grid-area: title; display: flex; align-items: center; gap: 0.7rem; min-width: 0; color: inherit; text-decoration: none; }
+.pg-row-title span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.pg-row-title small { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; color: var(--us-muted); }
+.pg-row-title strong { font: 600 0.98rem/1.25 var(--us-font-display); color: var(--us-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pg-row-title:hover strong { color: var(--us-primary); }
+.pg-row-title:focus-visible { outline: 2px solid var(--us-primary); outline-offset: 2px; border-radius: 4px; }
+.pg-spine { width: 5px; height: 34px; border-radius: 3px; background: var(--spine); flex: none; }
+.pg-bar { grid-area: bar; height: 6px; border-radius: var(--us-radius-pill); background: var(--us-surface-3); overflow: hidden; }
+.pg-bar i { display: block; height: 100%; border-radius: inherit; background: var(--us-primary); }
+.pg-bar i[data-done="1"] { background: var(--us-success); }
+.pg-pct { grid-area: pct; text-align: right; font-weight: 700; font-size: 0.86rem; color: var(--us-ink); font-variant-numeric: tabular-nums; }
+.pg-parts { grid-area: parts; display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; margin: 0; padding: 0; list-style: none; font-size: 0.74rem; color: var(--us-text-2); }
+.pg-parts li { display: inline-flex; align-items: center; gap: 0.25rem; }
+.pg-parts .us-ico { width: 13px; height: 13px; color: var(--us-muted); }
+.pg-none { grid-column: 2 / -1; grid-row: 1 / span 2; font-size: 0.8rem; color: var(--us-muted); }
+.pg-chart { position: relative; height: 220px; }
+.pg-link { margin-top: 0.75rem; }
+
+@media (max-width: 1024px) {
+  .pg-grid { grid-template-columns: minmax(0, 1fr); }
+  .pg-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .pg-row { grid-template-columns: minmax(0, 1fr) 48px; grid-template-areas: "title pct" "bar bar" "parts parts"; }
+  .pg-none { grid-column: 1 / -1; grid-row: auto; }
+}
+
+.theme-study .pg-tile, .theme-study .pg-list { background: #151827; border-color: rgba(148, 163, 184, 0.14); }
+.theme-study .pg-tile strong, .theme-study .pg-row-title strong, .theme-study .pg-pct { color: #f8fafc; }
+
+.pg-panel { padding: 1rem 1.05rem; border-radius: var(--us-radius-lg); background: var(--us-surface); border: 1px solid var(--us-border); }
+.pg-panel h3 { margin: 0 0 0.65rem; font: 600 1rem/1.2 var(--us-font-display); color: var(--us-ink); }
+.pg-panel .mb-prose { margin: 0; font-size: 0.84rem; line-height: 1.55; color: var(--us-text-2); }
+.pg-panel .td-more { display: inline-flex; align-items: center; gap: 0.15rem; font-size: var(--us-text-sm); font-weight: 600; color: var(--us-primary); text-decoration: none; }
+.pg-panel .td-more .us-ico { width: 14px; height: 14px; }
+.theme-study .pg-panel { background: #151827; border-color: rgba(148, 163, 184, 0.14); }

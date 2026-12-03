@@ -165,9 +165,9 @@ def milestones(user, course_cards):
         items.append({"done": True, "label": f"Certificat obtenu — {cert.course.title}",
                       "when": cert.issued_at,
                       "url": reverse("courses:student_certificate_detail", args=[cert.pk])})
-    finished = [c for c in course_cards if c["progress"]["measurable"] and c["progress"]["percent"] >= 100]
+    finished = [c for c in course_cards if c["progress"]["assessed"] and c["progress"]["percent"] >= 100]
     if finished:
-        items.append({"done": True, "label": f"{len(finished)} module{'s' if len(finished) > 1 else ''} évalué{'s' if len(finished) > 1 else ''} terminé{'s' if len(finished) > 1 else ''}",
+        items.append({"done": True, "label": f"{len(finished)} module{'s' if len(finished) > 1 else ''} terminé{'s' if len(finished) > 1 else ''} (documents et évaluations)",
                       "when": None, "url": ""})
     graded = ExerciseSubmission.objects.filter(student=user, status=ExerciseSubmission.Status.GRADED).count()
     if graded:

@@ -43,6 +43,11 @@ urlpatterns = [
     path("etudiant/", views.student_dashboard, name="student_dashboard"),
     path("etudiant/dashboard/", views.student_charts, name="student_charts"),
     path("etudiant/ressources/", views.student_resources, name="student_resources"),
+    path(
+        "etudiant/ressources/<int:pk>/ouvrir/",
+        views.student_resource_open,
+        name="student_resource_open",
+    ),
     path("etudiant/quiz/", views.student_quizzes, name="student_quizzes"),
     path("etudiant/resultats/", views.student_results, name="student_results"),
     path(
