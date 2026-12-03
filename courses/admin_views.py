@@ -91,19 +91,19 @@ def admin_dashboard(request):
 
     hour = timezone.localtime().hour
     if hour < 12:
-        greeting = "Good morning"
+        greeting = "Bonjour"
     elif hour < 18:
-        greeting = "Good afternoon"
+        greeting = "Bon après-midi"
     else:
-        greeting = "Good evening"
+        greeting = "Bonsoir"
 
     attention_items = []
     drafts = status_counts.get(Course.Status.DRAFT, 0)
     if drafts:
         attention_items.append(
             {
-                "title": f"{drafts} draft course{'s' if drafts != 1 else ''}",
-                "detail": "Review and publish when ready",
+                "title": f"{drafts} module{'s' if drafts != 1 else ''} en brouillon",
+                "detail": "À relire puis publier",
                 "url": reverse("courses:admin_courses"),
                 "icon": "📝",
                 "tone": "warn",
@@ -115,8 +115,8 @@ def admin_dashboard(request):
     if empty_quizzes:
         attention_items.append(
             {
-                "title": f"{empty_quizzes} quiz{'zes' if empty_quizzes != 1 else ''} with no questions",
-                "detail": "Students cannot take empty quizzes",
+                "title": f"{empty_quizzes} quiz sans question",
+                "detail": "Les étudiants ne peuvent pas passer un quiz vide",
                 "url": reverse("courses:admin_quizzes"),
                 "icon": "❓",
                 "tone": "warn",
@@ -126,8 +126,8 @@ def admin_dashboard(request):
     if inactive:
         attention_items.append(
             {
-                "title": f"{inactive} inactive account{'s' if inactive != 1 else ''}",
-                "detail": "Review deactivated users",
+                "title": f"{inactive} compte{'s' if inactive != 1 else ''} inactif{'s' if inactive != 1 else ''}",
+                "detail": "Vérifier les comptes désactivés",
                 "url": reverse("courses:admin_users"),
                 "icon": "👤",
                 "tone": "info",

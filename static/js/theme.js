@@ -13,8 +13,8 @@
     if (btn) {
       btn.setAttribute("aria-pressed", on ? "true" : "false");
       btn.innerHTML = on
-        ? "<span aria-hidden='true'>☀️</span> Light"
-        : "<span aria-hidden='true'>🌙</span> Study Mode";
+        ? "<span aria-hidden='true'>☀️</span> Mode clair"
+        : "<span aria-hidden='true'>🌙</span> Mode nuit";
     }
   }
 

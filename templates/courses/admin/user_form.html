@@ -1,7 +1,7 @@
 {% extends "layouts/admin.html" %}
 {% block title %}{{ title }} — Console{% endblock %}
 {% block page_title %}{{ title }}{% endblock %}
-{% block page_sub %}Gestion des utilisateurs · CRUD{% endblock %}
+{% block page_sub %}Gestion des utilisateurs{% endblock %}
 {% block top_actions %}
 <a href="{% if edit_user %}{% url 'courses:admin_user_detail' edit_user.pk %}{% else %}{% url 'courses:admin_users' %}{% endif %}" class="btn btn-secondary btn-sm">Annuler</a>
 {% endblock %}

@@ -11,14 +11,14 @@
   display: none;
   width: 42px;
   height: 42px;
-  border-radius: 12px;
+  border-radius: var(--us-radius);
   border: 1px solid rgba(30, 41, 59, 0.1);
   background: #fff;
   cursor: pointer;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  color: var(--desk-text, #1e293b);
+  color: var(--desk-text, var(--us-text));
 }
 .desk-nav-toggle svg { width: 20px; height: 20px; }
 
@@ -49,19 +49,19 @@
 }
 .space-student .living-bg .b1 {
   width: 420px; height: 420px;
-  background: #5b5ce2;
+  background: var(--us-primary);
   top: -120px; left: 18%;
   animation: liveDrift 28s ease-in-out infinite;
 }
 .space-student .living-bg .b2 {
   width: 360px; height: 360px;
-  background: #06b6d4;
+  background: var(--us-accent);
   bottom: -80px; right: 8%;
   animation: liveDrift 34s ease-in-out infinite reverse;
 }
 .space-student .living-bg .b3 {
   width: 280px; height: 280px;
-  background: #7c3aed;
+  background: var(--us-secondary);
   top: 42%; left: -60px;
   opacity: 0.22;
   animation: liveDrift 40s ease-in-out infinite;

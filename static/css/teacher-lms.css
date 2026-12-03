@@ -6,17 +6,17 @@
   font-size: 0.75rem;
   font-weight: 700;
   padding: 0.3rem 0.65rem;
-  border-radius: 999px;
+  border-radius: var(--us-radius-pill);
   border: 1px solid transparent;
 }
 .space-teacher .vis-pill.on, .space-admin .vis-pill.on {
   background: rgba(16, 185, 129, 0.12);
-  color: #047857;
+  color: var(--us-success);
   border-color: rgba(16, 185, 129, 0.25);
 }
 .space-teacher .vis-pill.off, .space-admin .vis-pill.off {
   background: rgba(100, 116, 139, 0.12);
-  color: #475569;
+  color: var(--us-text-2);
   border-color: rgba(100, 116, 139, 0.2);
 }
 
@@ -47,26 +47,26 @@
   max-width: min(360px, calc(100vw - 2rem));
 }
 .space-teacher .toast, .space-admin .toast {
-  background: #0f172a;
+  background: var(--us-ink);
   color: #fff;
-  border-radius: 14px;
+  border-radius: var(--us-radius);
   padding: 0.85rem 1rem;
   box-shadow: 0 16px 40px rgba(15, 23, 42, 0.28);
   font-size: 0.9rem;
   animation: toastIn 0.28s ease;
 }
-.space-teacher .toast.ok, .space-admin .toast.ok { background: linear-gradient(135deg, #065f46, #0f766e); }
-.space-teacher .toast.warn, .space-admin .toast.warn { background: linear-gradient(135deg, #92400e, #b45309); }
-.space-teacher .toast.err, .space-admin .toast.err { background: linear-gradient(135deg, #9f1239, #be123c); }
+.space-teacher .toast.ok, .space-admin .toast.ok { background: linear-gradient(135deg, var(--us-success), #0f766e); }
+.space-teacher .toast.warn, .space-admin .toast.warn { background: linear-gradient(135deg, var(--us-warning), var(--us-warning)); }
+.space-teacher .toast.err, .space-admin .toast.err { background: linear-gradient(135deg, var(--us-danger), var(--us-danger)); }
 @keyframes toastIn {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
 
 .space-teacher .preview-banner, .space-admin .preview-banner {
-  background: linear-gradient(135deg, #4338ca, #06b6d4);
+  background: linear-gradient(135deg, var(--us-primary-strong), var(--us-accent));
   color: #fff;
-  border-radius: 14px;
+  border-radius: var(--us-radius);
   padding: 0.85rem 1.1rem;
   margin-bottom: 1rem;
   font-weight: 650;
@@ -88,7 +88,7 @@
   max-height: min(90vh, 720px);
   overflow: auto;
   background: #fff;
-  border-radius: 20px;
+  border-radius: var(--us-radius-xl);
   padding: 1.25rem 1.35rem;
   box-shadow: 0 30px 60px rgba(15, 23, 42, 0.28);
   animation: toastIn 0.28s ease;
@@ -99,22 +99,22 @@
 }
 .space-teacher .dropzone, .space-admin .dropzone {
   border: 1.5px dashed rgba(11, 31, 42, 0.2);
-  border-radius: 14px;
+  border-radius: var(--us-radius);
   padding: 1.1rem;
   text-align: center;
-  color: #64748b;
-  background: #f8fafc;
+  color: var(--us-muted);
+  background: var(--us-surface-2);
   margin-bottom: 0.85rem;
   transition: border-color 0.2s, background 0.2s;
 }
 .space-teacher .dropzone.is-drag, .space-admin .dropzone.is-drag {
-  border-color: #3b5bdb;
-  background: #eef2ff;
+  border-color: var(--us-primary);
+  background: var(--us-primary-soft);
 }
 .space-teacher .upload-bar, .space-admin .upload-bar {
   height: 6px;
-  border-radius: 99px;
-  background: #e2e8f0;
+  border-radius: var(--us-radius-pill);
+  background: var(--us-border);
   overflow: hidden;
   margin: 0.5rem 0 0.85rem;
   display: none;
@@ -124,7 +124,7 @@
   display: block;
   height: 100%;
   width: 0;
-  background: linear-gradient(90deg, #3b5bdb, #22b8cf);
+  background: linear-gradient(90deg, var(--us-primary), var(--us-info));
   transition: width 0.2s;
 }
 
@@ -139,8 +139,8 @@
   display: flex;
   gap: 0.7rem;
   padding: 0.65rem 0.7rem;
-  border-radius: 12px;
-  background: #f8fafc;
+  border-radius: var(--us-radius);
+  background: var(--us-surface-2);
 }
 .space-teacher .activity-feed a, .space-admin .activity-feed a {
   color: inherit;
@@ -149,7 +149,7 @@
 }
 .space-teacher .activity-feed small, .space-admin .activity-feed small {
   display: block;
-  color: #64748b;
+  color: var(--us-muted);
   margin-top: 0.15rem;
 }
 

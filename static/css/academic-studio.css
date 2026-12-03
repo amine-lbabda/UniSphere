@@ -1,28 +1,27 @@
 /* UniSphere — Academic Studio (teacher shell + dashboard) */
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap");
 
 .space-teacher, .space-admin {
-  --studio-bg: #f6f7fb;
-  --studio-primary: #5b5ce2;
-  --studio-secondary: #7c3aed;
-  --studio-accent: #06b6d4;
-  --studio-success: #10b981;
-  --studio-warning: #f59e0b;
-  --studio-danger: #ef4444;
-  --studio-text: #1e293b;
-  --studio-muted: #64748b;
+  --studio-bg: var(--us-bg);
+  --studio-primary: var(--us-primary);
+  --studio-secondary: var(--us-secondary);
+  --studio-accent: var(--us-accent);
+  --studio-success: var(--us-success);
+  --studio-warning: var(--us-warning);
+  --studio-danger: var(--us-danger);
+  --studio-text: var(--us-text);
+  --studio-muted: var(--us-muted);
   --studio-card: #ffffff;
-  --studio-radius: 16px;
-  --studio-font: "Inter", system-ui, sans-serif;
-  --studio-display: "Fraunces", Georgia, serif;
+  --studio-radius: var(--us-radius-lg);
+  --studio-font: var(--us-font);
+  --studio-display: var(--us-font-display);
   --sidebar-w: 256px;
-  --sidebar-bg: #16182a;
+  --sidebar-bg: var(--us-night);
   --sidebar-text: rgba(255, 255, 255, 0.78);
   --sidebar-muted: rgba(255, 255, 255, 0.42);
   --sidebar-hover: rgba(255, 255, 255, 0.06);
   --sidebar-active: rgba(91, 92, 226, 0.28);
   --sidebar-border: rgba(255, 255, 255, 0.08);
-  --accent: #6b6cf0;
+  --accent: var(--us-primary);
   --sidebar-width: var(--sidebar-w);
   font-family: var(--studio-font);
   color: var(--studio-text);
@@ -39,7 +38,7 @@
 
 .space-teacher .app-sidebar, .space-admin .app-sidebar {
   width: var(--sidebar-w);
-  background: linear-gradient(180deg, #141627 0%, #17192b 48%, #1e2240 100%);
+  background: linear-gradient(180deg, var(--us-night) 0%, var(--us-night) 48%, var(--us-night-2) 100%);
   border-right: 1px solid var(--sidebar-border);
   position: sticky;
   top: 0;
@@ -71,7 +70,7 @@
   margin: 0;
   border: 0;
   text-decoration: none;
-  border-radius: 12px;
+  border-radius: var(--us-radius);
 }
 .space-teacher .studio-brand:hover {
   background: transparent;
@@ -80,7 +79,7 @@
   flex-shrink: 0;
   width: 36px;
   height: 36px;
-  border-radius: 11px;
+  border-radius: var(--us-radius);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.1);
   display: grid;
@@ -100,7 +99,7 @@
 }
 .space-teacher .studio-brand-text strong {
   color: #fff;
-  font-family: var(--studio-display);
+  font-family: var(--us-font-display);
   font-size: 1.05rem;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -120,7 +119,7 @@
   width: 30px;
   height: 30px;
   margin-top: 0.2rem;
-  border-radius: 8px;
+  border-radius: var(--us-radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--sidebar-muted);
@@ -146,7 +145,7 @@
 }
 .space-teacher .app-brand strong, .space-admin .app-brand strong {
   color: #fff;
-  font-family: var(--studio-display);
+  font-family: var(--us-font-display);
   letter-spacing: -0.02em;
 }
 .space-teacher .app-brand small, .space-admin .app-brand small {
@@ -170,7 +169,7 @@
   align-items: center;
   gap: 0.7rem;
   color: var(--sidebar-text);
-  border-radius: 11px;
+  border-radius: var(--us-radius);
   margin: 0;
   padding: 0.62rem 0.75rem;
   font-size: 0.875rem;
@@ -228,7 +227,7 @@
 }
 .space-teacher .app-side-nav a.active .nav-ico,
 .space-admin .app-side-nav a.active .nav-ico {
-  color: #c7c8ff;
+  color: var(--us-primary-tint);
 }
 
 /* Quick action — Create course */
@@ -236,11 +235,11 @@
   margin-top: 0.1rem;
   background: rgba(91, 92, 226, 0.14);
   border: 1px solid rgba(107, 108, 240, 0.28);
-  color: #e8e9ff;
+  color: var(--us-primary-soft);
   font-weight: 600;
 }
 .space-teacher .app-side-nav a.side-action .nav-ico {
-  color: #b8b9ff;
+  color: var(--us-primary-tint);
 }
 .space-teacher .app-side-nav a.side-action:hover {
   background: rgba(91, 92, 226, 0.24);
@@ -280,7 +279,7 @@
   font-weight: 700;
   min-width: 1.15rem;
   height: 1.15rem;
-  border-radius: 999px;
+  border-radius: var(--us-radius-pill);
   display: inline-grid;
   place-items: center;
   padding: 0 0.28rem;
@@ -303,7 +302,7 @@
   align-items: center;
   gap: 0.65rem;
   padding: 0.55rem 0.55rem;
-  border-radius: 12px;
+  border-radius: var(--us-radius);
   text-decoration: none;
   color: inherit;
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -321,14 +320,14 @@
 .space-teacher .studio-identity-avatar {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--us-radius);
   object-fit: cover;
   flex-shrink: 0;
 }
 .space-teacher .studio-identity-fallback {
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, #5b5ce2, #3b82f6);
+  background: linear-gradient(145deg, var(--us-primary), #3b82f6);
   color: #fff;
   font-weight: 700;
   font-size: 0.85rem;
@@ -428,12 +427,12 @@
   left: calc(100% + 10px);
   top: 50%;
   transform: translateY(-50%);
-  background: #0f1224;
+  background: var(--us-night);
   color: #fff;
   font-size: 0.75rem;
   font-weight: 550;
   padding: 0.35rem 0.55rem;
-  border-radius: 8px;
+  border-radius: var(--us-radius-sm);
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
@@ -462,7 +461,7 @@
   z-index: 30;
 }
 .space-teacher .app-page-title, .space-admin .app-page-title {
-  font-family: var(--studio-display);
+  font-family: var(--us-font-display);
   letter-spacing: -0.02em;
   color: var(--studio-text);
 }
@@ -489,14 +488,14 @@
 .space-teacher .living-bg .b1, .space-admin .living-bg .b1 {
   width: 420px;
   height: 420px;
-  background: #5b5ce2;
+  background: var(--us-primary);
   top: -120px;
   left: -80px;
 }
 .space-teacher .living-bg .b2, .space-admin .living-bg .b2 {
   width: 360px;
   height: 360px;
-  background: #06b6d4;
+  background: var(--us-accent);
   top: 20%;
   right: -100px;
   opacity: 0.22;
@@ -504,7 +503,7 @@
 .space-teacher .living-bg .b3, .space-admin .living-bg .b3 {
   width: 300px;
   height: 300px;
-  background: #7c3aed;
+  background: var(--us-secondary);
   bottom: -80px;
   left: 35%;
   opacity: 0.18;
@@ -515,7 +514,7 @@
   display: none;
   border: 1px solid rgba(30, 41, 59, 0.1);
   background: #fff;
-  border-radius: 12px;
+  border-radius: var(--us-radius);
   width: 42px;
   height: 42px;
   align-items: center;
@@ -550,7 +549,7 @@
   margin-bottom: 0.35rem;
 }
 .studio-greeting {
-  font-family: var(--studio-display);
+  font-family: var(--us-font-display);
   font-size: clamp(1.55rem, 2.6vw, 2.05rem);
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -599,7 +598,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0.35rem 0.7rem;
-  border-radius: 999px;
+  border-radius: var(--us-radius-pill);
   border: 1px solid rgba(30, 41, 59, 0.08);
   background: #fff;
   color: var(--studio-muted);
@@ -625,7 +624,7 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.3rem 0.65rem 0.3rem 0.35rem;
-  border-radius: 999px;
+  border-radius: var(--us-radius-pill);
   background: rgba(30, 41, 59, 0.04);
   color: var(--studio-muted);
   font-size: 0.76rem;
@@ -634,7 +633,7 @@
 .studio-flow li span {
   width: 1.25rem;
   height: 1.25rem;
-  border-radius: 999px;
+  border-radius: var(--us-radius-pill);
   display: inline-grid;
   place-items: center;
   background: rgba(30, 41, 59, 0.08);
@@ -649,7 +648,7 @@
 }
 .studio-flow li.is-done {
   background: rgba(16, 185, 129, 0.1);
-  color: #047857;
+  color: var(--us-success);
 }
 .studio-flow li.is-done span {
   background: rgba(16, 185, 129, 0.2);
@@ -739,10 +738,10 @@
   background: var(--kpi-accent, var(--studio-primary));
   border-radius: 4px 0 0 4px;
 }
-.studio-kpi[data-accent="courses"] { --kpi-accent: #5b5ce2; }
-.studio-kpi[data-accent="students"] { --kpi-accent: #06b6d4; }
-.studio-kpi[data-accent="resources"] { --kpi-accent: #7c3aed; }
-.studio-kpi[data-accent="quizzes"] { --kpi-accent: #10b981; }
+.studio-kpi[data-accent="courses"] { --kpi-accent: var(--us-primary); }
+.studio-kpi[data-accent="students"] { --kpi-accent: var(--us-accent); }
+.studio-kpi[data-accent="resources"] { --kpi-accent: var(--us-secondary); }
+.studio-kpi[data-accent="quizzes"] { --kpi-accent: var(--us-success); }
 .studio-kpi-label {
   display: block;
   font-size: 0.72rem;
@@ -753,7 +752,7 @@
   margin-bottom: 0.45rem;
 }
 .studio-kpi-value {
-  font-family: var(--studio-display);
+  font-family: var(--us-font-display);
   font-size: 2rem;
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -821,9 +820,9 @@
   font-size: 0.72rem;
   font-weight: 700;
   background: rgba(245, 158, 11, 0.15);
-  color: #b45309;
+  color: var(--us-warning);
   padding: 0.25rem 0.6rem;
-  border-radius: 999px;
+  border-radius: var(--us-radius-pill);
 }
 .studio-attention-list {
   list-style: none;
@@ -837,7 +836,7 @@
   align-items: flex-start;
   gap: 0.75rem;
   padding: 0.75rem 0.85rem;
-  border-radius: 12px;
+  border-radius: var(--us-radius);
   background: rgba(255, 255, 255, 0.72);
   border: 1px solid rgba(30, 41, 59, 0.06);
   text-decoration: none;
@@ -852,7 +851,7 @@
 .studio-attention-ico {
   width: 2rem;
   height: 2rem;
-  border-radius: 10px;
+  border-radius: var(--us-radius);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -891,9 +890,9 @@
 }
 .studio-attention-empty {
   padding: 0.85rem;
-  border-radius: 12px;
+  border-radius: var(--us-radius);
   background: rgba(16, 185, 129, 0.08);
-  color: #047857;
+  color: var(--us-success);
   font-weight: 550;
   font-size: 0.9rem;
 }
@@ -911,13 +910,13 @@
   gap: 0.7rem;
   align-items: flex-start;
   padding: 0.65rem 0.7rem;
-  border-radius: 12px;
+  border-radius: var(--us-radius);
   text-decoration: none;
   color: inherit;
-  background: #f8fafc;
+  background: var(--us-surface-2);
   transition: background 0.15s;
 }
-.studio-activity li a:hover { background: #eef2ff; }
+.studio-activity li a:hover { background: var(--us-primary-soft); }
 .studio-activity-dot {
   width: 0.55rem;
   height: 0.55rem;

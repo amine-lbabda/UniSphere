@@ -1,16 +1,16 @@
 {% extends "layouts/student.html" %}
-{% block title %}Resources — UniSphere{% endblock %}
-{% block page_title %}Resources{% endblock %}
+{% block title %}Ressources — UniSphere{% endblock %}
+{% block page_title %}Ressources{% endblock %}
 {% block page_sub %}Bibliothèque numérique de vos modules{% endblock %}
 
 {% block content %}
 <div class="academic-page">
   <div class="academic-page-head reveal-up">
     <div>
-      <h2>My Library</h2>
+      <h2>Ma bibliothèque</h2>
       <p>Ressources publiées pour votre parcours — ouvrir ou télécharger.</p>
     </div>
-    <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">← Home</a>
+    <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">← Accueil</a>
   </div>
 
   <form method="get" class="desk-filter reveal-up" style="grid-template-columns:1.5fr 1fr auto;">

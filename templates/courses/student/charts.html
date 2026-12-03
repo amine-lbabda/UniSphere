@@ -1,20 +1,20 @@
 {% extends "layouts/student.html" %}
 {% load static %}
-{% block title %}Dashboard — UniSphere{% endblock %}
-{% block page_title %}Dashboard{% endblock %}
+{% block title %}Tableau de bord — UniSphere{% endblock %}
+{% block page_title %}Tableau de bord{% endblock %}
 {% block page_sub %}Statistiques Chart.js · {{ profile.get_academic_level_display }}{% endblock %}
 
 {% block content %}
 <div class="academic-page">
   <div class="academic-page-head reveal-up">
     <div>
-      <h2>Analytics Dashboard</h2>
+      <h2>Tableau de bord statistique</h2>
       <p>Vue d’ensemble de votre parcours — données réelles uniquement.</p>
     </div>
-    <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">← Home</a>
+    <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">← Accueil</a>
   </div>
 
-  <section class="home-stats reveal-up" aria-label="KPIs">
+  <section class="home-stats reveal-up" aria-label="Indicateurs">
     <div class="home-stat"><span>Modules</span><strong>{{ module_count }}</strong></div>
     <div class="home-stat"><span>Ressources</span><strong>{{ resource_total }}</strong></div>
     <div class="home-stat"><span>Progression</span><strong>{{ avg_progress }}%</strong></div>

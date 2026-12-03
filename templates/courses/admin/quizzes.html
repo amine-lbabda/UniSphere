@@ -1,19 +1,19 @@
 {% extends "layouts/admin.html" %}
-{% block title %}Quizzes — Control Center{% endblock %}
-{% block page_title %}Quizzes{% endblock %}
-{% block page_sub %}All quizzes across every course{% endblock %}
+{% block title %}Quiz — Academic Control Center{% endblock %}
+{% block page_title %}Quiz{% endblock %}
+{% block page_sub %}Tous les quiz, tous modules confondus{% endblock %}
 {% block admin_actions %}
-<a href="{% url 'courses:admin_quiz_create' %}" class="btn btn-primary btn-sm btn-glow">+ New quiz</a>
+<a href="{% url 'courses:admin_quiz_create' %}" class="btn btn-primary btn-sm btn-glow">+ Nouveau quiz</a>
 {% endblock %}
 
 {% block content %}
 {% if quizzes %}
-<section class="qz-stats" aria-label="Quiz counts">
+<section class="qz-stats" aria-label="Nombre de quiz">
   <div class="qz-stat"><span>Total</span><strong data-count="{{ quizzes|length }}">0</strong></div>
 </section>
 
 <form class="qz-toolbar" onsubmit="return false;">
-  <input type="search" id="qz-live-q" class="form-control" placeholder="Search quizzes…" aria-label="Search quizzes">
+  <input type="search" id="qz-live-q" class="form-control" placeholder="Rechercher un quiz…" aria-label="Rechercher un quiz">
 </form>
 
 <div class="qz-grid" id="qz-grid">
@@ -24,36 +24,36 @@
         <h3><a href="{% url 'courses:admin_quiz_detail' q.pk %}">🧠 {{ q.title }}</a></h3>
         <p class="qz-card-meta">
           {{ q.course.code }} · {{ q.course.title }}
-          <br>Teacher: {{ q.course.instructor.get_full_name|default:q.course.instructor.username }}
+          <br>Enseignant : {{ q.course.instructor.get_full_name|default:q.course.instructor.username }}
         </p>
       </div>
       <span class="studio-state" data-state="{% if q.is_published %}published{% else %}draft{% endif %}">
-        {% if q.is_published %}Published{% else %}Draft{% endif %}
+        {% if q.is_published %}Publié{% else %}Brouillon{% endif %}
       </span>
     </div>
     <div class="qz-metrics">
       <div class="qz-metric"><span>Questions</span><strong>{{ q.question_n }}</strong></div>
-      <div class="qz-metric"><span>Attempts</span><strong>{{ q.attempt_count }}</strong></div>
-      <div class="qz-metric"><span>Pass mark</span><strong>{{ q.passing_score }}%</strong></div>
+      <div class="qz-metric"><span>Tentatives</span><strong>{{ q.attempt_count }}</strong></div>
+      <div class="qz-metric"><span>Seuil de réussite</span><strong>{{ q.passing_score }}%</strong></div>
     </div>
     <div class="qz-card-actions">
-      <a href="{% url 'courses:admin_quiz_detail' q.pk %}" class="btn btn-sm btn-primary">Detail</a>
-      <a href="{% url 'courses:admin_quiz_edit' q.pk %}" class="btn btn-sm btn-secondary">Edit</a>
-      <form method="post" action="{% url 'courses:admin_quiz_delete' q.pk %}" data-confirm="Delete « {{ q.title }} » and its questions?">
+      <a href="{% url 'courses:admin_quiz_detail' q.pk %}" class="btn btn-sm btn-primary">Détail</a>
+      <a href="{% url 'courses:admin_quiz_edit' q.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
+      <form method="post" action="{% url 'courses:admin_quiz_delete' q.pk %}" data-confirm="Supprimer « {{ q.title }} » et ses questions ?">
         {% csrf_token %}
-        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+        <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
       </form>
     </div>
   </article>
   {% endfor %}
 </div>
-<p id="qz-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">No quizzes match your search.</p>
+<p id="qz-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucun quiz ne correspond à votre recherche.</p>
 {% else %}
 <div class="empty-state reveal">
   <div class="icon">📝</div>
-  <p><strong>No quizzes yet.</strong></p>
-  <p>Create a quiz for any course on the platform.</p>
-  <a href="{% url 'courses:admin_quiz_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ New quiz</a>
+  <p><strong>Aucun quiz pour l’instant.</strong></p>
+  <p>Créez un quiz pour n’importe quel module de la plateforme.</p>
+  <a href="{% url 'courses:admin_quiz_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Nouveau quiz</a>
 </div>
 {% endif %}
 {% endblock %}

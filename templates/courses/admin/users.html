@@ -1,22 +1,22 @@
 {% extends "layouts/admin.html" %}
-{% block title %}Users — Control Center{% endblock %}
-{% block page_title %}Users{% endblock %}
-{% block page_sub %}Students · teachers · administrators{% endblock %}
+{% block title %}Utilisateurs — Academic Control Center{% endblock %}
+{% block page_title %}Utilisateurs{% endblock %}
+{% block page_sub %}Étudiants · enseignants · administrateurs{% endblock %}
 {% block admin_actions %}
-<a href="{% url 'courses:admin_user_create' %}" class="btn btn-primary btn-sm btn-glow">+ Add user</a>
+<a href="{% url 'courses:admin_user_create' %}" class="btn btn-primary btn-sm btn-glow">+ Ajouter un utilisateur</a>
 {% endblock %}
 
 {% block content %}
 <form method="get" class="user-toolbar reveal">
-  <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Search name, email, phone…" style="max-width:280px;" aria-label="Search users">
-  <select name="role" class="form-control" style="width:auto;min-width:180px;" aria-label="Filter by role">
-    <option value="">All roles</option>
+  <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Rechercher un nom, un e-mail, un téléphone…" style="max-width:280px;" aria-label="Rechercher un utilisateur">
+  <select name="role" class="form-control" style="width:auto;min-width:180px;" aria-label="Filtrer par rôle">
+    <option value="">Tous les rôles</option>
     {% for val, label in roles %}
     <option value="{{ val }}" {% if role == val %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
-  {% if q or role %}<a href="{% url 'courses:admin_users' %}" class="btn btn-ghost btn-sm">Reset</a>{% endif %}
+  <button type="submit" class="btn btn-secondary btn-sm">Filtrer</button>
+  {% if q or role %}<a href="{% url 'courses:admin_users' %}" class="btn btn-ghost btn-sm">Réinitialiser</a>{% endif %}
 </form>
 
 {% if users %}
@@ -26,12 +26,12 @@
       <tr>
         <th>ID</th>
         <th>Photo</th>
-        <th>Name</th>
+        <th>Nom</th>
         <th>Email</th>
-        <th>Phone</th>
-        <th>Role</th>
-        <th>Status</th>
-        <th>Joined</th>
+        <th>Téléphone</th>
+        <th>Rôle</th>
+        <th>Statut</th>
+        <th>Inscrit le</th>
         <th>Actions</th>
       </tr>
     </thead>
@@ -55,24 +55,24 @@
         <td>{% if u.profile %}<span class="chip">{{ u.profile.get_role_display }}</span>{% else %}—{% endif %}</td>
         <td>
           {% if u.is_active %}
-          <span class="badge badge-published">Active</span>
+          <span class="badge badge-published">Actif</span>
           {% else %}
-          <span class="badge badge-archived">Inactive</span>
+          <span class="badge badge-archived">Inactif</span>
           {% endif %}
         </td>
         <td>{{ u.date_joined|date:"d/m/Y" }}</td>
         <td>
           <div class="ml-actions">
-            <a href="{% url 'courses:admin_user_detail' u.pk %}" class="btn btn-sm btn-ghost">View</a>
-            <a href="{% url 'courses:admin_user_edit' u.pk %}" class="btn btn-sm btn-secondary">Edit</a>
+            <a href="{% url 'courses:admin_user_detail' u.pk %}" class="btn btn-sm btn-ghost">Voir</a>
+            <a href="{% url 'courses:admin_user_edit' u.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
             {% if u.pk != request.user.pk %}
-            <form method="post" action="{% url 'courses:admin_user_toggle_active' u.pk %}" data-confirm="{% if u.is_active %}Deactivate{% else %}Activate{% endif %} « {{ u.get_full_name|default:u.username }} » ?">
+            <form method="post" action="{% url 'courses:admin_user_toggle_active' u.pk %}" data-confirm="{% if u.is_active %}Désactiver{% else %}Activer{% endif %} « {{ u.get_full_name|default:u.username }} » ?">
               {% csrf_token %}
-              <button type="submit" class="btn btn-sm {% if u.is_active %}btn-ghost{% else %}btn-primary{% endif %}">{% if u.is_active %}Deactivate{% else %}Activate{% endif %}</button>
+              <button type="submit" class="btn btn-sm {% if u.is_active %}btn-ghost{% else %}btn-primary{% endif %}">{% if u.is_active %}Désactiver{% else %}Activer{% endif %}</button>
             </form>
-            <form method="post" action="{% url 'courses:admin_user_delete' u.pk %}" data-confirm="Permanently delete « {{ u.get_full_name|default:u.username }} » ?">
+            <form method="post" action="{% url 'courses:admin_user_delete' u.pk %}" data-confirm="Supprimer définitivement « {{ u.get_full_name|default:u.username }} » ?">
               {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+              <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
             </form>
             {% endif %}
           </div>
@@ -85,20 +85,20 @@
 {% else %}
 <div class="empty-state reveal">
   <div class="icon">👥</div>
-  <p><strong>No users found.</strong></p>
-  <p>Try another search or add a new account.</p>
-  <a href="{% url 'courses:admin_user_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Add user</a>
+  <p><strong>Aucun utilisateur trouvé.</strong></p>
+  <p>Essayez une autre recherche ou ajoutez un compte.</p>
+  <a href="{% url 'courses:admin_user_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Ajouter un utilisateur</a>
 </div>
 {% endif %}
 
 {% if page.paginator.num_pages > 1 %}
 <nav class="user-pagination">
   {% if page.has_previous %}
-  <a class="btn btn-sm btn-secondary" href="?page={{ page.previous_page_number }}&q={{ q }}&role={{ role }}">← Previous</a>
+  <a class="btn btn-sm btn-secondary" href="?page={{ page.previous_page_number }}&q={{ q }}&role={{ role }}">← Précédent</a>
   {% endif %}
   <span>Page {{ page.number }} / {{ page.paginator.num_pages }}</span>
   {% if page.has_next %}
-  <a class="btn btn-sm btn-secondary" href="?page={{ page.next_page_number }}&q={{ q }}&role={{ role }}">Next →</a>
+  <a class="btn btn-sm btn-secondary" href="?page={{ page.next_page_number }}&q={{ q }}&role={{ role }}">Suivant →</a>
   {% endif %}
 </nav>
 {% endif %}

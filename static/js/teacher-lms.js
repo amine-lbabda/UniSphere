@@ -125,7 +125,7 @@
       body: body.toString(),
     });
     const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.message || "Update failed");
+    if (!res.ok || !data.ok) throw new Error(data.message || "Échec de la mise à jour");
     return data;
   }
 
@@ -137,7 +137,7 @@
       const on = !!(data.student_accessible || data.is_visible);
       pill.classList.toggle("on", on);
       pill.classList.toggle("off", !on);
-      const label = data.label || (on ? "Visible" : "Hidden");
+      const label = data.label || (on ? "Visible" : "Masqué");
       if (pill.querySelector(".vis-text")) {
         pill.querySelector(".vis-text").textContent = label;
       } else {
@@ -149,7 +149,7 @@
       TeacherToast(data.message || "Updated", "ok");
       return data;
     } catch (e) {
-      TeacherToast(e.message || "Update failed", "err");
+      TeacherToast(e.message || "Échec de la mise à jour", "err");
       return null;
     } finally {
       btn.classList.remove("is-busy");
@@ -173,9 +173,9 @@
       try {
         const data = await postVisibility(url, { is_visible: wantVisible });
         syncStudioState(document, data);
-        TeacherToast(data.message || "Visibility updated", "ok");
+        TeacherToast(data.message || "Visibilité mise à jour", "ok");
       } catch (e) {
-        TeacherToast(e.message || "Update failed", "err");
+        TeacherToast(e.message || "Échec de la mise à jour", "err");
         input.checked = !wantVisible;
       } finally {
         input.disabled = false;

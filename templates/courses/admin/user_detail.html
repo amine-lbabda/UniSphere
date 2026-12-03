@@ -55,8 +55,8 @@
 
 {% if profile.role == "teacher" or profile.role == "admin" or edit_user.is_superuser %}
 <section class="form-card reveal" style="margin-top:1.25rem;">
-  <h3 class="mod-section-title" style="margin-top:0;">Teacher Assignment · Classes</h3>
-  <p class="help" style="margin-top:0;">Select the programmes this teacher can manage in Academic Studio.</p>
+  <h3 class="mod-section-title" style="margin-top:0;">Affectation des classes</h3>
+  <p class="help" style="margin-top:0;">Sélectionnez les classes que cet enseignant gère dans l’Academic Studio.</p>
   <form method="post" action="{% url 'courses:admin_user_assign_programs' edit_user.pk %}">
     {% csrf_token %}
     <div class="studio-filter-chips" style="flex-wrap:wrap;margin:0.75rem 0 1rem;">
@@ -67,7 +67,7 @@
       </label>
       {% endfor %}
     </div>
-    <button type="submit" class="btn btn-primary">Save assignments</button>
+    <button type="submit" class="btn btn-primary">Enregistrer les affectations</button>
   </form>
 </section>
 {% endif %}

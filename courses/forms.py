@@ -241,7 +241,7 @@ class ResourceForm(forms.ModelForm):
             "scheduled_at",
         ]
         widgets = {
-            "title": forms.TextInput(attrs={"placeholder": "Resource title"}),
+            "title": forms.TextInput(attrs={"placeholder": "Titre de la ressource"}),
             "description": forms.Textarea(attrs={"rows": 3}),
             "url": forms.URLInput(attrs={"placeholder": "https://..."}),
             "order": forms.NumberInput(attrs={"min": 0}),
@@ -253,10 +253,10 @@ class ResourceForm(forms.ModelForm):
             "chapter": forms.Select(),
         }
         labels = {
-            "target_level": "Target programme",
-            "is_visible": "Visible to students",
-            "scheduled_at": "Scheduled publication",
-            "chapter": "Chapter",
+            "target_level": "Classe cible",
+            "is_visible": "Visible pour les étudiants",
+            "scheduled_at": "Publication programmée",
+            "chapter": "Chapitre",
         }
 
     def __init__(self, *args, **kwargs):
@@ -282,7 +282,7 @@ class ResourceForm(forms.ModelForm):
             chapter_qs = self.instance.course.chapters.order_by("order", "id")
         self.fields["chapter"].queryset = chapter_qs
         self.fields["chapter"].required = False
-        self.fields["chapter"].empty_label = "— Unassigned —"
+        self.fields["chapter"].empty_label = "— Non classé —"
         if chapter is not None and not self.is_bound:
             self.initial["chapter"] = getattr(chapter, "pk", chapter)
         if include_course:
@@ -290,7 +290,7 @@ class ResourceForm(forms.ModelForm):
             if user is not None:
                 qs = qs.filter(instructor=user)
             self.fields["course"] = forms.ModelChoiceField(
-                label="Course",
+                label="Module",
                 queryset=qs,
                 required=True,
                 widget=forms.Select(attrs={"class": "form-control"}),
@@ -336,7 +336,7 @@ class ResourceForm(forms.ModelForm):
         file = cleaned.get("file")
         url = cleaned.get("url")
         if rtype == Resource.ResourceType.LINK and not url:
-            self.add_error("url", "A URL is required for a link.")
+            self.add_error("url", "Une URL est obligatoire pour un lien.")
         if rtype in (
             Resource.ResourceType.PDF,
             Resource.ResourceType.DOCUMENT,
@@ -346,10 +346,10 @@ class ResourceForm(forms.ModelForm):
             if not url:
                 self.add_error(
                     "file",
-                    "Add a file or a URL for this resource.",
+                    "Ajoutez un fichier ou une URL à cette ressource.",
                 )
         if not cleaned.get("target_level"):
-            self.add_error("target_level", "Choose the target programme.")
+            self.add_error("target_level", "Choisissez la classe cible.")
         # A resource lives in its course, so it targets the course's class.
         course = cleaned.get("course") or self._course
         if course is None and self.instance.course_id:
@@ -358,8 +358,8 @@ class ResourceForm(forms.ModelForm):
         if course is not None and target and target != course.level:
             self.add_error(
                 "target_level",
-                f"This resource belongs to {course.code}, which is taught "
-                f"in {course.get_level_display()}. Choose that class.",
+                f"Cette ressource appartient au module {course.code}, enseigné en "
+                f"{course.get_level_display()}. Choisissez cette classe.",
             )
         # Visibility mode from Studio UI radios
         mode = (self.data.get("publish_mode") or "").strip()
@@ -375,7 +375,7 @@ class ResourceForm(forms.ModelForm):
             if not scheduled_at:
                 self.add_error(
                     "scheduled_at",
-                    "Choose a date and time for scheduled publication.",
+                    "Choisissez la date et l’heure de publication.",
                 )
         return cleaned
 

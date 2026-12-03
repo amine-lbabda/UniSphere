@@ -1,17 +1,16 @@
 /* ─── Digital Student Desk — shell + home layout ─── */
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap");
 
 .space-student {
-  --desk-bg: #f6f7fb;
-  --desk-primary: #5b5ce2;
-  --desk-secondary: #7c3aed;
-  --desk-accent: #06b6d4;
-  --desk-text: #1e293b;
-  --desk-muted: #64748b;
+  --desk-bg: var(--us-bg);
+  --desk-primary: var(--us-primary);
+  --desk-secondary: var(--us-secondary);
+  --desk-accent: var(--us-accent);
+  --desk-text: var(--us-text);
+  --desk-muted: var(--us-muted);
   --desk-card: #ffffff;
-  --desk-radius: 16px;
-  --desk-font: "Inter", system-ui, sans-serif;
-  --desk-display: "Fraunces", Georgia, serif;
+  --desk-radius: var(--us-radius-lg);
+  --desk-font: var(--us-font);
+  --desk-display: var(--us-font-display);
   --sidebar-w: 250px;
   font-family: var(--desk-font);
   color: var(--desk-text);
@@ -27,7 +26,7 @@
 
 .space-student .app-sidebar {
   width: var(--sidebar-w);
-  background: linear-gradient(180deg, #17192b 0%, #1c1f38 100%);
+  background: linear-gradient(180deg, var(--us-night) 0%, var(--us-night-2) 100%);
   border-right: 0;
   position: sticky;
   top: 0;
@@ -40,7 +39,7 @@
 }
 .space-student .app-brand strong {
   color: #fff;
-  font-family: var(--desk-display);
+  font-family: var(--us-font-display);
   letter-spacing: -0.02em;
 }
 .space-student .app-brand small {
@@ -61,7 +60,7 @@
   align-items: center;
   gap: 0.7rem;
   color: rgba(255, 255, 255, 0.72);
-  border-radius: 12px;
+  border-radius: var(--us-radius);
   margin: 0;
   padding: 0.72rem 0.85rem;
   font-size: 0.9rem;
@@ -98,7 +97,7 @@
   font-weight: 700;
   min-width: 1.25rem;
   height: 1.25rem;
-  border-radius: 999px;
+  border-radius: var(--us-radius-pill);
   display: grid;
   place-items: center;
   padding: 0 0.35rem;
@@ -126,7 +125,7 @@
   gap: 1rem;
 }
 .space-student .app-page-title {
-  font-family: var(--desk-display);
+  font-family: var(--us-font-display);
   font-weight: 700;
   font-size: 1.35rem;
   letter-spacing: -0.02em;
@@ -157,7 +156,7 @@
 }
 .desk-search input {
   width: min(220px, 28vw);
-  border-radius: 999px;
+  border-radius: var(--us-radius-pill);
   border: 1px solid rgba(30, 41, 59, 0.1);
   background: #fff;
   padding: 0.55rem 0.95rem;
@@ -176,7 +175,7 @@
   color: var(--desk-muted);
   background: #fff;
   border: 1px solid rgba(30, 41, 59, 0.08);
-  border-radius: 999px;
+  border-radius: var(--us-radius-pill);
   padding: 0.45rem 0.8rem !important;
 }
 .desk-avatar-link { text-decoration: none; }
@@ -215,7 +214,7 @@
   color: var(--desk-primary);
 }
 .home-hello {
-  font-family: var(--desk-display);
+  font-family: var(--us-font-display);
   font-size: clamp(1.6rem, 2.8vw, 2.15rem);
   margin: 0;
   letter-spacing: -0.03em;
@@ -249,7 +248,7 @@
   pointer-events: none;
 }
 .progress-ring-label strong {
-  font-family: var(--desk-display);
+  font-family: var(--us-font-display);
   font-size: 1.15rem;
   line-height: 1;
 }
@@ -269,14 +268,14 @@
 .home-stat {
   background: var(--desk-card);
   border: 1px solid rgba(30, 41, 59, 0.06);
-  border-radius: 14px;
+  border-radius: var(--us-radius);
   padding: 0.85rem 0.95rem;
   box-shadow: 0 8px 20px rgba(30, 41, 59, 0.04);
   min-width: 0;
 }
 .home-stat strong {
   display: block;
-  font-family: var(--desk-display);
+  font-family: var(--us-font-display);
   font-size: 1.45rem;
   color: var(--desk-primary);
   line-height: 1.1;
@@ -293,7 +292,7 @@
 .focus-card {
   background: var(--desk-card);
   border: 1px solid rgba(30, 41, 59, 0.06);
-  border-radius: 18px;
+  border-radius: var(--us-radius-lg);
   padding: 1.15rem 1.25rem;
   box-shadow: 0 12px 30px rgba(91, 92, 226, 0.08);
   border-left: 4px solid var(--desk-primary);
@@ -314,7 +313,7 @@
   gap: 1rem;
 }
 .focus-body h3 {
-  font-family: var(--desk-display);
+  font-family: var(--us-font-display);
   margin: 0 0 0.3rem;
   font-size: 1.2rem;
 }
@@ -326,8 +325,8 @@
 .focus-bar {
   margin-top: 0.75rem;
   height: 8px;
-  border-radius: 99px;
-  background: #eef2ff;
+  border-radius: var(--us-radius-pill);
+  background: var(--us-primary-soft);
   overflow: hidden;
   max-width: 280px;
 }
@@ -335,7 +334,7 @@
   display: block;
   height: 100%;
   background: linear-gradient(90deg, var(--desk-primary), var(--desk-accent));
-  border-radius: 99px;
+  border-radius: var(--us-radius-pill);
 }
 
 .journey-track {
@@ -351,8 +350,8 @@
 .journey-track li {
   position: relative;
   padding: 0.85rem 0.75rem 0.65rem;
-  background: #f8fafc;
-  border-radius: 14px;
+  background: var(--us-surface-2);
+  border-radius: var(--us-radius);
   border: 1px solid rgba(30, 41, 59, 0.06);
   min-width: 0;
 }
@@ -397,7 +396,7 @@
 .home-desk-panel {
   background: var(--desk-card);
   border: 1px solid rgba(30, 41, 59, 0.06);
-  border-radius: 22px;
+  border-radius: var(--us-radius-xl);
   padding: 1.15rem 1.25rem 1.35rem;
   box-shadow: 0 14px 36px rgba(30, 41, 59, 0.05);
 }
@@ -410,7 +409,7 @@
   margin-bottom: 1rem;
 }
 .home-desk-panel-head h3 {
-  font-family: var(--desk-display);
+  font-family: var(--us-font-display);
   margin: 0;
   font-size: 1.2rem;
 }
@@ -426,7 +425,7 @@
   width: 100%;
   max-width: 920px;
   min-height: 380px;
-  border-radius: 20px;
+  border-radius: var(--us-radius-xl);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent 28%),
     repeating-linear-gradient(90deg, rgba(166, 124, 82, 0.07) 0 2px, transparent 2px 26px),
@@ -470,7 +469,7 @@
   justify-content: center;
   gap: 0.4rem;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--us-radius);
   padding: 0.65rem 1.05rem;
   font-family: inherit;
   font-weight: 650;
@@ -505,7 +504,7 @@
 .home-card {
   background: var(--desk-card);
   border: 1px solid rgba(30, 41, 59, 0.06);
-  border-radius: 18px;
+  border-radius: var(--us-radius-lg);
   padding: 1.15rem 1.2rem;
   box-shadow: 0 10px 28px rgba(30, 41, 59, 0.04);
 }
@@ -518,7 +517,7 @@
   margin-bottom: 0.9rem;
 }
 .home-card-head h3 {
-  font-family: var(--desk-display);
+  font-family: var(--us-font-display);
   margin: 0;
   font-size: 1.1rem;
 }
@@ -541,8 +540,8 @@
   gap: 0.7rem;
   align-items: flex-start;
   padding: 0.65rem 0.7rem;
-  border-radius: 12px;
-  background: #f8fafc;
+  border-radius: var(--us-radius);
+  background: var(--us-surface-2);
 }
 .home-activity a {
   color: inherit;
@@ -563,10 +562,10 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   padding: 0.3rem 0.45rem;
-  border-radius: 8px;
+  border-radius: var(--us-radius-sm);
 }
-.tag-deadline { background: #fff7ed; color: #c2410c; }
-.tag-alert { background: #eef2ff; color: #4338ca; }
+.tag-deadline { background: var(--us-warning-soft); color: var(--us-warning); }
+.tag-alert { background: var(--us-primary-soft); color: var(--us-primary-strong); }
 
 .home-course-mini { display: grid; gap: 0.45rem; }
 .home-course-row {
@@ -577,12 +576,12 @@
   text-decoration: none;
   color: inherit;
   padding: 0.7rem 0.75rem;
-  border-radius: 12px;
-  background: #f8fafc;
+  border-radius: var(--us-radius);
+  background: var(--us-surface-2);
   transition: background 0.2s, transform 0.2s;
 }
 .home-course-row:hover {
-  background: #eef2ff;
+  background: var(--us-primary-soft);
   transform: translateY(-1px);
 }
 .home-course-row strong { display: block; font-size: 0.92rem; }
@@ -623,19 +622,19 @@
 .prop-laptop .screen {
   height: 72%;
   border-radius: 5px 5px 2px 2px;
-  background: linear-gradient(160deg, #2a2d45, #5b5ce2);
-  border: 2px solid #1e2140;
+  background: linear-gradient(160deg, var(--us-night-2), var(--us-primary));
+  border: 2px solid var(--us-night-2);
 }
 .prop-laptop .base {
   height: 14%;
   margin-top: 2%;
   border-radius: 0 0 6px 6px;
-  background: #94a3b8;
+  background: var(--us-subtle);
 }
 
 .prop-calendar {
   background: #fff;
-  border-radius: 7px;
+  border-radius: var(--us-radius-sm);
   box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
   overflow: hidden;
   width: 100%; height: 100%;
@@ -651,7 +650,7 @@
   text-transform: uppercase;
 }
 .prop-calendar .cal-day {
-  font-family: var(--desk-display);
+  font-family: var(--us-font-display);
   font-size: 1.35rem;
   font-weight: 700;
   padding-top: 0.2rem;
@@ -666,14 +665,14 @@
 .prop-mug .cup {
   position: absolute; bottom: 0; left: 10%;
   width: 70%; height: 78%;
-  background: linear-gradient(180deg, #f8fafc, #e2e8f0);
+  background: linear-gradient(180deg, var(--us-surface-2), var(--us-border));
   border-radius: 5px 5px 10px 10px;
-  border: 2px solid #cbd5e1;
+  border: 2px solid var(--us-border-strong);
 }
 .prop-mug .handle {
   position: absolute; right: 0; top: 28%;
   width: 28%; height: 36%;
-  border: 3px solid #cbd5e1;
+  border: 3px solid var(--us-border-strong);
   border-left: 0;
   border-radius: 0 10px 10px 0;
 }
@@ -681,7 +680,7 @@
   position: absolute; left: 35%; top: 0;
   width: 3px; height: 10px;
   background: rgba(148, 163, 184, 0.5);
-  border-radius: 99px;
+  border-radius: var(--us-radius-pill);
 }
 
 @media (max-width: 1100px) {

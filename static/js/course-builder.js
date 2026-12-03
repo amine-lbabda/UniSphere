@@ -41,7 +41,7 @@
   }
 
   async function persist() {
-    setStatus("Saving structure…", "is-busy");
+    setStatus("Enregistrement de la structure…", "is-busy");
     try {
       const res = await fetch(reorderUrl, {
         method: "POST",
@@ -54,14 +54,14 @@
         body: JSON.stringify(collectPayload()),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.message || "Save failed");
+      if (!res.ok || !data.ok) throw new Error(data.message || "Échec de l’enregistrement");
       setStatus("✓ Structure saved", "is-ok");
-      if (window.TeacherToast) TeacherToast(data.message || "Structure saved", "ok");
+      if (window.TeacherToast) TeacherToast(data.message || "Structure enregistrée", "ok");
       window.setTimeout(() => setStatus(""), 2200);
       reindexChapters();
     } catch (e) {
-      setStatus(e.message || "Unable to save", "is-err");
-      if (window.TeacherToast) TeacherToast(e.message || "Unable to save", "err");
+      setStatus(e.message || "Enregistrement impossible", "is-err");
+      if (window.TeacherToast) TeacherToast(e.message || "Enregistrement impossible", "err");
     }
   }
 
@@ -73,7 +73,7 @@
   function reindexChapters() {
     chaptersHost.querySelectorAll(".builder-chapter").forEach((ch, i) => {
       const label = ch.querySelector(".builder-chapter-label");
-      if (label) label.textContent = "Chapter " + (i + 1);
+      if (label) label.textContent = "Chapitre " + (i + 1);
     });
     document.querySelectorAll(".builder-item-list").forEach((list) => {
       const hint = list.querySelector(".builder-empty-hint");
@@ -211,15 +211,15 @@
           body: fd,
         });
         const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.message || "Rename failed");
-        if (window.TeacherToast) TeacherToast("Chapter renamed", "ok");
+        if (!res.ok || !data.ok) throw new Error(data.message || "Échec du renommage");
+        if (window.TeacherToast) TeacherToast("Chapitre renommé", "ok");
       } catch (e) {
-        if (window.TeacherToast) TeacherToast(e.message || "Rename failed", "err");
+        if (window.TeacherToast) TeacherToast(e.message || "Échec du renommage", "err");
       }
     });
 
     chapter.querySelector("[data-delete-chapter]")?.addEventListener("click", async () => {
-      if (!confirm("Remove this chapter? Items move to Unassigned.")) return;
+      if (!confirm("Supprimer ce chapitre ? Ses éléments passeront dans « Non classé ».")) return;
       const url = chapter.dataset.deleteUrl;
       try {
         const res = await fetch(url, {
@@ -231,15 +231,15 @@
           },
         });
         const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.message || "Delete failed");
+        if (!res.ok || !data.ok) throw new Error(data.message || "Échec de la suppression");
         const items = chapter.querySelectorAll(".builder-item");
         items.forEach((it) => unassignedList.appendChild(it));
         chapter.remove();
         reindexChapters();
         scheduleSave();
-        if (window.TeacherToast) TeacherToast(data.message || "Chapter removed", "ok");
+        if (window.TeacherToast) TeacherToast(data.message || "Chapitre supprimé", "ok");
       } catch (e) {
-        if (window.TeacherToast) TeacherToast(e.message || "Delete failed", "err");
+        if (window.TeacherToast) TeacherToast(e.message || "Échec de la suppression", "err");
       }
     });
   }
@@ -266,7 +266,7 @@
         body: fd,
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.message || "Could not add chapter");
+      if (!res.ok || !data.ok) throw new Error(data.message || "Impossible d’ajouter le chapitre");
       const ch = data.chapter;
       const index = chaptersHost.querySelectorAll(".builder-chapter").length + 1;
       const el = document.createElement("section");
@@ -280,31 +280,31 @@
       el.innerHTML = `
         <div class="builder-chapter-head">
           <span class="builder-chapter-handle" aria-hidden="true">☰</span>
-          <span class="builder-chapter-label">Chapter ${index}</span>
-          <input class="builder-chapter-title" type="text" value="${escapeAttr(ch.title)}" aria-label="Chapter title">
+          <span class="builder-chapter-label">Chapitre ${index}</span>
+          <input class="builder-chapter-title" type="text" value="${escapeAttr(ch.title)}" aria-label="Titre du chapitre">
           <div class="builder-chapter-actions">
             ${viewUrl ? `<a class="btn btn-ghost btn-sm" href="${escapeAttr(viewUrl)}">View</a>` : ""}
-            ${editUrl ? `<a class="btn btn-ghost btn-sm" href="${escapeAttr(editUrl)}">Edit</a>` : ""}
+            ${editUrl ? `<a class="btn btn-ghost btn-sm" href="${escapeAttr(editUrl)}">Modifier</a>` : ""}
             ${addResUrl ? `<a class="btn btn-secondary btn-sm" href="${escapeAttr(addResUrl)}">+ Resource</a>` : ""}
-            <button type="button" class="btn btn-ghost btn-sm" data-delete-chapter>Remove</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-delete-chapter>Supprimer</button>
           </div>
         </div>
         <ul class="builder-item-list" data-list="chapter">
-          <li class="builder-empty-hint">Drop resources or quizzes here — or use + Resource</li>
+          <li class="builder-empty-hint">Déposez ici des ressources ou des quiz, ou utilisez + Ressource</li>
         </ul>`;
       chaptersHost.appendChild(el);
       wireChapter(el);
       if (input) input.value = "";
       const addResCheck = form.querySelector('[name="add_resource"]');
       if (addResCheck) addResCheck.checked = false;
-      if (window.TeacherToast) TeacherToast(data.message || "Chapter added", "ok");
+      if (window.TeacherToast) TeacherToast(data.message || "Chapitre ajouté", "ok");
       scheduleSave();
       if (data.add_resource_url) {
         window.location.href = data.add_resource_url;
         return;
       }
     } catch (err) {
-      if (window.TeacherToast) TeacherToast(err.message || "Could not add chapter", "err");
+      if (window.TeacherToast) TeacherToast(err.message || "Impossible d’ajouter le chapitre", "err");
     }
   });
 

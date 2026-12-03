@@ -1,23 +1,23 @@
 {% extends "layouts/teacher.html" %}
 {% load static %}
-{% block title %}{{ chapter.title }} — Course Builder{% endblock %}
-{% block page_title %}Chapter{% endblock %}
+{% block title %}{{ chapter.title }} — Éditeur de module{% endblock %}
+{% block page_title %}Chapitre{% endblock %}
 {% block page_sub %}{{ course.code }} · {{ chapter.title }}{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_builder' course.pk %}" class="btn btn-ghost btn-sm">← Builder</a>
-<a href="{% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-secondary btn-sm">Edit</a>
-<a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm">+ Resource</a>
+<a href="{% url 'courses:back_course_builder' course.pk %}" class="btn btn-ghost btn-sm">← Éditeur</a>
+<a href="{% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-secondary btn-sm">Modifier</a>
+<a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm">+ Ressource</a>
 {% endblock %}
 
 {% block breadcrumbs %}
-<nav class="studio-crumbs" aria-label="Breadcrumb">
-  <a href="{% url 'courses:back_dashboard' %}">Dashboard</a>
+<nav class="studio-crumbs" aria-label="Fil d’Ariane">
+  <a href="{% url 'courses:back_dashboard' %}">Tableau de bord</a>
   <span aria-hidden="true">/</span>
   <a href="{% url 'courses:back_course_list' %}?level={{ course.level }}">{{ course.get_level_display }}</a>
   <span aria-hidden="true">/</span>
   <a href="{% url 'courses:back_course_detail' course.pk %}">{{ course.title }}</a>
   <span aria-hidden="true">/</span>
-  <a href="{% url 'courses:back_course_builder' course.pk %}">Builder</a>
+  <a href="{% url 'courses:back_course_builder' course.pk %}">Éditeur</a>
   <span aria-hidden="true">/</span>
   <span aria-current="page">{{ chapter.title }}</span>
 </nav>
@@ -30,16 +30,16 @@
 {% block content %}
 <section class="builder-hero reveal">
   <div>
-    <p class="builder-eyebrow">Chapter · View</p>
+    <p class="builder-eyebrow">Chapitre · Vue</p>
     <h2>{{ chapter.title }}</h2>
-    <p>{{ course.code }} — {{ course.title }} · Order {{ chapter.order }}</p>
+    <p>{{ course.code }} — {{ course.title }} · Ordre {{ chapter.order }}</p>
   </div>
   <div class="builder-hero-actions">
-    <a href="{% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-secondary btn-sm">Edit chapter</a>
+    <a href="{% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-secondary btn-sm">Modifier le chapitre</a>
     <form method="post" action="{% url 'courses:back_generate_chapter_summary' chapter.pk %}" style="display:inline;">
       {% csrf_token %}
       <input type="hidden" name="next" value="{% url 'courses:back_chapter_detail' chapter.pk %}">
-      <button type="submit" class="btn btn-secondary btn-sm">Generate summary</button>
+      <button type="submit" class="btn btn-secondary btn-sm">Générer le résumé</button>
     </form>
     <form method="post" action="{% url 'courses:back_generate_exercise_series' chapter.pk %}" style="display:inline;">
       {% csrf_token %}
@@ -50,28 +50,28 @@
       <input type="hidden" name="chapter" value="{{ chapter.pk }}">
       <button type="submit" class="btn btn-secondary btn-sm">Générer quiz chapitre (IA)</button>
     </form>
-    <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm">+ Add resource</a>
+    <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm">+ Ajouter une ressource</a>
   </div>
 </section>
 
 {% if chapter.summary %}
 <section class="info-card reveal" style="margin-top:1rem;">
-  <h3 class="mod-section-title" style="margin-top:0;">Chapter summary</h3>
+  <h3 class="mod-section-title" style="margin-top:0;">Résumé du chapitre</h3>
   <p style="white-space:pre-line;margin:0;">{{ chapter.summary }}</p>
 </section>
 {% endif %}
 
 <section class="info-card reveal" style="margin-top:1rem;">
-  <h3 class="mod-section-title" style="margin-top:0;">Resources in this chapter</h3>
+  <h3 class="mod-section-title" style="margin-top:0;">Ressources de ce chapitre</h3>
   {% if resources %}
   <div class="table-wrap" style="margin:0;">
     <table class="data-table">
       <thead>
         <tr>
-          <th>Order</th>
-          <th>Title</th>
+          <th>Ordre</th>
+          <th>Titre</th>
           <th>Type</th>
-          <th>Visibility</th>
+          <th>Visibilité</th>
           <th>Actions</th>
         </tr>
       </thead>
@@ -84,12 +84,12 @@
           <td>{{ r.visibility_label }}</td>
           <td class="actions">
             {% if r.url %}
-            <a href="{{ r.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Open</a>
+            <a href="{{ r.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Ouvrir</a>
             {% elif r.file %}
-            <a href="{{ r.file.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Open</a>
+            <a href="{{ r.file.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Ouvrir</a>
             {% endif %}
-            <a href="{% url 'courses:back_resource_preview' r.pk %}" class="btn btn-sm btn-ghost">Preview</a>
-            <a href="{% url 'courses:back_resource_edit' r.pk %}?next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-sm btn-secondary">Edit</a>
+            <a href="{% url 'courses:back_resource_preview' r.pk %}" class="btn btn-sm btn-ghost">Aperçu</a>
+            <a href="{% url 'courses:back_resource_edit' r.pk %}?next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
           </td>
         </tr>
         {% endfor %}
@@ -99,22 +99,22 @@
   {% else %}
   <div class="empty-state" style="margin:0.5rem 0 0;">
     <div class="icon">📎</div>
-    <p><strong>No resources in this chapter yet.</strong></p>
-    <p>Add a PDF, video, link or document linked to this chapter.</p>
-    <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm" style="margin-top:0.75rem;">+ Add resource</a>
+    <p><strong>Aucune ressource dans ce chapitre.</strong></p>
+    <p>Ajoutez un PDF, une vidéo, un lien ou un document à ce chapitre.</p>
+    <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm" style="margin-top:0.75rem;">+ Ajouter une ressource</a>
   </div>
   {% endif %}
 </section>
 
 {% if quizzes %}
 <section class="info-card reveal" style="margin-top:1rem;">
-  <h3 class="mod-section-title" style="margin-top:0;">Quizzes in this chapter</h3>
+  <h3 class="mod-section-title" style="margin-top:0;">Quiz de ce chapitre</h3>
   <ul class="studio-attention-list" style="margin:0;">
     {% for q in quizzes %}
     <li>
       <a href="{% url 'courses:back_quiz_detail' q.pk %}">
         <strong>🧠 {{ q.title }}</strong>
-        <span>{% if q.is_published %}Published{% else %}Draft{% endif %}</span>
+        <span>{% if q.is_published %}Publié{% else %}Brouillon{% endif %}</span>
       </a>
     </li>
     {% endfor %}

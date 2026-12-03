@@ -1,0 +1,88 @@
+/* ─────────────────────────────────────────────────────────────
+   UniSphere — design tokens (source unique)
+
+   Chargé en premier par tous les layouts. Les autres feuilles
+   consomment ces variables ; les anciennes variables (--studio-*,
+   --desk-*, --teal…) ne sont plus que des alias vers celles-ci.
+
+   Règle : une seule marque (indigo) ; chaque espace ne change que
+   --us-accent (Student, Teacher, Admin).
+   ───────────────────────────────────────────────────────────── */
+
+:root {
+  /* Marque */
+  --us-primary: #5b5ce2;
+  --us-primary-strong: #4338ca;
+  --us-primary-soft: #eef2ff;
+  --us-primary-tint: #c7c8ff;
+  --us-secondary: #7c3aed;
+
+  /* Accent par espace (discret : indicateurs, détails) */
+  --us-role-student: #0891b2;
+  --us-role-teacher: #7c3aed;
+  --us-role-admin: #0f766e;
+  --us-accent: var(--us-primary);
+
+  /* Neutres */
+  --us-ink: #0f172a;
+  --us-text: #1e293b;
+  --us-text-2: #475569;
+  --us-muted: #64748b;
+  --us-subtle: #94a3b8;
+  --us-border-strong: #cbd5e1;
+  --us-border: #e2e8f0;
+  --us-surface: #ffffff;
+  --us-surface-2: #f8fafc;
+  --us-surface-3: #f1f5f9;
+  --us-bg: #f6f7fb;
+  --us-night: #16182a;
+  --us-night-2: #1e2140;
+
+  /* Sémantiques */
+  --us-success: #047857;
+  --us-success-soft: #d1fae5;
+  --us-warning: #b45309;
+  --us-warning-soft: #fef3c7;
+  --us-danger: #b91c1c;
+  --us-danger-soft: #fee2e2;
+  --us-info: #0891b2;
+  --us-info-soft: #ecfeff;
+
+  /* Typographie : Inter (texte) + Fraunces (titres) */
+  --us-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --us-font-display: "Fraunces", Georgia, serif;
+  --us-text-xs: 0.75rem;
+  --us-text-sm: 0.875rem;
+  --us-text-base: 1rem;
+  --us-text-lg: 1.125rem;
+  --us-text-xl: 1.375rem;
+  --us-text-2xl: 1.75rem;
+
+  /* Rayons */
+  --us-radius-sm: 8px;
+  --us-radius: 12px;
+  --us-radius-lg: 16px;
+  --us-radius-xl: 20px;
+  --us-radius-pill: 999px;
+
+  /* Ombres */
+  --us-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --us-shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
+  --us-shadow-lg: 0 18px 50px rgba(15, 23, 42, 0.1);
+
+  /* Espacements (base 4px) */
+  --us-space-1: 0.25rem;
+  --us-space-2: 0.5rem;
+  --us-space-3: 0.75rem;
+  --us-space-4: 1rem;
+  --us-space-5: 1.25rem;
+  --us-space-6: 1.5rem;
+  --us-space-8: 2rem;
+  --us-space-10: 2.5rem;
+
+  --us-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.space-student { --us-accent: var(--us-role-student); }
+.space-teacher { --us-accent: var(--us-role-teacher); }
+.space-admin { --us-accent: var(--us-role-admin); }

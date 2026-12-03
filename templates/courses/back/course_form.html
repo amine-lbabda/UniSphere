@@ -1,9 +1,9 @@
 ﻿{% extends "layouts/teacher.html" %}
 {% block title %}{{ title }} — Academic Studio{% endblock %}
 {% block page_title %}{{ title }}{% endblock %}
-{% block page_sub %}{% if mode == "create" %}Create → organize → preview → publish{% else %}Edit · {{ course.code }}{% endif %}{% endblock %}
+{% block page_sub %}{% if mode == "create" %}Créer → organiser → prévisualiser → publier{% else %}Modifier · {{ course.code }}{% endif %}{% endblock %}
 {% block studio_actions %}
-<a href="{% if course %}{% url 'courses:back_course_detail' course.pk %}{% else %}{% url 'courses:back_course_list' %}{% endif %}" class="btn btn-secondary btn-sm">Cancel</a>
+<a href="{% if course %}{% url 'courses:back_course_detail' course.pk %}{% else %}{% url 'courses:back_course_list' %}{% endif %}" class="btn btn-secondary btn-sm">Annuler</a>
 {% endblock %}
 
 {% block content %}
@@ -11,11 +11,11 @@
   {% csrf_token %}
 
   <section class="studio-form-section">
-    <h2>Course identity</h2>
-    <p class="studio-form-hint">This becomes the “book” students open on the Digital Student Desk.</p>
+    <h2>Identité du module</h2>
+    <p class="studio-form-hint">C’est la couverture que les étudiants voient sur le Digital Student Desk.</p>
     <div class="form-row">
       <div class="form-group">
-        <label for="{{ form.title.id_for_label }}">Title</label>
+        <label for="{{ form.title.id_for_label }}">Titre</label>
         {{ form.title }}
         {{ form.title.errors }}
       </div>
@@ -26,7 +26,7 @@
       </div>
     </div>
     <div class="form-group">
-      <label for="{{ form.short_description.id_for_label }}">Short summary</label>
+      <label for="{{ form.short_description.id_for_label }}">Résumé court</label>
       {{ form.short_description }}
       {{ form.short_description.errors }}
     </div>
@@ -38,60 +38,60 @@
   </section>
 
   <section class="studio-form-section">
-    <h2>Audience &amp; department</h2>
+    <h2>Public et département</h2>
     <div class="form-row">
       <div class="form-group">
-        <label for="{{ form.category.id_for_label }}">Department *</label>
+        <label for="{{ form.category.id_for_label }}">Département *</label>
         {{ form.category }}
         <p class="help">Tronc-Commun · Informatique · EM · GC</p>
         {{ form.category.errors }}
       </div>
       <div class="form-group">
-        <label for="{{ form.level.id_for_label }}">Class / programme *</label>
+        <label for="{{ form.level.id_for_label }}">Classe *</label>
         {% if locked_level %}
         <input type="hidden" name="level" value="{{ locked_level }}">
         <p class="form-control" style="display:flex;align-items:center;gap:0.5rem;margin:0;">
           <span aria-hidden="true">🎓</span>
           <strong>{{ locked_level_label|default:locked_level }}</strong>
         </p>
-        <p class="help">Locked to the class you opened. Assigned by your administrator.</p>
+        <p class="help">Fixée sur la classe ouverte. Attribuée par l’administration.</p>
         {% else %}
         {{ form.level }}
-        <p class="help">Only classes assigned to you are listed.</p>
+        <p class="help">Seules les classes qui vous sont affectées sont affichées.</p>
         {% endif %}
         {{ form.level.errors }}
       </div>
     </div>
     <div class="form-row">
       <div class="form-group">
-        <label for="{{ form.duration_hours.id_for_label }}">Hours</label>
+        <label for="{{ form.duration_hours.id_for_label }}">Heures</label>
         {{ form.duration_hours }}
       </div>
       <div class="form-group">
-        <label for="{{ form.cover.id_for_label }}">Cover image</label>
+        <label for="{{ form.cover.id_for_label }}">Image de couverture</label>
         {{ form.cover }}
         {{ form.cover.errors }}
       </div>
     </div>
     <div class="form-group">
-      <label for="{{ form.required_courses.id_for_label }}">Required courses</label>
+      <label for="{{ form.required_courses.id_for_label }}">Modules prérequis</label>
       {{ form.required_courses }}
-      <p class="help">Structured prerequisites — students must progress in these modules first.</p>
+      <p class="help">Prérequis structurés : les étudiants doivent d’abord progresser dans ces modules.</p>
       {{ form.required_courses.errors }}
     </div>
     <div class="form-group">
-      <label for="{{ form.prerequisites.id_for_label }}">Prerequisites notes</label>
+      <label for="{{ form.prerequisites.id_for_label }}">Notes sur les prérequis</label>
       {{ form.prerequisites }}
-      <p class="help">Free text — skills, tools, optional guidance…</p>
+      <p class="help">Texte libre : compétences, outils, conseils…</p>
       {{ form.prerequisites.errors }}
     </div>
   </section>
 
   <section class="studio-form-section">
-    <h2>Publish &amp; visibility</h2>
-    <p class="studio-form-hint">Visible + target programme → all students in that class are enrolled automatically. Hidden keeps the course private while you prepare it.</p>
+    <h2>Publication et visibilité</h2>
+    <p class="studio-form-hint">Visible + classe cible → tous les étudiants de la classe sont inscrits automatiquement. Masqué garde le module privé pendant sa préparation.</p>
     <div class="form-group">
-      <label for="{{ form.status.id_for_label }}">Status</label>
+      <label for="{{ form.status.id_for_label }}">Statut</label>
       {{ form.status }}
       {{ form.status.errors }}
     </div>
@@ -99,15 +99,15 @@
       <label class="studio-vis-option {% if form.is_visible.value %}is-active{% endif %}" id="vis-opt-on">
         <input type="radio" name="studio_vis_ui" value="1" {% if form.is_visible.value %}checked{% endif %} data-sync-visible="on">
         <span>
-          <strong>● Visible to students</strong>
-          <span>Course appears on the Student Desk when published</span>
+          <strong>● Visible pour les étudiants</strong>
+          <span>Le module apparaît sur le Student Desk une fois publié</span>
         </span>
       </label>
       <label class="studio-vis-option {% if not form.is_visible.value %}is-active{% endif %}" id="vis-opt-off">
         <input type="radio" name="studio_vis_ui" value="0" {% if not form.is_visible.value %}checked{% endif %} data-sync-visible="off">
         <span>
-          <strong>○ Hidden from students</strong>
-          <span>Prepare content privately in Academic Studio</span>
+          <strong>○ Masqué aux étudiants</strong>
+          <span>Préparez le contenu en privé dans l’Academic Studio</span>
         </span>
       </label>
     </div>
@@ -119,7 +119,7 @@
   </section>
 
   <div class="form-actions">
-    <button type="submit" class="btn btn-primary btn-glow">{% if mode == "create" %}Create course{% else %}Save changes{% endif %}</button>
+    <button type="submit" class="btn btn-primary btn-glow">{% if mode == "create" %}Créer un module{% else %}Enregistrer{% endif %}</button>
   </div>
 </form>
 {% endblock %}
@@ -138,8 +138,8 @@
       const placeholder = document.createElement("option");
       placeholder.value = "";
       placeholder.textContent = list.length
-        ? "Choose a programme"
-        : "Choose a department first";
+        ? "Choisir une classe"
+        : "Choisir d’abord un département";
       level.appendChild(placeholder);
       list.forEach(([code, label]) => {
         const opt = document.createElement("option");

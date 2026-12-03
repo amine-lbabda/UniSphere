@@ -3,10 +3,10 @@
 {% block title %}{{ title }} — Academic Studio{% endblock %}
 {% block page_title %}{{ title }}{% endblock %}
 {% block page_sub %}
-  {% if course %}{{ course.code }} · {{ course.get_level_display }}{% else %}Resource Library upload{% endif %}
+  {% if course %}{{ course.code }} · {{ course.get_level_display }}{% else %}Ajout à la bibliothèque{% endif %}
 {% endblock %}
 {% block studio_actions %}
-<a href="{% if standalone %}{% url 'courses:back_resource_library' %}{% else %}{% url 'courses:back_course_detail' course.pk %}{% endif %}" class="btn btn-secondary btn-sm">Cancel</a>
+<a href="{% if standalone %}{% url 'courses:back_resource_library' %}{% else %}{% url 'courses:back_course_detail' course.pk %}{% endif %}" class="btn btn-secondary btn-sm">Annuler</a>
 {% endblock %}
 
 {% block teacher_css %}
@@ -23,8 +23,8 @@
   {% endif %}
 
   <section class="res-upload-section">
-    <h2>Resource type</h2>
-    <div class="res-type-grid" id="res-type-grid" role="radiogroup" aria-label="Resource type">
+    <h2>Type de ressource</h2>
+    <div class="res-type-grid" id="res-type-grid" role="radiogroup" aria-label="Type de ressource">
       {% for value, label in form.fields.resource_type.choices %}
       {% if value %}
       <label class="res-type-opt {% if form.resource_type.value == value or form.initial.resource_type == value or form.instance.resource_type == value %}is-on{% endif %}">
@@ -41,25 +41,25 @@
   </section>
 
   <section class="res-upload-section">
-    <h2>Details</h2>
+    <h2>Détails</h2>
     <div class="form-group">
-      <label for="{{ form.title.id_for_label }}">Title</label>
+      <label for="{{ form.title.id_for_label }}">Titre</label>
       {{ form.title }}
       {{ form.title.errors }}
     </div>
     {% if form.course %}
     <div class="form-group">
-      <label for="{{ form.course.id_for_label }}">Course</label>
+      <label for="{{ form.course.id_for_label }}">Module</label>
       {{ form.course }}
       {{ form.course.errors }}
     </div>
     {% endif %}
     {% if form.chapter %}
     <div class="form-group">
-      <label for="{{ form.chapter.id_for_label }}">Chapter</label>
+      <label for="{{ form.chapter.id_for_label }}">Chapitre</label>
       {{ form.chapter }}
       {{ form.chapter.errors }}
-      <p class="help">Attach this resource to a chapter in the Course Builder. Leave empty to keep it unassigned.</p>
+      <p class="help">Rattachez cette ressource à un chapitre dans l’éditeur de module. Laissez vide pour la garder non classée.</p>
     </div>
     {% endif %}
     <div class="form-group">
@@ -68,29 +68,29 @@
     </div>
     <div class="form-row">
       <div class="form-group">
-        <label for="{{ form.target_level.id_for_label }}">Target programme *</label>
+        <label for="{{ form.target_level.id_for_label }}">Classe cible *</label>
         {{ form.target_level }}
         {{ form.target_level.errors }}
       </div>
       <div class="form-group">
-        <label for="{{ form.order.id_for_label }}">Order</label>
+        <label for="{{ form.order.id_for_label }}">Ordre</label>
         {{ form.order }}
       </div>
     </div>
   </section>
 
   <section class="res-upload-section">
-    <h2>File / link</h2>
+    <h2>Fichier / lien</h2>
     <div class="dropzone" id="res-form-dropzone">
-      <strong>{% if resource and resource.file %}{{ resource.file.name }}{% else %}Drop a file here{% endif %}</strong>
-      <div style="font-size:0.85rem;margin-top:0.35rem;">or click to browse</div>
+      <strong>{% if resource and resource.file %}{{ resource.file.name }}{% else %}Déposez un fichier ici{% endif %}</strong>
+      <div style="font-size:0.85rem;margin-top:0.35rem;">ou cliquez pour parcourir</div>
     </div>
     <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;">
       {{ form.file }}
     </div>
     {{ form.file.errors }}
     <div class="res-file-info{% if resource and resource.file %} is-on{% endif %}" id="res-file-info">
-      {% if resource and resource.file %}Current file: {{ resource.file.name }}{% endif %}
+      {% if resource and resource.file %}Fichier actuel : {{ resource.file.name }}{% endif %}
     </div>
     <div class="form-group" style="margin-top:0.75rem;">
       <label for="{{ form.url.id_for_label }}">URL</label>
@@ -100,56 +100,56 @@
   </section>
 
   <section class="res-upload-section">
-    <h2>Visibility</h2>
-    <p class="help" style="margin-top:-0.35rem;">Students only see resources that are visible and not scheduled in the future.</p>
+    <h2>Visibilité</h2>
+    <p class="help" style="margin-top:-0.35rem;">Les étudiants ne voient que les ressources visibles et non programmées.</p>
     {% with state=resource.studio_state|default:"published" %}
     <div class="studio-vis-panel" id="res-publish-modes">
       <label class="studio-vis-option {% if not resource or state == 'published' %}is-active{% endif %}">
         <input type="radio" name="publish_mode" value="visible" {% if not resource or state == "published" %}checked{% endif %}>
         <span>
           <strong>● Visible</strong>
-          <span>Available to students immediately (if the course is published)</span>
+          <span>Disponible immédiatement pour les étudiants (si le module est publié)</span>
         </span>
       </label>
       <label class="studio-vis-option {% if state == 'hidden' %}is-active{% endif %}">
         <input type="radio" name="publish_mode" value="hidden" {% if state == "hidden" %}checked{% endif %}>
         <span>
-          <strong>○ Hidden</strong>
-          <span>Kept private in Academic Studio</span>
+          <strong>○ Masqué</strong>
+          <span>Gardé privé dans l’Academic Studio</span>
         </span>
       </label>
       <label class="studio-vis-option {% if state == 'scheduled' %}is-active{% endif %}">
         <input type="radio" name="publish_mode" value="scheduled" {% if state == "scheduled" %}checked{% endif %}>
         <span>
-          <strong>○ Scheduled publication</strong>
-          <span>Prepare now — auto-visible at the chosen date &amp; time</span>
+          <strong>○ Publication programmée</strong>
+          <span>Préparez maintenant : visible automatiquement à la date et l’heure choisies</span>
         </span>
       </label>
     </div>
     {% endwith %}
     <div class="res-schedule-fields {% if resource and resource.studio_state == 'scheduled' %}is-on{% endif %}" id="res-schedule-fields">
       <div class="form-group">
-        <label for="{{ form.scheduled_at.id_for_label }}">Date &amp; time</label>
+        <label for="{{ form.scheduled_at.id_for_label }}">Date et heure</label>
         {{ form.scheduled_at }}
         {{ form.scheduled_at.errors }}
       </div>
       {% if resource and resource.scheduled_at %}
-      <p class="help" style="align-self:end;">SCHEDULED FOR {{ resource.scheduled_at|date:"d M Y · H:i"|upper }}</p>
+      <p class="help" style="align-self:end;">PROGRAMMÉ POUR {{ resource.scheduled_at|date:"d M Y · H:i"|upper }}</p>
       {% endif %}
     </div>
     <div hidden>{{ form.is_visible }}</div>
     {{ form.is_visible.errors }}
     <div class="form-group" style="display:flex;align-items:center;gap:0.5rem;margin-top:0.85rem;">
       {{ form.is_required }}
-      <label for="{{ form.is_required.id_for_label }}" style="margin:0;">Required resource</label>
+      <label for="{{ form.is_required.id_for_label }}" style="margin:0;">Ressource obligatoire</label>
     </div>
   </section>
 
   <div class="form-actions">
     <button type="submit" class="btn btn-primary btn-glow" id="res-submit-btn">
-      {% if mode == "edit" %}Save changes{% else %}Upload / Save{% endif %}
+      {% if mode == "edit" %}Enregistrer{% else %}Téléverser / Enregistrer{% endif %}
     </button>
-    <a href="{% if standalone %}{% url 'courses:back_resource_library' %}{% elif course %}{% url 'courses:back_course_detail' course.pk %}{% else %}{% url 'courses:back_resource_library' %}{% endif %}" class="btn btn-secondary">Cancel</a>
+    <a href="{% if standalone %}{% url 'courses:back_resource_library' %}{% elif course %}{% url 'courses:back_course_detail' course.pk %}{% else %}{% url 'courses:back_resource_library' %}{% endif %}" class="btn btn-secondary">Annuler</a>
   </div>
 </form>
 {% endblock %}
