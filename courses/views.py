@@ -2036,7 +2036,7 @@ def back_resource_edit(request, pk):
             "form": form,
             "course": resource.course,
             "chapter": resource.chapter,
-            "title": f"Edit — {resource.title}",
+            "title": f"Modifier — {resource.title}",
             "resource": resource,
             "mode": "edit",
             "standalone": False,

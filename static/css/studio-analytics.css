@@ -153,3 +153,4 @@
 .space-teacher.theme-study .an-bar-track {
   background: #0b1220;
 }
+.an-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
