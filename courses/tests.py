@@ -952,3 +952,76 @@ class StudentRecordTests(BaseFixture):
         self.client.force_login(self.student_2a)
         other = self.client.get(reverse("courses:student_certificate_detail", args=[certs[0].pk]))
         self.assertEqual(other.status_code, 404)
+
+
+class StudioEditingPagesTests(BaseFixture):
+    """Pile de copies, bureau de correction, lecture d'un quiz, constructeur."""
+
+    def setUp(self):
+        from .models import Choice, Question
+
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.other = make_user("student_1b", UserProfile.Role.STUDENT, "1A")
+        Enrollment.objects.get_or_create(student=self.other, course=self.course_1a)
+        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
+        self.series = ExerciseSeries.objects.create(course=self.course_1a, chapter=self.ch, title="TP1",
+                                                    is_published=True, max_score=20,
+                                                    due_date=timezone.now() - timedelta(days=3))
+        now = timezone.now()
+        self.sub1 = ExerciseSubmission.objects.create(series=self.series, student=self.student_1a,
+                                                      status=ExerciseSubmission.Status.SUBMITTED,
+                                                      submitted_at=now - timedelta(days=1))
+        self.sub2 = ExerciseSubmission.objects.create(series=self.series, student=self.other,
+                                                      status=ExerciseSubmission.Status.SUBMITTED,
+                                                      submitted_at=now - timedelta(days=5))
+        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.ch, title="QCM", is_published=True)
+        self.q1 = Question.objects.create(quiz=self.quiz, text="2+2 ?", points=1)
+        self.good = Choice.objects.create(question=self.q1, text="4", is_correct=True)
+        self.bad = Choice.objects.create(question=self.q1, text="5", is_correct=False)
+        self.client.force_login(self.teacher)
+
+    def test_series_pile_and_late_flag(self):
+        resp = self.client.get(reverse("courses:back_series_detail", args=[self.series.pk]))
+        self.assertEqual(resp.status_code, 200)
+        st = resp.context["stats"]
+        self.assertEqual((st["enrolled"], st["handed"], st["to_grade"]), (2, 2, 2))
+        self.assertEqual(resp.context["first_to_grade"].pk, self.sub2.pk)  # le plus ancien rendu d'abord
+        self.assertTrue(resp.context["submissions"][1].late_label.startswith("en retard"))
+        self.assertEqual(resp.context["submissions"][0].late_label, "")
+
+    def test_grade_then_next_copy(self):
+        url = reverse("courses:back_submission_grade", args=[self.sub2.pk])
+        resp = self.client.get(url)
+        self.assertTrue(resp.context["has_next"])
+        resp = self.client.post(url, {"score": "14,5", "teacher_feedback": "Bien", "action": "grade", "then": "next"})
+        self.assertRedirects(resp, reverse("courses:back_submission_grade", args=[self.sub1.pk]))
+        self.sub2.refresh_from_db()
+        self.assertEqual((self.sub2.status, self.sub2.score), ("graded", 14.5))
+        resp = self.client.post(reverse("courses:back_submission_grade", args=[self.sub1.pk]),
+                                {"score": "25", "action": "grade"})
+        self.sub1.refresh_from_db()
+        self.assertEqual(self.sub1.status, "submitted")  # note hors barème refusée
+
+    def test_other_teacher_cannot_grade(self):
+        self.client.force_login(self.other_teacher)
+        resp = self.client.get(reverse("courses:back_submission_grade", args=[self.sub1.pk]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_quiz_question_reading(self):
+        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=100, passed=True,
+                                   answers={str(self.q1.pk): str(self.good.pk)})
+        QuizAttempt.objects.create(quiz=self.quiz, student=self.other, score=0, passed=False,
+                                   answers={str(self.q1.pk): str(self.bad.pk)})
+        resp = self.client.get(reverse("courses:back_quiz_detail", args=[self.quiz.pk]))
+        ins = resp.context["insights"]
+        q = ins["questions"][0]
+        self.assertEqual(q["rate"], 50)
+        self.assertEqual([c["n"] for c in q["choices"]], [1, 1])
+        self.assertEqual(ins["passed_students"], 1)
+        self.assertEqual(ins["missing"], [])
+
+    def test_builder_renders_sprite_icons(self):
+        resp = self.client.get(reverse("courses:back_course_builder", args=[self.course_1a.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'data-type="quiz"')
+        self.assertNotContains(resp, "🧠")

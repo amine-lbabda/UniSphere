@@ -279,14 +279,14 @@
       const addResUrl = ch.add_resource_url || data.add_resource_url || "";
       el.innerHTML = `
         <div class="builder-chapter-head">
-          <span class="builder-chapter-handle" aria-hidden="true">☰</span>
+          <span class="builder-chapter-handle" aria-hidden="true">⋮⋮</span>
           <span class="builder-chapter-label">Chapitre ${index}</span>
           <input class="builder-chapter-title" type="text" value="${escapeAttr(ch.title)}" aria-label="Titre du chapitre">
           <div class="builder-chapter-actions">
-            ${viewUrl ? `<a class="btn btn-ghost btn-sm" href="${escapeAttr(viewUrl)}">View</a>` : ""}
-            ${editUrl ? `<a class="btn btn-ghost btn-sm" href="${escapeAttr(editUrl)}">Modifier</a>` : ""}
-            ${addResUrl ? `<a class="btn btn-secondary btn-sm" href="${escapeAttr(addResUrl)}">+ Resource</a>` : ""}
-            <button type="button" class="btn btn-ghost btn-sm" data-delete-chapter>Supprimer</button>
+            ${viewUrl ? `<a class="sb-btn" href="${escapeAttr(viewUrl)}">Voir</a>` : ""}
+            ${editUrl ? `<a class="sb-btn" href="${escapeAttr(editUrl)}">Modifier</a>` : ""}
+            ${addResUrl ? `<a class="sb-btn" href="${escapeAttr(addResUrl)}">+ Ressource</a>` : ""}
+            <button type="button" class="sb-btn is-danger" data-delete-chapter>Retirer</button>
           </div>
         </div>
         <ul class="builder-item-list" data-list="chapter">

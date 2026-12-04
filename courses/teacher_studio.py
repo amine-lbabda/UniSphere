@@ -252,3 +252,71 @@ def course_follow(course):
             it["ratio"] = round(it["stat"]["n"] * 100 / enrolled) if enrolled else 0
     book["enrolled"] = enrolled
     return book
+
+
+def quiz_insights(quiz):
+    """
+    Lecture réelle d'un quiz : pour chaque question, part de bonnes réponses
+    et répartition des choix (d'après les réponses enregistrées dans chaque
+    tentative) ; pour chaque inscrit, meilleure et dernière tentative.
+    """
+    questions = list(quiz.questions.prefetch_related("choices").order_by("order", "id"))
+    attempts = list(quiz.attempts.select_related("student").order_by("completed_at"))
+    out_q = []
+    for index, q in enumerate(questions, start=1):
+        choices = list(q.choices.all())
+        picks = {str(c.pk): 0 for c in choices}
+        answered = 0
+        for a in attempts:
+            sel = (a.answers or {}).get(str(q.pk))
+            if sel:
+                answered += 1
+                if sel in picks:
+                    picks[sel] += 1
+        correct_ids = {str(c.pk) for c in choices if c.is_correct}
+        right = sum(n for k, n in picks.items() if k in correct_ids)
+        out_q.append({
+            "obj": q,
+            "index": index,
+            "answered": answered,
+            "skipped": len(attempts) - answered,
+            "rate": round(right * 100 / len(attempts)) if attempts else None,
+            "choices": [
+                {"obj": c, "n": picks[str(c.pk)],
+                 "pct": round(picks[str(c.pk)] * 100 / len(attempts)) if attempts else 0}
+                for c in choices
+            ],
+            "no_correct": not correct_ids,
+        })
+    rated = [x for x in out_q if x["rate"] is not None]
+    hardest = min(rated, key=lambda x: x["rate"]) if rated else None
+
+    per_student = {}
+    for a in attempts:
+        d = per_student.setdefault(a.student_id, {"student": a.student, "attempts": []})
+        d["attempts"].append(a)
+    rows = []
+    for d in per_student.values():
+        best = max(d["attempts"], key=lambda a: a.score)
+        last = d["attempts"][-1]
+        rows.append({
+            "student": d["student"], "count": len(d["attempts"]), "best": round(best.score),
+            "last": round(last.score), "last_at": last.completed_at,
+            "passed": any(a.passed for a in d["attempts"]),
+            "scores": [round(a.score) for a in d["attempts"][-8:]],
+        })
+    rows.sort(key=lambda r: (not r["passed"], -r["best"]))
+    enrolled = list(
+        Enrollment.objects.filter(course=quiz.course).select_related("student")
+        .order_by("student__last_name", "student__first_name")
+    )
+    missing = [e.student for e in enrolled if e.student_id not in per_student]
+    return {
+        "questions": out_q,
+        "hardest": hardest if hardest and hardest["rate"] is not None and len(rated) > 1 else None,
+        "students": rows,
+        "missing": missing,
+        "enrolled": len(enrolled),
+        "passed_students": sum(1 for r in rows if r["passed"]),
+        "attempt_count": len(attempts),
+    }

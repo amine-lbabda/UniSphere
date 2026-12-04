@@ -56,16 +56,49 @@ def back_generate_exercise_series(request, pk):
     return redirect("courses:back_series_detail", pk=series.pk)
 
 
+def _late_label(submitted_at, due):
+    """Retard réel d'un rendu par rapport à l'échéance (texte court), ou ''."""
+    if not (submitted_at and due) or submitted_at <= due:
+        return ""
+    delta = submitted_at - due
+    hours = int(delta.total_seconds() // 3600)
+    if hours < 1:
+        return "en retard de moins d’une heure"
+    if hours < 48:
+        return f"en retard de {hours} h"
+    return f"en retard de {delta.days} jours"
+
+
 @login_required
 @teacher_required
 def back_series_detail(request, pk):
+    """Série : énoncés, pile de copies (à corriger d'abord) et élèves sans rendu."""
     series = _owned_series(request, pk)
-    items = series.items.all()
-    submissions = (
+    items = list(series.items.all())
+    S = ExerciseSubmission.Status
+    submissions = list(
         series.submissions.select_related("student", "student__profile")
         .prefetch_related("files")
-        .order_by("-updated_at")
     )
+    order = {S.SUBMITTED: 0, S.RETURNED: 1, S.GRADED: 2, S.DRAFT: 3}
+    submissions.sort(key=lambda x: (order.get(x.status, 9), x.submitted_at or x.updated_at))
+    for sub in submissions:
+        sub.late_label = _late_label(sub.submitted_at, series.due_date)
+    handed = {sub.student_id for sub in submissions if sub.status != S.DRAFT}
+    enrolled = list(
+        Enrollment.objects.filter(course=series.course)
+        .select_related("student").order_by("student__last_name", "student__first_name")
+    )
+    graded = [x for x in submissions if x.status == S.GRADED and x.score is not None]
+    stats = {
+        "enrolled": len(enrolled),
+        "handed": len(handed),
+        "to_grade": sum(1 for x in submissions if x.status == S.SUBMITTED),
+        "graded": len(graded),
+        "returned": sum(1 for x in submissions if x.status == S.RETURNED),
+        "average": round(sum(x.score for x in graded) / len(graded), 1) if graded else None,
+        "ratio": round(len(handed) * 100 / len(enrolled)) if enrolled else 0,
+    }
     return render(
         request,
         "courses/back/series_detail.html",
@@ -74,7 +107,12 @@ def back_series_detail(request, pk):
             "course": series.course,
             "chapter": series.chapter,
             "items": items,
-            "submissions": submissions,
+            "total_points": sum(i.max_points for i in items),
+            "submissions": [x for x in submissions if x.status != S.DRAFT],
+            "drafts": sum(1 for x in submissions if x.status == S.DRAFT),
+            "missing": [e.student for e in enrolled if e.student_id not in handed],
+            "stats": stats,
+            "first_to_grade": next((x for x in submissions if x.status == S.SUBMITTED), None),
         },
     )
 
@@ -152,9 +190,22 @@ def back_submission_grade(request, pk):
             link=reverse("courses:student_series_detail", args=[series.pk]),
             course=series.course,
         )
+        if request.POST.get("then") == "next":
+            nxt = (
+                ExerciseSubmission.objects.filter(
+                    series=series, status=ExerciseSubmission.Status.SUBMITTED
+                ).exclude(pk=submission.pk).order_by("submitted_at").first()
+            )
+            if nxt:
+                messages.success(request, f"{msg} Copie suivante.")
+                return redirect("courses:back_submission_grade", pk=nxt.pk)
         messages.success(request, msg)
         return redirect("courses:back_series_detail", pk=series.pk)
 
+    queue = list(
+        ExerciseSubmission.objects.filter(series=series, status=ExerciseSubmission.Status.SUBMITTED)
+        .order_by("submitted_at").values_list("pk", flat=True)
+    )
     return render(
         request,
         "courses/back/submission_grade.html",
@@ -163,6 +214,10 @@ def back_submission_grade(request, pk):
             "series": series,
             "course": series.course,
             "items": series.items.all(),
+            "late_label": _late_label(submission.submitted_at, series.due_date),
+            "queue_count": len(queue),
+            "has_next": any(pk_ != submission.pk for pk_ in queue),
+            "profile": getattr(submission.student, "profile", None),
         },
     )
 

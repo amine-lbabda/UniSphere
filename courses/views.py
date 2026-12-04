@@ -2134,10 +2134,13 @@ def back_quiz_detail(request, pk):
     passed_count = attempt_stats["passed_count"] or 0
     avg_points = round((avg / 100.0) * total_pts, 1) if total_pts else None
     attempts = list(attempts_qs.order_by("-completed_at")[:50])
+    from .teacher_studio import quiz_insights
+
     return render(
         request,
         "courses/back/quiz_detail.html",
         {
+            "insights": quiz_insights(quiz),
             "quiz": quiz,
             "course": quiz.course,
             "attempts": attempts,
