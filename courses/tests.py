@@ -570,12 +570,12 @@ class StudentDeskTests(BaseFixture):
         self.assertEqual(resp.context["focus"]["title"], "CC1")
         self.assertContains(resp, "CC1")
 
-    def test_resources_grouped_by_module(self):
-        Resource.objects.create(course=self.course_1a, title="Doc A", resource_type="link", url="https://example.com/a")
+    def test_resources_live_in_modules_not_a_separate_page(self):
         self.client.force_login(self.s)
         resp = self.client.get(reverse("courses:student_resources"))
-        self.assertEqual([g["course"].code for g in resp.context["groups"]], ["ALG1"])
-        self.assertContains(resp, 'target="_blank"')
+        self.assertRedirects(resp, reverse("courses:front_catalog"))
+        resp = self.client.get(reverse("courses:student_dashboard"))
+        self.assertNotContains(resp, reverse("courses:student_resources"))
 
     def test_notes_filter_by_kind_and_open_marks_read(self):
         n = Notification.objects.create(recipient=self.s, title="Nouveau quiz — ALG1", message="m", link="/etudiant/")
@@ -1087,3 +1087,143 @@ class StudentTeachersTests(BaseFixture):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.context["coats"], [])
         self.assertContains(resp, "Aucun enseignant pour l’instant")
+
+
+# ─── Ressources dans la page module · ressources au formulaire · post-it · étagère ───
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+
+from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
+from django.test import override_settings  # noqa: E402
+
+from .models import Notification  # noqa: E402
+from .module_book import resource_viewer  # noqa: E402
+
+
+_TMP_MEDIA = tempfile.mkdtemp(prefix="unisphere-test-media-")
+
+
+@override_settings(MEDIA_ROOT=_TMP_MEDIA)
+class InlineResourcesTests(BaseFixture):
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(_TMP_MEDIA, ignore_errors=True)
+
+    def setUp(self):
+        from .models import Enrollment
+
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.pdf = Resource.objects.create(
+            course=self.course_1a, title="Poly", resource_type="pdf",
+            file=SimpleUploadedFile("poly.pdf", b"%PDF-1.4 test", content_type="application/pdf"),
+        )
+        self.yt = Resource.objects.create(
+            course=self.course_1a, title="Cours filmé", resource_type="video",
+            url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        )
+
+    def test_viewer_kind_per_format(self):
+        self.assertEqual(resource_viewer(self.pdf)["kind"], "pdf")
+        self.assertEqual(resource_viewer(self.yt)["src"], "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ")
+        site = Resource(course=self.course_1a, title="S", resource_type="link", url="https://example.com/page")
+        self.assertEqual(resource_viewer(site)["kind"], "none")
+        deck = Resource(pk=999, course=self.course_1a, title="D", resource_type="presentation", file="resources/c.pptx")
+        self.assertEqual(resource_viewer(deck), {"kind": "none", "src": "", "ext": "pptx"})
+
+    def test_module_page_embeds_readers(self):
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:front_detail", args=[self.course_1a.slug]))
+        self.assertContains(resp, 'aria-controls="mb-reader-%d"' % self.pdf.pk)
+        self.assertContains(resp, 'data-src="%s"' % reverse("courses:resource_file", args=[self.pdf.pk]))
+        self.assertContains(resp, "youtube-nocookie.com/embed/dQw4w9WgXcQ")
+
+    def test_inline_file_served_same_origin_and_seen_counts(self):
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:resource_file", args=[self.pdf.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["X-Frame-Options"], "SAMEORIGIN")
+        self.assertTrue(resp["Content-Disposition"].startswith("inline"))
+        resp.close()
+        self.assertFalse(ResourceView.objects.exists())  # lire le fichier ne compte pas seul
+        self.client.post(reverse("courses:student_resource_seen", args=[self.pdf.pk]))
+        self.assertEqual(ResourceView.objects.get(student=self.student_1a).resource, self.pdf)
+
+    def test_inline_file_refused_to_other_class_and_other_teacher(self):
+        self.client.force_login(self.student_2a)
+        self.assertEqual(self.client.get(reverse("courses:resource_file", args=[self.pdf.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("courses:student_resource_seen", args=[self.pdf.pk])).status_code, 404)
+        self.client.force_login(self.other_teacher)
+        self.assertEqual(self.client.get(reverse("courses:resource_file", args=[self.pdf.pk])).status_code, 404)
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:resource_file", args=[self.pdf.pk]))
+        self.assertEqual(resp.status_code, 200)
+        resp.close()
+
+
+class CourseFormResourcesTests(BaseFixture):
+    def setUp(self):
+        self.client.force_login(self.teacher)
+
+    def rows(self, *rows):
+        data = {"res-TOTAL_FORMS": str(len(rows)), "res-INITIAL_FORMS": "0",
+                "res-MIN_NUM_FORMS": "0", "res-MAX_NUM_FORMS": "30"}
+        for i, row in enumerate(rows):
+            for k, v in row.items():
+                data[f"res-{i}-{k}"] = v
+        return data
+
+    def test_create_module_with_resources_on_same_page(self):
+        data = self.course_post_data()
+        data.update(self.rows(
+            {"resource_type": "video", "title": "Intro", "url": "https://youtu.be/dQw4w9WgXcQ"},
+            {"resource_type": "document", "title": "", "url": ""},  # ligne vide ignorée
+        ))
+        self.client.post(reverse("courses:back_course_create") + "?level=1A", data)
+        course = Course.objects.get(code="NEW1")
+        self.assertEqual([(r.title, r.target_level) for r in course.resources.all()], [("Intro", "1A")])
+
+    def test_incomplete_row_blocks_save_with_message(self):
+        data = self.course_post_data()
+        data.update(self.rows({"resource_type": "pdf", "title": "Poly", "url": ""}))
+        resp = self.client.post(reverse("courses:back_course_create") + "?level=1A", data)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Ajoutez un fichier ou un lien.")
+        self.assertFalse(Course.objects.filter(code="NEW1").exists())
+
+    def test_edit_adds_resource_and_notifies_class(self):
+        from .models import Enrollment
+
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        data = self.course_post_data(title="Algorithmique", code="ALG1", status=Course.Status.PUBLISHED)
+        data.update(self.rows({"resource_type": "link", "title": "Visualgo", "url": "https://visualgo.net"}))
+        self.client.post(reverse("courses:back_course_edit", args=[self.course_1a.pk]), data)
+        self.assertTrue(self.course_1a.resources.filter(title="Visualgo").exists())
+        self.assertTrue(Notification.objects.filter(recipient=self.student_1a, title__startswith="Nouvelle ressource").exists())
+
+    def test_form_shows_resource_section(self):
+        resp = self.client.get(reverse("courses:back_course_edit", args=[self.course_1a.pk]))
+        self.assertContains(resp, "Ressources du module")
+        self.assertContains(resp, 'name="res-TOTAL_FORMS"')
+
+
+class StickyNotesAndShelfTests(BaseFixture):
+    def test_notifications_page_is_a_sticky_board(self):
+        Notification.objects.create(recipient=self.student_1a, title="Nouveau quiz — ALG1", message="m")
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:front_notifications"))
+        self.assertContains(resp, "us-notes sn-board")
+        self.assertContains(resp, 'data-kind="quiz"')
+
+    def test_catalog_is_a_bookshelf_with_real_counts(self):
+        from .models import Enrollment
+
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        Resource.objects.create(course=self.course_1a, title="Visible", resource_type="link", url="https://e.com")
+        Resource.objects.create(course=self.course_1a, title="Masqué", resource_type="link", url="https://e.com/h", is_visible=False)
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:front_catalog"))
+        self.assertContains(resp, "data-bookshelf")
+        self.assertContains(resp, 'data-bs-open="bs-card-%d"' % self.course_1a.pk)
+        self.assertContains(resp, "<dt>Documents</dt><dd>1</dd>", html=False)
+        self.assertNotContains(resp, reverse("courses:back_course_list"))

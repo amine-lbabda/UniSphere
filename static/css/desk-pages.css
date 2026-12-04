@@ -80,3 +80,86 @@
   .dp-chip { flex: none; }
 }
 @media (prefers-reduced-motion: reduce) { .dp-chip { transition: none; } }
+
+/* ─── Notes en post-it : un tableau de liège, une note = un papier punaisé ─── */
+.sn-board {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1.6rem 1.3rem;
+  padding: 1.6rem 1.3rem 1.8rem;
+  border-radius: var(--us-radius-xl);
+  background-color: #d9b98c;
+  background-image:
+    radial-gradient(rgba(120, 78, 36, 0.28) 1px, transparent 1.6px),
+    radial-gradient(rgba(255, 245, 225, 0.35) 1px, transparent 1.5px);
+  background-size: 9px 9px, 13px 13px;
+  background-position: 0 0, 4px 6px;
+  box-shadow: inset 0 0 0 8px #8a5a33, inset 0 0 0 10px #6f4625, inset 0 6px 22px rgba(60, 35, 15, 0.35);
+}
+.sn-board .us-note {
+  --paper: #fff3a8;
+  --ink: #2b2618;
+  --tilt: -1.6deg;
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 1.4rem 1.05rem 0.85rem;
+  border: 0;
+  border-radius: 2px 2px 18px 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 88%, #fff) 0%, var(--paper) 30%, var(--paper) 100%);
+  color: var(--ink);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12), 0 10px 14px -8px rgba(40, 25, 10, 0.55), inset 0 -18px 22px -18px rgba(0, 0, 0, 0.16);
+  transform: rotate(var(--tilt));
+  transition: transform 0.2s var(--us-ease, ease-out), box-shadow 0.2s ease;
+}
+.sn-board .us-note:nth-child(3n + 2) { --tilt: 1.2deg; }
+.sn-board .us-note:nth-child(3n) { --tilt: -0.6deg; }
+.sn-board .us-note:nth-child(4n) { --tilt: 2deg; }
+.sn-board .us-note:hover, .sn-board .us-note:focus-within {
+  transform: rotate(0deg) translateY(-4px) scale(1.02);
+  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.12), 0 18px 24px -10px rgba(40, 25, 10, 0.6);
+  z-index: 1;
+}
+/* Couleur du papier selon le type réel de la note */
+.sn-board .us-note[data-kind="deadline"] { --paper: #ffc9c2; }
+.sn-board .us-note[data-kind="milestone"] { --paper: #c8f0c4; }
+.sn-board .us-note[data-kind="announcement"], .sn-board .us-note[data-kind="resource"] { --paper: #c6e4ff; }
+.sn-board .us-note[data-kind="quiz"], .sn-board .us-note[data-kind="result"] { --paper: #e2d4ff; }
+.sn-board .us-note[data-kind="module"], .sn-board .us-note[data-kind="exercise"] { --paper: #ffd9ad; }
+/* Non lue : punaise ; déjà lue : bout de scotch */
+.sn-board .us-note::before {
+  inset: 6px auto auto 50%;
+  width: 16px; height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff8a8a 0 18%, #d62d2d 45%, #8e1414 100%);
+  box-shadow: 0 3px 4px rgba(0, 0, 0, 0.35);
+}
+.sn-board .us-note:not(.is-unread)::before {
+  inset: -9px auto auto 50%;
+  width: 70px; height: 20px;
+  margin-left: -35px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  transform: rotate(-3deg);
+}
+.sn-board .us-note-kind { color: color-mix(in srgb, var(--ink) 72%, transparent); }
+.sn-board .us-note-title { margin-top: 0.55rem; font: 600 1.02rem/1.28 var(--us-font-display); color: var(--ink); }
+.sn-board .us-note.is-unread .us-note-title::after { background: #d62d2d; }
+.sn-board .us-note-text { color: color-mix(in srgb, var(--ink) 82%, transparent); font-size: 0.84rem; line-height: 1.5; }
+.sn-board .us-note-foot { margin-top: auto; padding-top: 0.7rem; border-top: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); color: color-mix(in srgb, var(--ink) 66%, transparent); }
+.sn-board .us-note-foot a, .sn-board .us-note-action { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.sn-board .us-note-action:focus-visible, .sn-board .us-note-foot a:focus-visible { outline-color: var(--ink); }
+.dp-read .sn-board .us-note { opacity: 1; filter: saturate(0.55); }
+.dp-read .sn-board { background-color: #cfb48d; }
+@media (max-width: 520px) {
+  .sn-board { grid-template-columns: minmax(0, 1fr); padding: 1.3rem 1rem 1.4rem; gap: 1.3rem; }
+  .sn-board .us-note { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sn-board .us-note { transition: none; }
+  .sn-board .us-note:hover, .sn-board .us-note:focus-within { transform: rotate(var(--tilt)); }
+}
+/* Le liège et le papier restent clairs en mode nuit (objets « papier ») */
+.theme-study .sn-board { background-color: #b9976b; box-shadow: inset 0 0 0 8px #5d3c22, inset 0 0 0 10px #4a2f1a, inset 0 6px 22px rgba(0, 0, 0, 0.5); }
+.theme-study .sn-board .us-note { --ink: #2b2618; color: var(--ink); background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 88%, #fff) 0%, var(--paper) 30%, var(--paper) 100%); }

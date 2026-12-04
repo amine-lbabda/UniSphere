@@ -27,7 +27,7 @@
   {% if unread_list %}
   <section aria-labelledby="dp-unread">
     <h2 class="dp-section-title" id="dp-unread">Non lues</h2>
-    <div class="us-notes">
+    <div class="us-notes sn-board">
       {% for n in unread_list %}{% include "partials/components/note.html" with n=n actionable=True %}{% endfor %}
     </div>
   </section>
@@ -35,7 +35,7 @@
   {% if read_list %}
   <section aria-labelledby="dp-read" class="dp-read">
     <h2 class="dp-section-title" id="dp-read">Déjà lues</h2>
-    <div class="us-notes">
+    <div class="us-notes sn-board">
       {% for n in read_list %}{% include "partials/components/note.html" with n=n actionable=True %}{% endfor %}
     </div>
   </section>

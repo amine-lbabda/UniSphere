@@ -4,10 +4,56 @@ Page module « livre académique » : chapitres dans l'ordre pédagogique, chaqu
 l'élément suivant à faire. Utilisé par la page module et l'aperçu enseignant.
 """
 
+import re
+
 from django.urls import reverse
 from django.utils import timezone
 
 from .models import Certificate, ExerciseSubmission
+
+
+_VIDEO_EXT = {"mp4", "webm", "ogg", "ogv", "m4v", "mov"}
+_IMAGE_EXT = {"png", "jpg", "jpeg", "gif", "webp", "svg"}
+_YOUTUBE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/)|youtu\.be/)([\w-]{11})")
+_VIMEO = re.compile(r"vimeo\.com/(?:video/)?(\d+)")
+
+
+def _ext(name):
+    name = (name or "").split("?", 1)[0].lower()
+    return name.rsplit(".", 1)[-1] if "." in name.rsplit("/", 1)[-1] else ""
+
+
+def resource_viewer(r):
+    """
+    Comment lire la ressource dans la page module, sans changer de page.
+    kind : youtube · vimeo · video · pdf · image · none (format non lisible
+    par le navigateur : pptx, docx, page web… → ouverture dans un onglet).
+    """
+    if r.file:
+        ext = _ext(r.file.name)
+        src = reverse("courses:resource_file", args=[r.pk])
+        if ext == "pdf":
+            return {"kind": "pdf", "src": src, "ext": ext}
+        if ext in _VIDEO_EXT:
+            return {"kind": "video", "src": src, "ext": ext}
+        if ext in _IMAGE_EXT:
+            return {"kind": "image", "src": src, "ext": ext}
+        return {"kind": "none", "src": "", "ext": ext}
+    url = r.url or ""
+    m = _YOUTUBE.search(url)
+    if m:
+        return {"kind": "youtube", "src": f"https://www.youtube-nocookie.com/embed/{m.group(1)}", "ext": ""}
+    m = _VIMEO.search(url)
+    if m:
+        return {"kind": "vimeo", "src": f"https://player.vimeo.com/video/{m.group(1)}", "ext": ""}
+    ext = _ext(url)
+    if ext == "pdf":
+        return {"kind": "pdf", "src": url, "ext": ext, "remote": True}
+    if ext in _VIDEO_EXT:
+        return {"kind": "video", "src": url, "ext": ext}
+    if ext in _IMAGE_EXT:
+        return {"kind": "image", "src": url, "ext": ext}
+    return {"kind": "none", "src": "", "ext": ext}
 
 
 def _resource_item(r, opened_ids, track):
@@ -19,6 +65,8 @@ def _resource_item(r, opened_ids, track):
         "kind": "resource", "obj": r, "url": url, "external": True,
         "done": r.pk in opened_ids,
         "label": r.title,
+        "viewer": resource_viewer(r),
+        "seen_url": reverse("courses:student_resource_seen", args=[r.pk]) if track else "",
     }
 
 

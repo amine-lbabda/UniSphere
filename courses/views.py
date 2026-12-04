@@ -4,16 +4,18 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db.models import Avg, Count, Q, Sum
-from django.http import Http404, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
 
 from .forms import (
     ChoiceFormSet,
     CourseFilterForm,
     CourseForm,
+    CourseResourceFormSet,
     ProfileEditForm,
     QuestionForm,
     QuizForm,
@@ -473,6 +475,8 @@ def front_catalog(request):
                     "course": course,
                     "progress": prog,
                     "res_count": getattr(course, "res_count", course.resources.count()),
+                    # Teinte de reliure (décor) : stable par module.
+                    "tone": course.pk % 8,
                 }
             )
         context["catalog_cards"] = catalog_cards
@@ -893,96 +897,79 @@ def student_resource_open(request, pk):
     Ouvre une ressource pour l’étudiant et enregistre la consultation
     (progression « documents ouverts »). Accès vérifié comme pour la page module.
     """
-    from django.db.models import F
+    resource = _student_resource_or_404(request.user, pk)
+    target = resource.file.url if resource.file else resource.url
+    if not target:
+        raise Http404("Ressource sans fichier ni lien")
+    _record_resource_view(request.user, resource)
+    return redirect(target)
 
+
+def _student_resource_or_404(user, pk):
+    """Ressource accessible à l’étudiant : module publié, visible, suivi, même classe."""
     resource = get_object_or_404(
         Resource.objects.select_related("course"),
         pk=pk,
         course__status=Course.Status.PUBLISHED,
         course__is_visible=True,
-        course__enrollments__student=request.user,
+        course__enrollments__student=user,
     )
-    program = _student_program(request.user)
+    program = _student_program(user)
     if (
         resource.course.level != program
         or not resource.is_available_to_students
         or (resource.target_level or resource.course.level) != program
     ):
         raise Http404("Ressource indisponible")
-    target = resource.file.url if resource.file else resource.url
-    if not target:
-        raise Http404("Ressource sans fichier ni lien")
-    view, created = ResourceView.objects.get_or_create(student=request.user, resource=resource)
+    return resource
+
+
+def _record_resource_view(user, resource):
+    from django.db.models import F
+
+    view, created = ResourceView.objects.get_or_create(student=user, resource=resource)
     if not created:
         ResourceView.objects.filter(pk=view.pk).update(
             open_count=F("open_count") + 1, last_opened_at=timezone.now()
         )
-    return redirect(target)
+
+
+@login_required
+@student_required
+@require_POST
+def student_resource_seen(request, pk):
+    """Lecture dans la page module (liseuse intégrée) : compte comme « document ouvert »."""
+    resource = _student_resource_or_404(request.user, pk)
+    _record_resource_view(request.user, resource)
+    return JsonResponse({"ok": True})
+
+
+@login_required
+@xframe_options_sameorigin
+def resource_file(request, pk):
+    """
+    Fichier d’une ressource servi « inline » pour la liseuse de la page module
+    (PDF, vidéo, image). Étudiant : mêmes règles d’accès que l’ouverture ;
+    enseignant : seulement les ressources de ses modules (aperçu).
+    """
+    if user_is_student(request.user):
+        resource = _student_resource_or_404(request.user, pk)
+    else:
+        resource = get_object_or_404(Resource, pk=pk, course__instructor=request.user)
+    if not resource.file:
+        raise Http404("Ressource sans fichier")
+    try:
+        handle = resource.file.open("rb")
+    except FileNotFoundError:
+        raise Http404("Fichier introuvable")
+    return FileResponse(handle, filename=resource.file.name.rsplit("/", 1)[-1])
 
 
 @login_required
 @student_required
 def student_resources(request):
-    """Bibliothèque numérique — ressources des modules affectés (données existantes)."""
-    profile = get_profile(request.user)
-    assign_modules_for_student(request.user)
-    program = profile.academic_level
-    enrollments = (
-        Enrollment.objects.filter(student=request.user)
-        .select_related("course")
-        .prefetch_related("course__resources")
-    )
-    q = (request.GET.get("q") or "").strip()
-    type_filter = (request.GET.get("type") or "").strip()
-    items = []
-    for e in enrollments:
-        course = e.course
-        if (
-            course.status != Course.Status.PUBLISHED
-            or not course.is_visible
-            or course.level != program
-        ):
-            continue
-        for r in course.resources.all():
-            if not r.is_available_to_students:
-                continue
-            if (r.target_level or course.level) != program:
-                continue
-            if type_filter and r.resource_type != type_filter:
-                continue
-            if q and q.lower() not in r.title.lower() and q.lower() not in course.code.lower():
-                continue
-            r.open_url = reverse("courses:student_resource_open", args=[r.pk])
-            items.append({"resource": r, "course": course})
-    opened = set(
-        ResourceView.objects.filter(
-            student=request.user, resource_id__in=[it["resource"].pk for it in items]
-        ).values_list("resource_id", flat=True)
-    )
-    for it in items:
-        it["resource"].was_opened = it["resource"].pk in opened
-    # Hiérarchie visible : Module → ressources (dans l’ordre des chapitres)
-    groups = {}
-    for it in items:
-        groups.setdefault(it["course"].pk, {"course": it["course"], "resources": []})["resources"].append(it["resource"])
-    groups = sorted(groups.values(), key=lambda g: g["course"].code)
-    for g in groups:
-        g["resources"].sort(key=lambda r: ((r.chapter.order if r.chapter else 999), r.order, r.title))
-    present = {it["resource"].resource_type for it in items} if not type_filter else None
-    return render(
-        request,
-        "courses/student/resources.html",
-        {
-            "groups": groups,
-            "total": len(items),
-            "q": q,
-            "type_filter": type_filter,
-            "type_choices": [
-                (k, v) for k, v in Resource.ResourceType.choices
-                if present is None or k in present or k == type_filter
-            ],
-        },
-    )
+    """Ancienne bibliothèque séparée : les documents vivent désormais dans chaque module."""
+    return redirect("courses:front_catalog")
 
 
 @login_required
@@ -1418,6 +1405,57 @@ def back_course_list(request):
     )
 
 
+def _course_resource_formset(request):
+    # Sans lignes « res-* » (ancien client, API), le module s’enregistre seul.
+    if request.method == "POST" and "res-TOTAL_FORMS" in request.POST:
+        return CourseResourceFormSet(request.POST, request.FILES, prefix="res")
+    return CourseResourceFormSet(prefix="res")
+
+
+def _resources_valid(formset):
+    return not formset.is_bound or formset.is_valid()
+
+
+def _notify_new_resource(course, resource):
+    """Prévient les étudiants de la classe quand une ressource leur devient visible."""
+    if not resource.is_available_to_students or not course.is_student_accessible:
+        return
+    target = resource.target_level or course.level
+    for enr in course.enrollments.select_related("student", "student__profile"):
+        sp = getattr(enr.student, "profile", None)
+        if sp and sp.academic_level == target:
+            _notify(
+                enr.student,
+                f"Nouvelle ressource — {course.code}",
+                f"« {resource.title} » (niveau {resource.get_target_level_display()}).",
+                level=Notification.Level.INFO,
+                link=course.get_absolute_url(),
+                course=course,
+            )
+
+
+def _save_course_resources(course, formset, notify):
+    """Crée les ressources saisies dans le formulaire du module (lignes remplies seulement)."""
+    from django.db.models import Max
+
+    if not formset.is_bound:
+        return []
+    start = course.resources.aggregate(m=Max("order"))["m"] or 0
+    created = []
+    for f in formset.forms:
+        if not f.has_changed():
+            continue
+        resource = f.save(commit=False)
+        resource.course = course
+        start += 1
+        resource.order = start
+        resource.save()
+        created.append(resource)
+        if notify:
+            _notify_new_resource(course, resource)
+    return created
+
+
 def _course_form_context(**extra):
     ctx = {
         "dept_levels_json": json.dumps(
@@ -1454,6 +1492,7 @@ def back_course_create(request):
             )
             return redirect("courses:back_course_list")
 
+    res_formset = _course_resource_formset(request)
     if request.method == "POST":
         form = CourseForm(
             request.POST,
@@ -1461,7 +1500,8 @@ def back_course_create(request):
             user=request.user,
             locked_level=locked_level or None,
         )
-        if form.is_valid():
+        form_ok = form.is_valid()
+        if _resources_valid(res_formset) and form_ok:
             course = form.save(commit=False)
             course.instructor = request.user
             if locked_level:
@@ -1473,7 +1513,11 @@ def back_course_create(request):
                 return redirect("courses:back_course_list")
             course.save()
             form.save_m2m()
+            # Les étudiants reçoivent « module affecté » : pas une note par document en plus.
+            added = _save_course_resources(course, res_formset, notify=False)
             newly = _assign_course_to_class(course, notify=True)
+            if added:
+                messages.info(request, f"{len(added)} ressource{'s' if len(added) > 1 else ''} ajoutée{'s' if len(added) > 1 else ''} au module.")
             if course.is_student_accessible:
                 messages.success(
                     request,
@@ -1498,6 +1542,7 @@ def back_course_create(request):
             form=form,
             title="Nouveau module",
             mode="create",
+            res_formset=res_formset,
             locked_level=locked_level,
             locked_level_label=PROGRAM_LABELS.get(locked_level, locked_level),
             unread_notifications=_unread_count(request.user),
@@ -1547,6 +1592,7 @@ def back_course_edit(request, pk):
     if not teacher_can_teach_program(request.user, course.level):
         messages.error(request, "Cette classe ne vous a pas été affectée.")
         return redirect("courses:back_course_list")
+    res_formset = _course_resource_formset(request)
     if request.method == "POST":
         form = CourseForm(
             request.POST,
@@ -1555,7 +1601,8 @@ def back_course_edit(request, pk):
             user=request.user,
             locked_level=course.level,
         )
-        if form.is_valid():
+        form_ok = form.is_valid()
+        if _resources_valid(res_formset) and form_ok:
             course = form.save(commit=False)
             course.level = form.cleaned_data.get("level") or course.level
             if not teacher_can_teach_program(request.user, course.level):
@@ -1566,6 +1613,9 @@ def back_course_edit(request, pk):
             course.save()
             form.save_m2m()
             newly = _assign_course_to_class(course, notify=True)
+            added = _save_course_resources(course, res_formset, notify=True)
+            if added:
+                messages.info(request, f"{len(added)} ressource{'s' if len(added) > 1 else ''} ajoutée{'s' if len(added) > 1 else ''} au module.")
             if newly:
                 messages.success(
                     request,
@@ -1587,6 +1637,8 @@ def back_course_edit(request, pk):
             title=f"Modifier — {course.title}",
             mode="edit",
             course=course,
+            res_formset=res_formset,
+            existing_resources=course.resources.select_related("chapter").order_by("order", "created_at"),
             locked_level=course.level,
             locked_level_label=course.get_level_display(),
             unread_notifications=_unread_count(request.user),
@@ -1888,21 +1940,7 @@ def back_resource_create(request, course_pk):
                 resource.chapter = chapter
             resource.save()
             # Notifier seulement si effectivement visible aux étudiants
-            if resource.is_available_to_students:
-                target = resource.target_level or course.level
-                for enr in course.enrollments.select_related(
-                    "student", "student__profile"
-                ):
-                    sp = getattr(enr.student, "profile", None)
-                    if sp and sp.academic_level == target:
-                        _notify(
-                            enr.student,
-                            f"Nouvelle ressource — {course.code}",
-                            f"« {resource.title} » (niveau {resource.get_target_level_display()}).",
-                            level=Notification.Level.INFO,
-                            link=course.get_absolute_url(),
-                            course=course,
-                        )
+            _notify_new_resource(course, resource)
             if _wants_json(request):
                 return JsonResponse(
                     {
