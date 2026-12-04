@@ -40,10 +40,7 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="empty-state">
-  <div class="icon">{% icon "quiz" %}</div>
-  <p>Ajoutez des questions à choix multiples.</p>
-</div>
+{% include "partials/components/empty_state.html" with icon="quiz" title="Aucune question" text="Ajoutez des questions à choix multiples." %}
 {% endif %}
 
 <div class="page-header">

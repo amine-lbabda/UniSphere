@@ -1,4 +1,5 @@
 {% extends "layouts/student.html" %}
+{% load unisphere %}
 {% block title %}Mes quiz — UniSphere{% endblock %}
 {% block page_title %}Quiz{% endblock %}
 {% block page_sub %}Évaluations de vos modules{% endblock %}
@@ -10,7 +11,7 @@
       <h2>Mes évaluations</h2>
       <p>Quiz publiés sur vos modules affectés.</p>
     </div>
-    <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">← Mon bureau</a>
+    <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">{% icon "chevron-left" %}Mon bureau</a>
   </div>
 
   <div class="desk-quiz-list">
@@ -29,7 +30,7 @@
       </a>
     </div>
     {% empty %}
-    <div class="empty-state"><p>Aucun quiz disponible.</p></div>
+    {% include "partials/components/empty_state.html" with icon="quiz" title="Aucun quiz disponible" text="Les quiz publiés par vos enseignants apparaîtront ici." %}
     {% endfor %}
   </div>
 </div>

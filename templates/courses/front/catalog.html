@@ -54,11 +54,8 @@
       {% endfor %}
     </div>
     {% else %}
-    <div class="empty-state">
-      <div class="icon">{% icon "search" %}</div>
-      <p>Aucun module ne correspond à vos critères.</p>
-      <a href="{% url 'courses:front_catalog' %}" class="btn btn-secondary" style="margin-top:1rem;">Réinitialiser</a>
-    </div>
+    {% url 'courses:front_catalog' as reset_url %}
+    {% include "partials/components/empty_state.html" with icon="search" title="Aucun module ne correspond" text="Modifiez la recherche ou retirez un filtre." action_url=reset_url action_label="Réinitialiser" %}
     {% endif %}
   </div>
 </section>

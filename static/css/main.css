@@ -194,70 +194,37 @@ body::after {
   gap: 0.6rem;
 }
 
-/* ─── Buttons ─── */
+/* ─── Buttons ───
+   Alignés sur .us-btn (components.css) : même pilule, même hauteur,
+   mêmes couleurs ; les anciennes classes restent valides. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  padding: 0.7rem 1.25rem;
-  border-radius: var(--us-radius);
-  border: none;
-  font-family: var(--font-body);
-  font-weight: 600;
-  font-size: 0.95rem;
+  min-height: 38px;
+  padding: 0 1rem;
+  border-radius: var(--us-radius-pill);
+  border: 1px solid transparent;
+  font: 600 var(--us-text-sm)/1 var(--us-font);
+  text-decoration: none;
   cursor: pointer;
-  transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), background 0.25s var(--ease);
+  transition: transform 0.15s var(--us-ease), box-shadow 0.15s ease, background 0.15s ease;
 }
+.btn:hover { transform: translateY(-1px); box-shadow: var(--us-shadow-sm); }
+.btn:active { transform: none; }
+.btn:focus-visible { outline: 2px solid var(--us-primary); outline-offset: 2px; }
+.btn[disabled], .btn:disabled { opacity: 0.55; cursor: default; transform: none; box-shadow: none; }
 
-.btn:hover {
-  transform: translateY(-2px);
-}
-
-.btn:active {
-  transform: translateY(0);
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, var(--teal), var(--teal-light));
-  color: white;
-  box-shadow: 0 10px 24px rgba(59, 91, 219, 0.28);
-}
-
-.btn-primary:hover {
-  box-shadow: 0 14px 32px rgba(59, 91, 219, 0.38);
-}
-
-.btn-secondary {
-  background: white;
-  color: var(--ink);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-sm);
-}
-
-.btn-amber {
-  background: linear-gradient(135deg, var(--amber), var(--amber-soft));
-  color: var(--ink);
-  box-shadow: 0 10px 24px rgba(232, 163, 23, 0.28);
-}
-
-.btn-danger {
-  background: #fff;
-  color: var(--coral);
-  border: 1px solid rgba(224, 122, 95, 0.35);
-}
-
-.btn-ghost {
-  background: transparent;
-  color: var(--slate);
-  padding: 0.5rem 0.8rem;
-}
-
-.btn-sm {
-  padding: 0.45rem 0.85rem;
-  font-size: 0.85rem;
-  border-radius: var(--us-radius);
-}
+.btn-primary { background: var(--us-primary); color: #fff; }
+.btn-primary:hover { background: var(--us-primary-strong); }
+.btn-secondary { background: var(--us-surface); color: var(--us-text); border-color: var(--us-border); }
+.btn-amber { background: var(--us-warning-soft); color: var(--us-warning); border-color: color-mix(in srgb, var(--us-warning) 30%, transparent); }
+.btn-danger { background: var(--us-surface); color: var(--us-danger); border-color: color-mix(in srgb, var(--us-danger) 35%, transparent); }
+.btn-danger:hover { background: var(--us-danger-soft); }
+.btn-ghost { background: transparent; color: var(--us-text-2); }
+.btn-ghost:hover { background: var(--us-surface-3); box-shadow: none; }
+.btn-sm { min-height: 32px; padding: 0 0.8rem; font-size: 0.8rem; }
 
 /* ─── Hero ─── */
 .hero {

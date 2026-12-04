@@ -52,12 +52,8 @@
 </div>
 <p id="res-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucune ressource ne correspond à votre recherche.</p>
 {% else %}
-<div class="empty-state reveal">
-  <div class="icon">{% icon "folder" %}</div>
-  <p><strong>Aucune ressource pour l’instant.</strong></p>
-  <p>Téléversez des supports pour n’importe quel module de la plateforme.</p>
-  <a href="{% url 'courses:admin_resource_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Nouvelle ressource</a>
-</div>
+{% url 'courses:admin_resource_create' as add_url %}
+{% include "partials/components/empty_state.html" with icon="folder" title="Aucune ressource pour l’instant" text="Téléversez des supports pour n’importe quel module de la plateforme." action_url=add_url action_label="Nouvelle ressource" %}
 {% endif %}
 {% endblock %}
 

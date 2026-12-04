@@ -1,9 +1,10 @@
 {% extends "layouts/teacher.html" %}
+{% load unisphere %}
 {% block title %}Rendus — {{ course.code }}{% endblock %}
 {% block page_title %}Rendus d’exercices{% endblock %}
 {% block page_sub %}{{ course.title }}{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Module</a>
+<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">{% icon "chevron-left" %}Module</a>
 {% endblock %}
 
 {% block content %}

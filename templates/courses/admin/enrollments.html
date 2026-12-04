@@ -28,10 +28,6 @@
   </table>
 </div>
 {% else %}
-<div class="empty-state reveal">
-  <div class="icon">{% icon "enroll" %}</div>
-  <p><strong>Aucune inscription pour l’instant.</strong></p>
-  <p>Les étudiants apparaîtront ici dès leur inscription aux modules.</p>
-</div>
+{% include "partials/components/empty_state.html" with icon="enroll" title="Aucune inscription pour l’instant" text="Les étudiants apparaîtront ici dès leur inscription aux modules." %}
 {% endif %}
 {% endblock %}

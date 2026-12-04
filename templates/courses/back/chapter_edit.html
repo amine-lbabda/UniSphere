@@ -4,7 +4,7 @@
 {% block page_title %}Modifier le chapitre{% endblock %}
 {% block page_sub %}{{ course.code }} · {{ chapter.title }}{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-ghost btn-sm">← Voir</a>
+<a href="{% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-ghost btn-sm">{% icon "chevron-left" %}Voir</a>
 <a href="{% url 'courses:back_course_builder' course.pk %}" class="btn btn-secondary btn-sm">Éditeur</a>
 {% endblock %}
 
@@ -77,11 +77,10 @@
     </table>
   </div>
   {% else %}
-  <div class="empty-state" style="margin:0.25rem 0 0;">
-    <div class="icon">{% icon "document" %}</div>
-    <p><strong>Aucune ressource liée.</strong></p>
-    <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-primary btn-sm" style="margin-top:0.75rem;">+ Ajouter une ressource au chapitre</a>
-  </div>
+  {% url 'courses:back_resource_create' course.pk as create_url %}{% url 'courses:back_chapter_edit' chapter.pk as back_url %}
+  {% with chapter_id=chapter.pk|stringformat:"d" %}{% with add_url=create_url|add:"?chapter="|add:chapter_id|add:"&next="|add:back_url %}
+  {% include "partials/components/empty_state.html" with icon="document" title="Aucune ressource liée" action_url=add_url action_label="Ajouter une ressource au chapitre" %}
+  {% endwith %}{% endwith %}
   {% endif %}
 </section>
 {% endblock %}
