@@ -4,15 +4,13 @@
 {% block page_title %}{{ quiz.title }}{% endblock %}
 {% block page_sub %}{{ course.code }} · {{ course.instructor.get_full_name|default:course.instructor.username }} · seuil {{ quiz.passing_score }}% · {% if quiz.is_published %}Publié{% else %}Brouillon{% endif %}{% endblock %}
 
+{% block admin_actions %}
+<a href="{% url 'courses:admin_quizzes' %}" class="us-btn us-btn-ghost">{% icon "chevron-left" %}Liste</a>
+<a href="{% url 'courses:admin_quiz_edit' quiz.pk %}" class="us-btn us-btn-ghost">{% icon "edit" %}Modifier</a>
+<a href="{% url 'courses:admin_question_create' quiz.pk %}" class="us-btn us-btn-primary">{% icon "plus" %}Question</a>
+{% endblock %}
+
 {% block content %}
-<div class="page-header" style="margin-bottom:1.25rem;">
-  <div></div>
-  <div class="actions">
-    <a href="{% url 'courses:admin_quiz_edit' quiz.pk %}" class="btn btn-secondary">Modifier</a>
-    <a href="{% url 'courses:admin_question_create' quiz.pk %}" class="btn btn-primary">+ Question</a>
-    <a href="{% url 'courses:admin_quizzes' %}" class="btn btn-ghost">Liste</a>
-  </div>
-</div>
 
 {% if quiz.description %}
 <p class="reveal" style="color:var(--slate);margin-bottom:1.5rem;">{{ quiz.description }}</p>
@@ -43,12 +41,12 @@
 {% include "partials/components/empty_state.html" with icon="quiz" title="Aucune question" text="Ajoutez des questions à choix multiples." %}
 {% endif %}
 
-<div class="page-header">
+<header class="us-section-head">
   <div>
-    <h1 style="font-size:1.3rem;">Tentatives étudiants</h1>
+    <h2>Tentatives étudiants</h2>
     <p>{{ quiz.attempts.count }} tentative{{ quiz.attempts.count|pluralize }}</p>
   </div>
-</div>
+</header>
 
 {% if quiz.attempts.all %}
 <div class="table-wrap reveal">

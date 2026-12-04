@@ -259,27 +259,17 @@
 
 
 
-<div class="page-header" style="margin-top:0.5rem;" id="resources">
-
+<header class="us-section-head" id="resources">
   <div>
-
-    <h1 style="font-size:1.4rem;">Ressources</h1>
-
+    <h2>Ressources</h2>
     <p>{{ course.res_count }} élément{{ course.res_count|pluralize }} · gérez la visibilité ici · structurez les chapitres dans l’ <a href="{% url 'courses:back_course_builder' course.pk %}">Éditeur de module</a></p>
-
   </div>
-
-  <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-
+  <div class="us-section-actions">
     <button type="button" class="btn btn-amber" data-open-res-modal>+ Ajout rapide</button>
-
     <a href="{% url 'courses:back_resource_create' course.pk %}" class="btn btn-primary btn-sm">+ Formulaire complet</a>
-
     <a href="{% url 'courses:back_course_builder' course.pk %}" class="btn btn-ghost btn-sm">Organiser dans l’éditeur</a>
-
   </div>
-
-</div>
+</header>
 
 
 
@@ -513,19 +503,13 @@
 
 
 
-<div class="page-header" id="quizzes">
-
+<header class="us-section-head" id="quizzes">
   <div>
-
-    <h1 style="font-size:1.4rem;">Quiz</h1>
-
+    <h2>Quiz</h2>
     <p>{{ course.quiz_count }} quiz{{ course.quiz_count|pluralize:"zes" }} · placez-les dans des chapitres via l’éditeur de module</p>
-
   </div>
-
-  <a href="{% url 'courses:back_quiz_create' course.pk %}" class="btn btn-primary">+ Créer un quiz</a>
-
-</div>
+  <div class="us-section-actions"><a href="{% url 'courses:back_quiz_create' course.pk %}" class="btn btn-primary">+ Créer un quiz</a></div>
+</header>
 
 
 

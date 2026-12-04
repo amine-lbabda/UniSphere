@@ -30,18 +30,20 @@
 </form>
 
 <section class="info-card reveal" style="margin-top:1.25rem;">
-  <div class="page-header" style="margin:0 0 0.75rem;align-items:center;">
+  <header class="us-section-head">
     <div>
-      <h3 class="mod-section-title" style="margin:0;">Ressources de ce chapitre</h3>
-      <p class="help" style="margin:0.25rem 0 0;">Consultez ou modifiez chaque ressource rattachée ici.</p>
+      <h2>Ressources de ce chapitre</h2>
+      <p>Consultez ou modifiez chaque ressource rattachée ici.</p>
     </div>
+    <div class="us-section-actions">
     <form method="post" action="{% url 'courses:back_generate_chapter_summary' chapter.pk %}" style="display:inline;">
       {% csrf_token %}
       <input type="hidden" name="next" value="{% url 'courses:back_chapter_edit' chapter.pk %}">
       <button type="submit" class="btn btn-secondary btn-sm">Générer le résumé</button>
     </form>
     <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-primary btn-sm">+ Ajouter une ressource</a>
-  </div>
+    </div>
+  </header>
 
   {% if resources %}
   <div class="table-wrap" style="margin:0;">
