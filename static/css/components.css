@@ -305,3 +305,14 @@
 .theme-study .td-count { color: #c7d2fe; }
 .theme-study .sg-statement .sg-items header strong { color: var(--us-ink); }
 .theme-study .sg-copy-ava { background: color-mix(in srgb, var(--st) 22%, transparent); color: var(--st); }
+
+/* ─── En-tête de section (sous le titre de page de la barre supérieure) ─── */
+.us-section-head {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+  gap: 0.6rem 1rem; margin: 1.5rem 0 0.9rem;
+}
+.us-section-head > div:first-child { min-width: 0; flex: 1 1 260px; }
+.us-section-head h2 { margin: 0; font: 600 1.25rem/1.2 var(--us-font-display); color: var(--us-ink); }
+.us-section-head p { margin: 0.25rem 0 0; font-size: var(--us-text-sm); color: var(--us-muted); }
+.us-section-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.info-card > .us-section-head:first-child, .form-card > .us-section-head:first-child { margin-top: 0; }

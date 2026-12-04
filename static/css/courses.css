@@ -242,7 +242,8 @@
   opacity: 0.8;
   margin-bottom: 0.5rem;
 }
-.manual-cover h1 {
+.manual-cover h1,
+.manual-cover h2 {
   font-family: var(--us-font-display);
   font-size: clamp(1.7rem, 3.5vw, 2.5rem);
   margin: 0 0 0.5rem;

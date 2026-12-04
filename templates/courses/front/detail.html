@@ -33,7 +33,7 @@
   <header class="manual-cover reveal-up" style="background:linear-gradient(135deg, {{ course.category.color|default:'#3730a3' }} 0%, #5b5ce2 48%, #0891b2 100%);">
     <div>
       <div class="manual-kicker">{% if is_preview %}Aperçu étudiant{% else %}Parcours d’apprentissage{% endif %}</div>
-      <h1>{{ course.title }}</h1>
+      <h2>{{ course.title }}</h2>
       {% if course.short_description %}<p>{{ course.short_description }}</p>{% endif %}
       <div class="manual-chips">
         <span class="manual-chip">{{ course.code }}</span>
