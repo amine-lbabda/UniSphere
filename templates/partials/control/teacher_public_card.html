@@ -1,0 +1,67 @@
+{% load unisphere %}
+{# Fiche enseignant vue par un étudiant (dans un <template>) — t = control_center.student_teachers #}
+<template id="card-prof-{{ t.pk }}">
+  <article class="cc-card cc-card-teacher"{% if t.slot != None %} data-dept="{{ t.slot }}"{% endif %}>
+    <header class="cc-card-head">
+      <span class="cc-avatar is-coat" aria-hidden="true">{% if t.photo_url %}<img src="{{ t.photo_url }}" alt="">{% else %}{{ t.initials }}{% endif %}</span>
+      <div class="cc-card-id">
+        <p class="cc-card-kicker">Fiche enseignant</p>
+        <h2 class="cc-card-name">{{ t.name }}</h2>
+        {% if t.in_my_class %}<p class="cc-card-meta">Affecté à votre classe</p>{% endif %}
+      </div>
+    </header>
+
+    <dl class="cc-idlist">
+      {% if t.first_name %}<div><dt>Prénom</dt><dd>{{ t.first_name }}</dd></div>{% endif %}
+      {% if t.last_name %}<div><dt>Nom</dt><dd>{{ t.last_name }}</dd></div>{% endif %}
+      <div><dt>Statut</dt><dd>{{ t.status }}</dd></div>
+      {% if t.departments %}<div class="is-wide"><dt>Département{{ t.departments|length|pluralize }}</dt><dd>{{ t.departments|join:", " }}</dd></div>{% endif %}
+    </dl>
+
+    <section class="cc-card-sec">
+      <h3>Matière{{ t.modules|length|pluralize }} enseignée{{ t.modules|length|pluralize }}</h3>
+      {% if t.modules %}
+      <ul class="cc-mods cc-mods--public">
+        {% for m in t.modules %}
+        <li>
+          <span class="cc-mod-code">{{ m.course.level }}</span>
+          <span class="cc-mod-main">
+            <a href="{{ m.url }}"><strong>{{ m.course.code }} · {{ m.course.title }}</strong></a>
+            <small>{{ m.course.chapter_count }} chapitre{{ m.course.chapter_count|pluralize }}{% if m.course.category %} · {{ m.course.category.name }}{% endif %}</small>
+            {% if m.enrolled and m.progress.measurable %}
+            <span class="cc-mod-bar" aria-hidden="true"><i style="width: {{ m.progress.percent }}%"{% if m.progress.percent >= 100 %} data-done{% endif %}></i></span>
+            {% endif %}
+          </span>
+          {% if m.enrolled %}
+            {% if m.progress.measurable %}<span class="cc-mod-pct">{{ m.progress.percent }} %</span>{% else %}<span class="us-book-state cc-mod-state" data-state="published">Suivi</span>{% endif %}
+          {% else %}
+            <span class="us-book-state cc-mod-state" data-state="draft">Non suivi</span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="cc-calm">Aucun module publié pour votre classe pour l’instant.</p>
+      {% endif %}
+    </section>
+
+    {% if t.next_deadline %}
+    <section class="cc-card-sec">
+      <h3>Prochaine échéance</h3>
+      <p>{{ t.next_deadline.kind }} « {{ t.next_deadline.title }} » · {{ t.next_deadline.course }} · <strong>{{ t.next_deadline.label }}</strong></p>
+    </section>
+    {% endif %}
+
+    {% if t.email %}
+    <section class="cc-card-sec">
+      <h3>Contact</h3>
+      <p><a href="mailto:{{ t.email }}">{{ t.email }}</a></p>
+    </section>
+    {% endif %}
+
+    <footer class="cc-card-foot">
+      {% if t.modules %}<a class="us-btn us-btn-ghost" href="{{ t.modules.0.url }}">{% icon "book" %}Ouvrir {{ t.modules.0.course.code }}</a>{% endif %}
+      {% if t.email %}<a class="us-btn us-btn-primary" href="mailto:{{ t.email }}">{% icon "announcement" %}Écrire</a>{% endif %}
+    </footer>
+  </article>
+</template>

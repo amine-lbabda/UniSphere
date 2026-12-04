@@ -68,4 +68,69 @@
       if (empty) empty.hidden = shown > 0;
     });
   });
+
+  /* Portant qui roule dans les deux sens (vestiaire côté étudiant) */
+  document.querySelectorAll("[data-cc-roll]").forEach((room) => {
+    const rail = room.querySelector(".cc-roll-rail");
+    const prev = room.querySelector('[data-roll="-1"]');
+    const next = room.querySelector('[data-roll="1"]');
+    if (!rail) return;
+    const coats = () => [...rail.querySelectorAll(".cc-coat")];
+    let lastX = rail.scrollLeft;
+    let settle = 0;
+
+    const update = () => {
+      const max = rail.scrollWidth - rail.clientWidth - 2;
+      if (prev) prev.disabled = rail.scrollLeft <= 2;
+      if (next) next.disabled = rail.scrollLeft >= max;
+    };
+    const tilt = (dir) => {
+      if (reduce.matches || !dir) return;
+      rail.dataset.rolling = String(dir);
+      window.clearTimeout(settle);
+      settle = window.setTimeout(() => rail.removeAttribute("data-rolling"), 220);
+    };
+
+    rail.addEventListener("scroll", () => {
+      const x = rail.scrollLeft;
+      tilt(Math.sign(x - lastX));
+      lastX = x;
+      update();
+    }, { passive: true });
+
+    room.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-roll]");
+      if (!btn) return;
+      const step = Math.max(rail.clientWidth * 0.8, 160);
+      rail.scrollBy({ left: step * Number(btn.dataset.roll), behavior: reduce.matches ? "auto" : "smooth" });
+    });
+
+    /* Molette verticale → défilement horizontal, seulement s'il reste de la place */
+    rail.addEventListener("wheel", (e) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const max = rail.scrollWidth - rail.clientWidth;
+      if ((e.deltaY < 0 && rail.scrollLeft <= 0) || (e.deltaY > 0 && rail.scrollLeft >= max)) return;
+      e.preventDefault();
+      rail.scrollLeft += e.deltaY;
+    }, { passive: false });
+
+    /* Flèches clavier : blouse précédente / suivante */
+    rail.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
+      const list = coats();
+      const i = list.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      let j = i;
+      if (e.key === "ArrowLeft") j = Math.max(0, i - 1);
+      if (e.key === "ArrowRight") j = Math.min(list.length - 1, i + 1);
+      if (e.key === "Home") j = 0;
+      if (e.key === "End") j = list.length - 1;
+      list[j].focus({ preventScroll: true });
+      list[j].scrollIntoView({ block: "nearest", inline: "center", behavior: reduce.matches ? "auto" : "smooth" });
+    });
+
+    window.addEventListener("resize", update, { passive: true });
+    update();
+  });
 })();

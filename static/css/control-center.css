@@ -539,3 +539,59 @@ button.dp-chip { cursor: pointer; }
 .theme-study .au-main a { color: #f8fafc; }
 .am-row .us-book-state { align-self: center; justify-self: end; }
 @media (max-width: 760px) { .am-row .us-book-state { justify-self: start; } }
+
+/* ═══ Vestiaire côté étudiant : portant qui roule dans les deux sens ═══ */
+.cc-roll { padding-left: 0; padding-right: 0; }
+.cc-roll-rail {
+  display: flex; gap: 0.5rem; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scroll-behavior: smooth; scroll-padding-inline: 3.25rem;
+  padding: 0 3.25rem 0.4rem; scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 2.75rem, #000 calc(100% - 2.75rem), transparent 100%);
+          mask-image: linear-gradient(90deg, transparent 0, #000 2.75rem, #000 calc(100% - 2.75rem), transparent 100%);
+}
+.cc-roll-rail:focus { outline: none; }
+.cc-roll-rail .cc-hook { flex: 0 0 150px; scroll-snap-align: center; }
+.cc-roll-rail .cc-hook::before { left: -0.3rem; right: -0.3rem; }
+.cc-roll-btn {
+  position: absolute; top: calc(50% - 30px); z-index: 2; display: grid; place-items: center;
+  width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--us-border);
+  background: var(--us-surface); color: var(--us-ink); box-shadow: var(--us-shadow); cursor: pointer;
+  transition: transform 0.15s var(--us-ease), opacity 0.15s ease;
+}
+.cc-roll-btn.is-prev { left: 0.5rem; }
+.cc-roll-btn.is-next { right: 0.5rem; }
+.cc-roll-btn:hover:not(:disabled) { transform: scale(1.06); }
+.cc-roll-btn:focus-visible { outline: 2px solid var(--us-primary); outline-offset: 2px; }
+.cc-roll-btn:disabled { opacity: 0.3; cursor: default; box-shadow: none; }
+.cc-roll-btn .us-ico { width: 20px; height: 20px; }
+/* Pendant le roulement, les blouses penchent à l'opposé du mouvement */
+.cc-roll-rail[data-rolling] .cc-coat:not(.is-picked) .cc-coat-svg { transform: rotate(var(--cc-tilt, 0deg)); }
+.cc-roll-rail[data-rolling="1"] { --cc-tilt: -5deg; }
+.cc-roll-rail[data-rolling="-1"] { --cc-tilt: 5deg; }
+.cc-roll .cc-bench { margin: 0.4rem 0 0; }
+.cc-roll-hint { margin-top: 0.6rem; text-align: center; }
+.cc-roll-hint kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--us-border); border-radius: 4px; background: var(--us-surface); font: 600 0.7rem var(--us-font); }
+
+/* Fiche publique : identité et modules suivis */
+.cc-idlist { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.5rem; margin: 0 0 1rem; }
+.cc-idlist div { padding: 0.55rem 0.7rem; border-radius: var(--us-radius); background: var(--us-surface-2); border: 1px solid var(--us-border); }
+.cc-idlist dt { font: 600 0.66rem/1.2 var(--us-font); letter-spacing: 0.06em; text-transform: uppercase; color: var(--us-muted); }
+.cc-idlist dd { margin: 0.2rem 0 0; font-size: 0.88rem; font-weight: 600; color: var(--us-ink); }
+.cc-idlist .is-wide { grid-column: 1 / -1; }
+.cc-mods--public li, .cc-mods--public li:has(.cc-mod-state) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.cc-mods--public .cc-mod-main a { color: inherit; text-decoration: none; }
+.cc-mods--public .cc-mod-main a:hover strong { color: var(--us-primary); }
+.cc-mods--public .cc-mod-bar { margin-top: 0.3rem; }
+
+@media (max-width: 520px) {
+  .cc-roll-rail { padding: 0 2.6rem 0.4rem; scroll-padding-inline: 2.6rem; }
+  .cc-roll-rail .cc-hook { flex-basis: 132px; }
+  .cc-roll-btn { width: 36px; height: 36px; }
+  .cc-mods--public li, .cc-mods--public li:has(.cc-mod-state) { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-roll-rail { scroll-behavior: auto; }
+  .cc-roll-rail[data-rolling] .cc-coat .cc-coat-svg { transform: none; }
+  .cc-roll-btn { transition: none; }
+}
+.theme-study .cc-idlist div { background: #1b1f31; border-color: rgba(148, 163, 184, 0.14); }

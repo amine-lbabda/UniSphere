@@ -35,6 +35,7 @@ NAV = {
         ("Mon parcours", [
             _item("Progression", "student_charts", "chart", ["student_charts"]),
             _item("Résultats", "student_results", "result", ["student_results"]),
+            _item("Mes enseignants", "student_teachers", "users", ["student_teachers"]),
             _item("Certificats", "student_certificates", "certificate",
                   ["student_certificates", "student_certificate_detail"]),
         ]),

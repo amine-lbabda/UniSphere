@@ -1025,3 +1025,65 @@ class StudioEditingPagesTests(BaseFixture):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'data-type="quiz"')
         self.assertNotContains(resp, "🧠")
+
+
+class StudentTeachersTests(BaseFixture):
+    """Vestiaire côté étudiant : ses enseignants seulement, fiche publique."""
+
+    def setUp(self):
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.teacher.first_name, self.teacher.last_name = "Amel", "Trabelsi"
+        self.teacher.email = "amel.trabelsi@esprit.tn"
+        self.teacher.save()
+        self.teacher.profile.phone = "+216 99 000 000"
+        self.teacher.profile.save()
+        # Enseignant affecté à 1A, sans module publié pour la classe
+        self.helper = make_user("teacher_h", UserProfile.Role.TEACHER)
+        TeacherProgramAssignment.objects.create(teacher=self.helper, program_code="1A")
+        # Module en brouillon : son enseignant ne doit pas apparaître
+        self.ghost = make_user("teacher_g", UserProfile.Role.TEACHER)
+        Course.objects.create(title="Brouillon", code="DRF1", description="d", category=self.depts["tronc-commun"],
+                              instructor=self.ghost, level="1A", status=Course.Status.DRAFT)
+
+    def test_lists_only_the_students_teachers(self):
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:student_teachers"))
+        self.assertEqual(resp.status_code, 200)
+        pks = [c["pk"] for c in resp.context["coats"]]
+        self.assertIn(self.teacher.pk, pks)
+        self.assertIn(self.helper.pk, pks)
+        self.assertNotIn(self.other_teacher.pk, pks)   # enseigne en 2A seulement
+        self.assertNotIn(self.ghost.pk, pks)           # module non publié
+        self.assertEqual(pks[0], self.teacher.pk)      # enseignants avec modules d'abord
+
+    def test_public_card_content(self):
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:student_teachers"))
+        coat = next(c for c in resp.context["coats"] if c["pk"] == self.teacher.pk)
+        self.assertEqual(coat["status"], "Enseignant")
+        self.assertTrue(coat["in_my_class"])
+        self.assertEqual([m["course"].code for m in coat["modules"]], ["ALG1"])
+        self.assertTrue(coat["modules"][0]["enrolled"])
+        self.assertContains(resp, f'data-card="prof-{self.teacher.pk}"')
+        self.assertContains(resp, f'id="card-prof-{self.teacher.pk}"')
+        self.assertContains(resp, "Amel")
+        self.assertContains(resp, "Trabelsi")
+        self.assertContains(resp, "mailto:amel.trabelsi@esprit.tn")
+        self.assertNotContains(resp, "+216 99 000 000")  # le téléphone reste privé
+        helper = next(c for c in resp.context["coats"] if c["pk"] == self.helper.pk)
+        self.assertEqual(helper["modules"], [])
+
+    def test_students_only_and_nav_entry(self):
+        self.client.force_login(self.teacher)
+        self.assertNotEqual(self.client.get(reverse("courses:student_teachers")).status_code, 200)
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:student_dashboard"))
+        self.assertContains(resp, reverse("courses:student_teachers"))
+
+    def test_empty_state_without_teachers(self):
+        lone = make_user("student_5gc", UserProfile.Role.STUDENT, "5GC")
+        self.client.force_login(lone)
+        resp = self.client.get(reverse("courses:student_teachers"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["coats"], [])
+        self.assertContains(resp, "Aucun enseignant pour l’instant")
