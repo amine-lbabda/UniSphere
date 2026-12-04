@@ -4,6 +4,7 @@
 {% block page_title %}{{ course.title }}{% endblock %}
 {% block page_sub %}{{ course.code }} · {{ course.get_level_display }}{% endblock %}
 {% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/module-book.css' %}">{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'js/module-book.js' %}" defer></script>{% endblock %}
 
 {% block content %}
 {% if is_preview and preview_blocked %}
@@ -28,7 +29,7 @@
     {% elif not enrolled %}
       <p class="mb-cover-note">Ce module n’est pas encore affecté à votre compte.</p>
     {% elif book.next_item %}
-      <a class="us-btn us-btn-primary mb-next" href="{{ book.next_item.url }}"{% if book.next_item.external %} target="_blank" rel="noopener"{% endif %}>
+      <a class="us-btn us-btn-primary mb-next" href="{% if book.next_item.kind == "resource" %}#mb-reader-{{ book.next_item.obj.pk }}{% else %}{{ book.next_item.url }}{% endif %}"{% if book.next_item.kind == "resource" %} data-open-reader="mb-reader-{{ book.next_item.obj.pk }}"{% endif %}>
         {% if book.next_item.kind == "resource" %}{% icon "document" %}Lire « {{ book.next_item.label }} »{% elif book.next_item.kind == "quiz" %}{% icon "quiz" %}Passer « {{ book.next_item.label }} »{% else %}{% icon "exercise" %}Rendre « {{ book.next_item.label }} »{% endif %}
       </a>
       <span class="mb-next-where">Suite logique · {{ book.next_item.chapter_title }}</span>
@@ -59,6 +60,7 @@
 <div class="mb-grid">
   {# ─── Sommaire : les chapitres ─── #}
   <div class="mb-main" id="sommaire">
+    <div hidden data-mb-csrf>{% csrf_token %}</div>
     {% if book.has_content %}
       {% for b in book.chapters %}
       <section class="mb-chapter" data-state="{{ b.state }}" id="{% if b.chapter %}chapitre-{{ b.chapter.pk }}{% else %}autres{% endif %}" aria-labelledby="mb-ch-{{ forloop.counter }}">
@@ -80,7 +82,7 @@
         <ul class="mb-items">
           {% for it in b.items %}
             {% if it.kind == "resource" %}
-              {% include "partials/components/resource_doc.html" with r=it.obj href=it.url external=True hide_state=True opened=it.done show_unopened=enrolled %}
+              {% include "partials/components/resource_reader.html" with it=it enrolled=enrolled is_preview=is_preview %}
             {% else %}
             <li class="mb-task" data-kind="{{ it.kind }}" data-tone="{{ it.tone }}">
               <span class="mb-task-glyph" aria-hidden="true">{% if it.kind == "quiz" %}{% icon "quiz" %}{% else %}{% icon "exercise" %}{% endif %}</span>

@@ -1,0 +1,44 @@
+{% load unisphere %}
+{% comment %}
+Liseuse intégrée — une ressource de la page module qui s’ouvre sur place.
+  {% include "partials/components/resource_reader.html" with it=item enrolled=enrolled is_preview=is_preview %}
+  it.viewer.kind : youtube · vimeo · video · pdf · image · none (lien / format non lisible
+  dans le navigateur → description + ouverture dans un onglet).
+{% endcomment %}
+{% with r=it.obj v=it.viewer %}
+<li class="mb-res" data-type="{{ r.resource_type }}">
+  <div class="us-doc" data-type="{{ r.resource_type }}">
+    <span class="us-doc-glyph" aria-hidden="true">{% icon r.resource_type|resource_icon %}</span>
+    <span class="us-doc-main">
+      <strong>{{ r.title }}</strong>
+      <small>{{ r.get_resource_type_display }}{% if v.ext %} · .{{ v.ext }}{% endif %}{% if r.is_required %} · obligatoire{% endif %}</small>
+    </span>
+    {% if not is_preview %}
+      {% if it.done %}<span class="us-doc-state" data-state="opened" data-res-state>{% icon "quiz" %}Ouvert</span>{% elif enrolled %}<span class="us-doc-state" data-state="new" data-res-state>À lire</span>{% endif %}
+    {% endif %}
+    <button type="button" class="us-doc-act mb-res-toggle" aria-expanded="false" aria-controls="mb-reader-{{ r.pk }}">
+      {% if v.kind == "video" or v.kind == "youtube" or v.kind == "vimeo" %}Regarder{% elif v.kind == "pdf" %}Lire{% elif v.kind == "image" %}Voir{% else %}Détails{% endif %}<span class="us-sr"> {{ r.title }} dans la page</span>
+    </button>
+  </div>
+  <div class="mb-reader" id="mb-reader-{{ r.pk }}" data-kind="{{ v.kind }}" data-src="{{ v.src }}" data-title="{{ r.title }}"{% if it.seen_url and not it.done and v.kind != "none" %} data-seen-url="{{ it.seen_url }}"{% endif %} hidden>
+    {% if v.kind == "none" %}
+    <div class="mb-reader-card">
+      <span class="mb-reader-ico" aria-hidden="true">{% icon r.resource_type|resource_icon %}</span>
+      <div>
+        {% if r.description %}<p>{{ r.description|linebreaksbr }}</p>{% endif %}
+        <p class="mb-reader-note">{% if r.file %}Les fichiers .{{ v.ext|default:"?" }} ne s’affichent pas dans le navigateur : téléchargez-le pour l’ouvrir.{% else %}Ce site ne peut pas être affiché dans la page : il s’ouvre dans un nouvel onglet.{% endif %}</p>
+      </div>
+    </div>
+    {% else %}
+    <div class="mb-reader-stage" data-reader-stage></div>
+    {% if r.description %}<p class="mb-reader-desc">{{ r.description|linebreaksbr }}</p>{% endif %}
+    {% endif %}
+    {% if it.url %}
+    <p class="mb-reader-foot">
+      {% if v.remote %}<span>Si le document ne s’affiche pas, son site bloque l’affichage intégré.</span>{% endif %}
+      <a class="us-btn us-btn-ghost" href="{{ it.url }}" target="_blank" rel="noopener">{% icon "chevron-right" %}{% if r.file and v.kind == "none" %}Télécharger{% else %}Ouvrir dans un onglet{% endif %}</a>
+    </p>
+    {% endif %}
+  </div>
+</li>
+{% endwith %}

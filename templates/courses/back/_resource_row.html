@@ -1,0 +1,28 @@
+{% load unisphere %}
+{# Une ressource saisie dans le formulaire du module (formset « res ») #}
+<li class="sf-res-row" data-res-row>
+  <span class="sf-res-num" aria-hidden="true" data-res-num>{{ forloop.counter|default:"+" }}</span>
+  <div class="sf-res-fields">
+    <div class="form-group sf-res-type">
+      <label for="{{ f.resource_type.id_for_label }}">{{ f.resource_type.label }}</label>
+      {{ f.resource_type }}
+      {{ f.resource_type.errors }}
+    </div>
+    <div class="form-group sf-res-title">
+      <label for="{{ f.title.id_for_label }}">{{ f.title.label }}</label>
+      {{ f.title }}
+      {{ f.title.errors }}
+    </div>
+    <div class="form-group sf-res-file">
+      <label for="{{ f.file.id_for_label }}">{{ f.file.label }}</label>
+      {{ f.file }}
+      {{ f.file.errors }}
+    </div>
+    <div class="form-group sf-res-url">
+      <label for="{{ f.url.id_for_label }}">{{ f.url.label }}</label>
+      {{ f.url }}
+      {{ f.url.errors }}
+    </div>
+  </div>
+  <button type="button" class="sf-res-remove" data-res-remove aria-label="Retirer cette ressource">{% icon "close" %}</button>
+</li>

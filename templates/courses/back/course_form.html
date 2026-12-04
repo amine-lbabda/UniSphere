@@ -1,4 +1,4 @@
-﻿{% extends "layouts/teacher.html" %}
+{% extends "layouts/teacher.html" %}
 {% load unisphere %}
 {% block title %}{{ title }} — Academic Studio{% endblock %}
 {% block page_title %}{{ title }}{% endblock %}
@@ -88,6 +88,34 @@
     </div>
   </section>
 
+  <section class="studio-form-section sf-res" aria-labelledby="sf-res-title" data-res-formset>
+    <h2 id="sf-res-title">Ressources du module</h2>
+    <p class="studio-form-hint">Joignez les supports dès maintenant : PDF, vidéo, présentation, document ou lien. Les étudiants les lisent directement dans la page du module.</p>
+    {{ res_formset.management_form }}
+    {{ res_formset.non_form_errors }}
+
+    {% if existing_resources %}
+    <ul class="sf-res-existing" aria-label="Ressources déjà dans le module">
+      {% for r in existing_resources %}
+      <li data-type="{{ r.resource_type }}">
+        <span class="sf-res-ico" aria-hidden="true">{% icon r.resource_type|resource_icon %}</span>
+        <span class="sf-res-name"><strong>{{ r.title }}</strong><small>{{ r.get_resource_type_display }}{% if r.chapter %} · {{ r.chapter.title }}{% endif %} · {{ r.studio_state_label }}</small></span>
+        <a href="{% url 'courses:back_resource_edit' r.pk %}?next={% url 'courses:back_course_edit' course.pk %}" class="sf-res-link">Modifier<span class="us-sr"> {{ r.title }}</span></a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <ol class="sf-res-rows" data-res-rows>
+      {% for f in res_formset.forms %}{% include "courses/back/_resource_row.html" with f=f %}{% endfor %}
+    </ol>
+    <template data-res-template>{% include "courses/back/_resource_row.html" with f=res_formset.empty_form %}</template>
+
+    <button type="button" class="sf-res-add" data-res-add>
+      {% icon "plus" %}<span><strong>Ajouter une ressource</strong><small>Fichier (PDF, MP4, PPTX, DOCX…) ou lien — le type est deviné, vous pouvez le changer.</small></span>
+    </button>
+  </section>
+
   <section class="studio-form-section">
     <h2>Publication et visibilité</h2>
     <p class="studio-form-hint">Visible + classe cible → tous les étudiants de la classe sont inscrits automatiquement. Masqué garde le module privé pendant sa préparation.</p>
@@ -152,6 +180,58 @@
     }
     cat.addEventListener("change", () => refillLevels(""));
     refillLevels(level.value);
+  }
+
+  /* Ressources du module : lignes ajoutées sans quitter le formulaire */
+  const resBox = document.querySelector("[data-res-formset]");
+  if (resBox) {
+    const rows = resBox.querySelector("[data-res-rows]");
+    const tpl = resBox.querySelector("[data-res-template]");
+    const total = resBox.querySelector('input[name="res-TOTAL_FORMS"]');
+    const guess = (name) => {
+      const ext = (name.split(".").pop() || "").toLowerCase();
+      if (ext === "pdf") return "pdf";
+      if (["mp4", "webm", "mov", "m4v", "ogg", "ogv"].includes(ext)) return "video";
+      if (["ppt", "pptx", "odp", "key"].includes(ext)) return "presentation";
+      return "document";
+    };
+    const renumber = () => {
+      const items = rows.querySelectorAll("[data-res-row]");
+      items.forEach((row, i) => {
+        row.querySelectorAll("[name^='res-'], [id^='id_res-'], label[for^='id_res-']").forEach((el) => {
+          ["name", "id", "for"].forEach((a) => {
+            const v = el.getAttribute(a);
+            if (v) el.setAttribute(a, v.replace(/res-(\d+|__prefix__)-/, `res-${i}-`));
+          });
+        });
+        const n = row.querySelector("[data-res-num]");
+        if (n) n.textContent = i + 1;
+      });
+      total.value = items.length;
+    };
+    resBox.querySelector("[data-res-add]").addEventListener("click", () => {
+      rows.insertAdjacentHTML("beforeend", tpl.innerHTML);
+      renumber();
+      const row = rows.lastElementChild;
+      row.querySelector("input[type=text]")?.focus();
+    });
+    rows.addEventListener("click", (e) => {
+      const rm = e.target.closest("[data-res-remove]");
+      if (!rm) return;
+      rm.closest("[data-res-row]").remove();
+      renumber();
+      resBox.querySelector("[data-res-add]").focus();
+    });
+    rows.addEventListener("change", (e) => {
+      const input = e.target.closest("[data-res-file]");
+      if (!input || !input.files || !input.files[0]) return;
+      const row = input.closest("[data-res-row]");
+      const file = input.files[0];
+      const title = row.querySelector("input[type=text]");
+      if (title && !title.value) title.value = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+      const type = row.querySelector("[data-res-type]");
+      if (type) type.value = guess(file.name);
+    });
   }
 
   const realVis = document.getElementById("id_is_visible");

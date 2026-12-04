@@ -29,7 +29,6 @@ NAV = {
             _item("Mes modules", "front_catalog", "books",
                   ["front_catalog", "front_detail", "front_enroll", "student_series_detail",
                    "student_course_assistant", "student_generate_practice_quiz"]),
-            _item("Ressources", "student_resources", "library", ["student_resources"]),
             _item("Quiz", "student_quizzes", "quiz", ["student_quizzes", "front_quiz_take", "front_quiz_result"]),
         ]),
         ("Mon parcours", [

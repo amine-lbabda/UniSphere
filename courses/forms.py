@@ -380,6 +380,36 @@ class ResourceForm(forms.ModelForm):
         return cleaned
 
 
+class CourseResourceRowForm(forms.ModelForm):
+    """Une ressource ajoutée directement depuis le formulaire du module."""
+
+    class Meta:
+        model = Resource
+        fields = ["resource_type", "title", "file", "url"]
+        widgets = {
+            "title": forms.TextInput(attrs={"placeholder": "Titre du document", "class": "form-control"}),
+            "resource_type": forms.Select(attrs={"class": "form-control", "data-res-type": ""}),
+            "file": forms.ClearableFileInput(attrs={"class": "form-control", "data-res-file": ""}),
+            "url": forms.URLInput(attrs={"placeholder": "https://… (vidéo YouTube, PDF en ligne, site)", "class": "form-control"}),
+        }
+        labels = {"resource_type": "Type", "title": "Titre", "file": "Fichier", "url": "ou lien"}
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.has_changed():
+            return cleaned
+        if not cleaned.get("title"):
+            self.add_error("title", "Donnez un titre à ce document.")
+        if not cleaned.get("file") and not cleaned.get("url"):
+            self.add_error("file", "Ajoutez un fichier ou un lien.")
+        if cleaned.get("resource_type") == Resource.ResourceType.LINK and not cleaned.get("url"):
+            self.add_error("url", "Une URL est obligatoire pour un lien.")
+        return cleaned
+
+
+CourseResourceFormSet = forms.formset_factory(CourseResourceRowForm, extra=0, max_num=30, validate_max=True)
+
+
 class CourseFilterForm(forms.Form):
     q = forms.CharField(
         required=False,

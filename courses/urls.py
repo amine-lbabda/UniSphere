@@ -48,6 +48,12 @@ urlpatterns = [
         views.student_resource_open,
         name="student_resource_open",
     ),
+    path(
+        "etudiant/ressources/<int:pk>/lu/",
+        views.student_resource_seen,
+        name="student_resource_seen",
+    ),
+    path("ressources/<int:pk>/fichier/", views.resource_file, name="resource_file"),
     path("etudiant/quiz/", views.student_quizzes, name="student_quizzes"),
     path("etudiant/resultats/", views.student_results, name="student_results"),
     path("etudiant/enseignants/", views.student_teachers, name="student_teachers"),

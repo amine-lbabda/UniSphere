@@ -3,7 +3,7 @@
 {% block title %}Mes modules — Digital Student Desk{% endblock %}
 {% block page_title %}Mes modules{% endblock %}
 {% block page_sub %}{{ user_profile.get_academic_level_display }} · {{ total }} module{{ total|pluralize }}{% endblock %}
-{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}">{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/bookshelf.css' %}">{% endblock %}
 
 {% block content %}
 <form method="get" class="dp-toolbar" role="search">
@@ -16,11 +16,96 @@
 </form>
 
 {% if catalog_cards %}
-<div class="us-shelf dp-shelf">
-  {% for item in catalog_cards %}
-    {% include "partials/components/book.html" with course=item.course href=item.course.get_absolute_url progress=item.progress variant="student" %}
-  {% endfor %}
-</div>
+<section class="bs-library" aria-label="Bibliothèque de vos modules" data-bookshelf>
+  <header class="bs-head">
+    <p class="bs-kicker">Bibliothèque · {{ user_profile.academic_level }}</p>
+    <h2 class="bs-title">Vos <em>modules</em></h2>
+    <p class="bs-now" aria-live="polite" data-bs-now></p>
+  </header>
+
+  <div class="bs-stage">
+    <button type="button" class="bs-arrow is-prev" data-bs-step="-1" aria-label="Livre précédent">{% icon "chevron-left" %}</button>
+    <ul class="bs-rail" role="list" data-bs-rail>
+      {% for item in catalog_cards %}
+      {% with c=item.course p=item.progress %}
+      <li class="bs-slot">
+        <button type="button" class="bs-book" data-tone="{{ item.tone }}" data-family="{{ c.code|subject_family }}"
+                data-bs-open="bs-card-{{ c.pk }}" data-bs-label="{{ c.code }} · {{ c.title }}"
+                aria-haspopup="dialog" aria-label="{{ c.code }} — {{ c.title }}{% if p.measurable %}, {{ p.percent }} % accompli{% endif %}. Ouvrir le livre">
+          <span class="bs-spine" aria-hidden="true">
+            <span class="bs-spine-band"></span>
+            <span class="bs-spine-title">{{ c.title }}</span>
+            <span class="bs-spine-code">{{ c.code }}</span>
+            {% if p.measurable and p.percent > 0 %}<span class="bs-spine-mark" style="--p: {{ p.percent }}"></span>{% endif %}
+          </span>
+          <span class="bs-cover" aria-hidden="true">
+            {% if c.cover %}<img src="{{ c.cover.url }}" alt="" loading="lazy">{% endif %}
+            <span class="bs-cover-top">UniSphere · {{ c.level }}</span>
+            <span class="bs-cover-title">{{ c.title }}</span>
+            <span class="bs-cover-code">{{ c.code }}</span>
+            <span class="bs-cover-author">{{ c.instructor.get_full_name|default:c.instructor.username }}</span>
+          </span>
+        </button>
+      </li>
+      {% endwith %}
+      {% endfor %}
+    </ul>
+    <button type="button" class="bs-arrow is-next" data-bs-step="1" aria-label="Livre suivant">{% icon "chevron-right" %}</button>
+    <div class="bs-plank" aria-hidden="true"></div>
+  </div>
+  <p class="bs-hint">Faites défiler l’étagère (flèches, molette, doigt ou <kbd>←</kbd> <kbd>→</kbd>) · cliquez sur le livre de face pour l’ouvrir.</p>
+</section>
+
+{% for item in catalog_cards %}
+{% with c=item.course p=item.progress %}
+<template id="bs-card-{{ c.pk }}">
+  <div class="bs-open" data-tone="{{ item.tone }}">
+    <div class="bs-pages" aria-hidden="true">
+      <div class="bs-page is-left">
+        <p class="bs-page-small">De la bibliothèque de la classe {{ c.level }}</p>
+        <p class="bs-page-title">{{ c.title }}</p>
+        <p class="bs-page-small">{{ c.instructor.get_full_name|default:c.instructor.username }}</p>
+      </div>
+      <div class="bs-page is-right">
+        <span class="bs-page-dash"></span>
+        <p class="bs-page-quote">{% if c.short_description %}« {{ c.short_description|truncatechars:110 }} »{% else %}{{ c.code }}{% endif %}</p>
+        <p class="bs-page-small">{{ c.code }} · {{ c.category.name|default:c.get_level_display }}</p>
+      </div>
+      <div class="bs-flap"><span>{{ c.title }}</span></div>
+    </div>
+    <div class="bs-info">
+      <p class="bs-info-kicker">{{ c.code }} · {{ c.category.name|default:c.level }}</p>
+      <h2 class="bs-info-title" id="bs-dlg-title">{{ c.title }}</h2>
+      <p class="bs-info-author">par {{ c.instructor.get_full_name|default:c.instructor.username }}</p>
+      {% if c.description %}<p class="bs-info-desc">{{ c.description|truncatechars:320 }}</p>{% elif c.short_description %}<p class="bs-info-desc">{{ c.short_description }}</p>{% endif %}
+      <dl class="bs-facts">
+        <div><dt>Chapitres</dt><dd>{{ c.chapter_count }}</dd></div>
+        <div><dt>Documents</dt><dd>{{ p.resource_count }}</dd></div>
+        <div><dt>Quiz</dt><dd>{{ p.quiz_count }}</dd></div>
+        {% if c.duration_hours %}<div><dt>Durée</dt><dd>{{ c.duration_hours }} h</dd></div>{% endif %}
+      </dl>
+      {% if p.measurable %}
+      <div class="bs-progress">
+        <span class="bs-progress-bar"><i style="width: {{ p.percent }}%"></i></span>
+        <span>{{ p.label }} · <strong>{{ p.percent }} %</strong></span>
+      </div>
+      {% else %}
+      <p class="bs-progress is-muted">{{ p.label }}</p>
+      {% endif %}
+      <div class="bs-actions">
+        <a class="us-btn us-btn-primary" href="{{ c.get_absolute_url }}">{% icon "book" %}Ouvrir le module</a>
+        <button type="button" class="us-btn us-btn-ghost" data-bs-close>Remettre sur l’étagère</button>
+      </div>
+    </div>
+  </div>
+</template>
+{% endwith %}
+{% endfor %}
+
+<dialog class="bs-dialog" id="bs-dialog" aria-labelledby="bs-dlg-title">
+  <button type="button" class="bs-dialog-x" data-bs-close aria-label="Fermer">{% icon "close" %}</button>
+  <div class="bs-dialog-body" data-bs-body></div>
+</dialog>
 {% elif request.GET.q %}
   {% url 'courses:front_catalog' as reset_url %}
   {% include "partials/components/empty_state.html" with icon="search" title="Aucun module ne correspond" text="Essayez un autre mot-clé." action_url=reset_url action_label="Voir tous mes modules" %}
@@ -28,3 +113,5 @@
   {% include "partials/components/empty_state.html" with icon="books" title="Votre étagère est vide" text="Les modules de votre classe apparaîtront ici dès qu’un enseignant les publiera." %}
 {% endif %}
 {% endblock %}
+
+{% block desk_js %}<script src="{% static 'js/bookshelf.js' %}" defer></script>{% endblock %}
