@@ -5,6 +5,13 @@
   )
     return;
 
+  // Échappe le texte venu du serveur avant de l'insérer dans du HTML.
+  function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[c]);
+  }
+
   function csrfToken() {
     const el = document.querySelector("[name=csrfmiddlewaretoken]");
     if (el) return el.value;
@@ -265,22 +272,22 @@
           tr.className = "res-row-enter";
           tr.dataset.resId = r.id;
           tr.innerHTML = `
-            <td>${r.order}</td>
-            <td><span class="us-inline-ico">${r.icon || ""}</span>${r.title}</td>
-            <td>${r.type}</td>
-            <td><span class="chip">${r.target_level}</span></td>
+            <td>${esc(r.order)}</td>
+            <td><span class="us-inline-ico">${r.icon || ""}</span>${esc(r.title)}</td>
+            <td>${esc(r.type)}</td>
+            <td><span class="chip">${esc(r.target_level)}</span></td>
             <td>
-              <button type="button" class="vis-toggle" data-toggle-visibility="${r.toggle_url}">
+              <button type="button" class="vis-toggle" data-toggle-visibility="${esc(r.toggle_url)}">
                 <span class="vis-pill ${r.is_visible ? "on" : "off"}">
-                  <span class="vis-text">${r.visibility_label}</span>
+                  <span class="vis-text">${esc(r.visibility_label)}</span>
                 </span>
               </button>
             </td>
             <td>${r.is_required ? "Oui" : "Non"}</td>
             <td class="actions">
-              <a href="${r.edit_url}" class="btn btn-sm btn-secondary">Modifier</a>
-              <form method="post" action="${r.delete_url}" data-confirm="Supprimer cette ressource ?">
-                <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken()}">
+              <a href="${esc(r.edit_url)}" class="btn btn-sm btn-secondary">Modifier</a>
+              <form method="post" action="${esc(r.delete_url)}" data-confirm="Supprimer cette ressource ?">
+                <input type="hidden" name="csrfmiddlewaretoken" value="${esc(csrfToken())}">
                 <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
               </form>
             </td>`;
