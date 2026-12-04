@@ -52,16 +52,14 @@
     </section>
     {% endif %}
 
-    {% if t.email %}
     <section class="cc-card-sec">
       <h3>Contact</h3>
-      <p><a href="mailto:{{ t.email }}">{{ t.email }}</a></p>
+      <p>Posez vos questions et envoyez fichiers, séries ou messages vocaux depuis la messagerie UniSphere.{% if t.email %} E-mail : <a href="mailto:{{ t.email }}">{{ t.email }}</a>{% endif %}</p>
     </section>
-    {% endif %}
 
     <footer class="cc-card-foot">
       {% if t.modules %}<a class="us-btn us-btn-ghost" href="{{ t.modules.0.url }}">{% icon "book" %}Ouvrir {{ t.modules.0.course.code }}</a>{% endif %}
-      {% if t.email %}<a class="us-btn us-btn-primary" href="mailto:{{ t.email }}">{% icon "announcement" %}Écrire</a>{% endif %}
+      <a class="us-btn us-btn-primary" href="{% url 'courses:messages_with_teacher' t.pk %}">{% icon "chat" %}Envoyer un message</a>
     </footer>
   </article>
 </template>

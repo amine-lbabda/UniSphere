@@ -1227,3 +1227,92 @@ class StickyNotesAndShelfTests(BaseFixture):
         self.assertContains(resp, 'data-bs-open="bs-card-%d"' % self.course_1a.pk)
         self.assertContains(resp, "<dt>Documents</dt><dd>1</dd>", html=False)
         self.assertNotContains(resp, reverse("courses:back_course_list"))
+
+
+# ─── Messagerie étudiant ↔ enseignant ───────────────────────────────────
+from .models import Conversation, Message  # noqa: E402
+
+
+@override_settings(MEDIA_ROOT=_TMP_MEDIA)
+class MessagingTests(BaseFixture):
+    def setUp(self):
+        from .models import Enrollment
+
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.start_url = reverse("courses:messages_start", args=[self.teacher.pk])
+
+    def send_first(self, **extra):
+        self.client.force_login(self.student_1a)
+        data = {"body": "Bonjour, une question sur le TP 2"}
+        data.update(extra)
+        return self.client.post(self.start_url, data, HTTP_X_REQUESTED_WITH="fetch")
+
+    def test_student_writes_only_to_own_teachers(self):
+        self.client.force_login(self.student_1a)
+        ok = self.client.get(reverse("courses:messages_with_teacher", args=[self.teacher.pk]))
+        self.assertEqual(ok.status_code, 200)
+        self.assertContains(ok, "Votre premier message")
+        self.assertEqual(self.client.get(reverse("courses:messages_with_teacher", args=[self.other_teacher.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("courses:messages_start", args=[self.other_teacher.pk]), {"body": "x"}).status_code, 404)
+        self.assertFalse(Conversation.objects.exists())  # ouvrir la page ne crée rien
+
+    def test_first_message_creates_thread_and_one_notification(self):
+        resp = self.send_first()
+        self.assertTrue(resp.json()["ok"])
+        conv = Conversation.objects.get(student=self.student_1a, teacher=self.teacher)
+        self.client.post(reverse("courses:messages_send", args=[conv.pk]), {"body": "Et une autre"})
+        self.assertEqual(conv.messages.count(), 2)
+        notes = Notification.objects.filter(recipient=self.teacher, kind="message")
+        self.assertEqual(notes.count(), 1)  # une note non lue par conversation, pas une par message
+
+    def test_teacher_receives_replies_and_read_receipts_are_real(self):
+        self.send_first()
+        conv = Conversation.objects.get()
+        self.client.force_login(self.teacher)
+        inbox = self.client.get(reverse("courses:messages_inbox"))
+        self.assertRedirects(inbox, reverse("courses:messages_thread", args=[conv.pk]))
+        page = self.client.get(reverse("courses:messages_thread", args=[conv.pk]))
+        self.assertContains(page, "Bonjour, une question sur le TP 2")
+        self.client.post(reverse("courses:messages_send", args=[conv.pk]), {"body": "Voici la correction"})
+        # côté étudiant : 1 non lu dans le menu, et son message est marqué « Lu »
+        self.client.force_login(self.student_1a)
+        dash = self.client.get(reverse("courses:student_dashboard"))
+        self.assertContains(dash, 'aria-label="1 non lue"')
+        poll = self.client.get(reverse("courses:messages_poll", args=[conv.pk]) + "?after=0").json()
+        self.assertIn("Voici la correction", poll["html"])
+        self.assertIn('data-seen="1"', poll["html"])
+
+    def test_outsiders_cannot_read_thread_or_files(self):
+        self.send_first(attachment=SimpleUploadedFile("serie2.pdf", b"%PDF-1.4", content_type="application/pdf"))
+        conv = Conversation.objects.get()
+        msg = conv.messages.get()
+        self.assertEqual((msg.kind, msg.attachment_name), ("file", "serie2.pdf"))
+        for outsider in (self.student_2a, self.other_teacher):
+            self.client.force_login(outsider)
+            self.assertEqual(self.client.get(reverse("courses:messages_thread", args=[conv.pk])).status_code, 404)
+            self.assertEqual(self.client.get(reverse("courses:message_attachment", args=[msg.pk])).status_code, 404)
+            self.assertEqual(self.client.post(reverse("courses:messages_send", args=[conv.pk]), {"body": "x"}).status_code, 404)
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:message_attachment", args=[msg.pk]))
+        self.assertEqual(resp.status_code, 200)
+        resp.close()
+
+    def test_voice_note_and_rejected_file(self):
+        resp = self.send_first(body="", voice="1", duration="12",
+                               attachment=SimpleUploadedFile("vocal.webm", b"\x1a\x45\xdf\xa3", content_type="audio/webm"))
+        self.assertTrue(resp.json()["ok"])
+        msg = Message.objects.get()
+        self.assertEqual((msg.kind, msg.duration_seconds), ("voice", 12))
+        self.assertIn("0:12", resp.json()["html"])
+        bad = self.client.post(reverse("courses:messages_send", args=[msg.conversation_id]),
+                               {"attachment": SimpleUploadedFile("virus.exe", b"MZ")}, HTTP_X_REQUESTED_WITH="fetch")
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(Message.objects.count(), 1)
+
+    def test_entry_points_and_admin_excluded(self):
+        self.client.force_login(self.student_1a)
+        page = self.client.get(reverse("courses:student_teachers"))
+        self.assertContains(page, reverse("courses:messages_with_teacher", args=[self.teacher.pk]))
+        self.assertContains(page, reverse("courses:messages_inbox"))  # entrée du menu
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse("courses:messages_inbox")).status_code, 302)

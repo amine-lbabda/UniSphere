@@ -30,6 +30,7 @@ NAV = {
                   ["front_catalog", "front_detail", "front_enroll", "student_series_detail",
                    "student_course_assistant", "student_generate_practice_quiz"]),
             _item("Quiz", "student_quizzes", "quiz", ["student_quizzes", "front_quiz_take", "front_quiz_result"]),
+            _item("Messages", "messages_inbox", "chat", ["messages_inbox", "messages_thread", "messages_with_teacher"], badge="messages"),
         ]),
         ("Mon parcours", [
             _item("Progression", "student_charts", "chart", ["student_charts"]),
@@ -57,6 +58,7 @@ NAV = {
                   ["back_quizzes", "back_quiz_create_standalone", "back_quiz_detail", "back_quiz_edit",
                    "back_question_create"]),
             _item("Étudiants", "back_students", "users", ["back_students"]),
+            _item("Messages", "messages_inbox", "chat", ["messages_inbox", "messages_thread", "messages_with_teacher"], badge="messages"),
         ]),
         ("Compte", [
             _item("Notifications", "front_notifications", "bell", ["front_notifications"], badge="unread"),
@@ -113,7 +115,8 @@ def _matches(url_name, patterns):
     return any(url_name == p or (p.endswith("_") and url_name.startswith(p)) for p in patterns)
 
 
-def build_nav(space, url_name, unread=0):
+def build_nav(space, url_name, unread=0, messages=0):
+    counts = {"unread": unread, "messages": messages}
     sections = []
     for title, items in NAV.get(space, []):
         built = []
@@ -127,7 +130,7 @@ def build_nav(space, url_name, unread=0):
                 "url": url,
                 "icon": it["icon"],
                 "active": _matches(url_name, it["match"]),
-                "badge": unread if it["badge"] == "unread" and unread else None,
+                "badge": counts.get(it["badge"]) or None,
             })
         sections.append({"title": title, "items": built})
     # Une seule entrée active (la première qui correspond)

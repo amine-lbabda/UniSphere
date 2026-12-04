@@ -1,0 +1,27 @@
+{% load unisphere %}
+{# Une bulle de la messagerie — m décoré par messaging._decorate (mine, seen, day_label, file_url) #}
+{% if m.day_label %}<li class="ms-day" role="separator"><span>{{ m.day_label }}</span></li>{% endif %}
+<li class="ms-msg{% if m.mine %} is-mine{% endif %}" data-kind="{{ m.kind }}" data-id="{{ m.pk }}" data-at="{{ m.created_at|date:'c' }}">
+  <div class="ms-bubble">
+    {% if m.kind == "voice" %}
+      <div class="ms-voice" data-voice>
+        <button type="button" class="ms-voice-play" data-voice-play aria-label="Écouter le message vocal">{% icon "play" %}</button>
+        <span class="ms-voice-wave" aria-hidden="true">{% for i in "abcdefghijklmnopqrstuvwx" %}<i></i>{% endfor %}</span>
+        <span class="ms-voice-time" data-voice-time>{% if m.duration_seconds is not None %}{{ m.duration_seconds|seconds_clock }}{% else %}—{% endif %}</span>
+        <audio preload="none" src="{{ m.file_url }}"></audio>
+      </div>
+    {% elif m.kind == "image" %}
+      <a class="ms-image" href="{{ m.file_url }}" target="_blank" rel="noopener"><img src="{{ m.file_url }}" alt="{{ m.attachment_name }}" loading="lazy"></a>
+    {% elif m.attachment %}
+      <a class="ms-file" href="{{ m.file_url }}" target="_blank" rel="noopener" data-ext="{{ m.extension }}">
+        <span class="ms-file-ico" aria-hidden="true">{% icon m.extension|file_icon %}<b>{{ m.extension|upper|default:"FICHIER" }}</b></span>
+        <span class="ms-file-main"><strong>{{ m.attachment_name }}</strong><small>{{ m.attachment_size|filesizeformat }} · ouvrir</small></span>
+      </a>
+    {% endif %}
+    {% if m.body %}<p class="ms-text">{{ m.body|linebreaksbr|urlize }}</p>{% endif %}
+    <span class="ms-meta">
+      <time datetime="{{ m.created_at|date:'c' }}">{{ m.created_at|time:"H:i" }}</time>
+      {% if m.mine %}<span class="ms-tick" data-seen="{% if m.seen %}1{% else %}0{% endif %}">{% if m.seen %}Lu{% else %}Envoyé{% endif %}</span>{% endif %}
+    </span>
+  </div>
+</li>

@@ -46,7 +46,12 @@ def shell(request):
     if not space:
         return {}
 
-    nav = build_nav(space, url_name, base["unread_notifications"])
+    unread_messages = 0
+    if space in ("student", "teacher"):
+        from .messaging import unread_message_count
+
+        unread_messages = unread_message_count(request.user)
+    nav = build_nav(space, url_name, base["unread_notifications"], unread_messages)
     trail, current, class_code = build_context(request, space, url_name, match.kwargs)
     if not current:
         current = next(
