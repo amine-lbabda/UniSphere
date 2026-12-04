@@ -1,17 +1,17 @@
 {% extends "layouts/teacher.html" %}
-{% load static %}
+{% load static unisphere %}
 {% block title %}Éditeur de module — {{ course.title }}{% endblock %}
-{% block page_title %}Éditeur de module{% endblock %}
-{% block page_sub %}Organiser {{ course.code }} as an academic book{% endblock %}
+{% block page_title %}Construire {{ course.code }}{% endblock %}
+{% block page_sub %}{{ course.title }} · la table des matières que verra la classe {{ course.level }}{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Fiche du module</a>
-<a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-secondary btn-sm">Aperçu</a>
-<button type="button" class="btn btn-primary btn-sm" id="builder-save-now">Enregistrer la structure</button>
+<a href="{% url 'courses:back_course_preview' course.pk %}" class="us-btn us-btn-ghost">{% icon "eye" %}Aperçu étudiant</a>
+<button type="button" class="us-btn us-btn-primary" id="builder-save-now">Enregistrer la structure</button>
 {% endblock %}
 
 
 {% block teacher_css %}
 <link rel="stylesheet" href="{% static 'css/course-builder.css' %}">
+<link rel="stylesheet" href="{% static 'css/studio-builder.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -24,25 +24,25 @@
   data-rename-url-template="{% url 'courses:back_chapter_rename' 0 %}"
   data-delete-url-template="{% url 'courses:back_chapter_delete' 0 %}"
 >
-  <header class="builder-hero reveal">
+  <header class="builder-hero">
     <div>
-      <p class="builder-eyebrow">Étape 2 · Organiser</p>
+      <p class="builder-eyebrow">Table des matières</p>
       <h2>{{ course.title }}</h2>
-      <p>Ajoutez des chapitres, rattachez ressources et quiz, puis glissez-les pour fixer l’ordre vu par les étudiants. Les changements sont enregistrés automatiquement ; utilisez <strong>Enregistrer la structure</strong> pour forcer une synchronisation.</p>
+      <p>Glissez les chapitres et leurs éléments pour fixer l’ordre de lecture. Chaque déplacement est enregistré automatiquement.</p>
       <p class="builder-save-status" id="builder-save-status" aria-live="polite"></p>
     </div>
     <div class="builder-hero-actions">
-      <a href="{% url 'courses:back_resource_create' course.pk %}?next={% url 'courses:back_course_builder' course.pk %}" class="btn btn-secondary btn-sm">+ Ressource</a>
-      <a href="{% url 'courses:back_quiz_create' course.pk %}" class="btn btn-secondary btn-sm">+ Quiz</a>
-      <a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">Fiche du module</a>
+      <a href="{% url 'courses:back_resource_create' course.pk %}?next={% url 'courses:back_course_builder' course.pk %}" class="sb-btn">{% icon "plus" %}Ressource</a>
+      <a href="{% url 'courses:back_quiz_create' course.pk %}" class="sb-btn">{% icon "plus" %}Quiz</a>
+      <a href="{% url 'courses:back_course_detail' course.pk %}" class="sb-btn">{% icon "chevron-left" %}Page du module</a>
     </div>
   </header>
 
-  <div class="builder-book reveal">
+  <div class="builder-book" data-dept="{{ course|dept_slot }}">
     <div class="builder-cover-strip" aria-hidden="true">
       <div>
         <strong>{{ course.code }} — {{ course.title }}</strong>
-        <div><span>Couverture → Chapitres → Ressources → Quiz</span></div>
+        <div><span>{{ chapters|length }} chapitre{{ chapters|length|pluralize }} · {{ course.level }}</span></div>
       </div>
     </div>
 
@@ -55,7 +55,7 @@
         data-delete-url="{% url 'courses:back_chapter_delete' ch.id %}"
       >
         <div class="builder-chapter-head">
-          <span class="builder-chapter-handle" aria-hidden="true">☰</span>
+          <span class="builder-chapter-handle" aria-hidden="true">⋮⋮</span>
           <span class="builder-chapter-label">Chapitre {{ ch.index }}</span>
           <input
             class="builder-chapter-title"
@@ -64,10 +64,10 @@
             aria-label="Titre du chapitre"
           >
           <div class="builder-chapter-actions">
-            <a class="btn btn-ghost btn-sm" href="{{ ch.view_url }}">Voir</a>
-            <a class="btn btn-ghost btn-sm" href="{{ ch.edit_url }}">Modifier</a>
-            <a class="btn btn-secondary btn-sm" href="{{ ch.add_resource_url }}">+ Ressource</a>
-            <button type="button" class="btn btn-ghost btn-sm" data-delete-chapter>Retirer</button>
+            <a class="sb-btn" href="{{ ch.view_url }}">Voir</a>
+            <a class="sb-btn" href="{{ ch.edit_url }}">Modifier</a>
+            <a class="sb-btn" href="{{ ch.add_resource_url }}">{% icon "plus" %}Ressource</a>
+            <button type="button" class="sb-btn is-danger" data-delete-chapter>Retirer</button>
           </div>
         </div>
         <ul class="builder-item-list" data-list="chapter">
@@ -78,8 +78,8 @@
             data-type="{{ item.type }}"
             data-id="{{ item.id }}"
           >
-            <span class="builder-item-handle" aria-hidden="true">☰</span>
-            <span class="builder-item-ico" aria-hidden="true">{{ item.icon }}</span>
+            <span class="builder-item-handle" aria-hidden="true">⋮⋮</span>
+            <span class="builder-item-ico" data-type="{{ item.type }}" aria-hidden="true">{% icon item.icon_name %}</span>
             <div class="builder-item-body">
               <strong>{{ item.title }}</strong>
               <small>{{ item.meta }}{% if not item.visible %} · masqué{% endif %}</small>
@@ -108,7 +108,7 @@
         <input type="checkbox" name="add_resource" value="1">
         Puis ajoutez une ressource
       </label>
-      <button type="submit" class="btn btn-primary btn-sm">+ Ajouter un chapitre</button>
+      <button type="submit" class="us-btn us-btn-primary">{% icon "plus" %}Ajouter un chapitre</button>
     </form>
 
     <section class="builder-unassigned" aria-label="Éléments non classés">
@@ -122,8 +122,8 @@
           data-type="{{ item.type }}"
           data-id="{{ item.id }}"
         >
-          <span class="builder-item-handle" aria-hidden="true">☰</span>
-          <span class="builder-item-ico" aria-hidden="true">{{ item.icon }}</span>
+          <span class="builder-item-handle" aria-hidden="true">⋮⋮</span>
+          <span class="builder-item-ico" data-type="{{ item.type }}" aria-hidden="true">{% icon item.icon_name %}</span>
           <div class="builder-item-body">
             <strong>{{ item.title }}</strong>
             <small>{{ item.meta }}{% if not item.visible %} · masqué{% endif %}</small>

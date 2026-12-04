@@ -1,49 +1,96 @@
 {% extends "layouts/teacher.html" %}
+{% load static unisphere %}
 {% block title %}Corriger — {{ series.title }}{% endblock %}
 {% block page_title %}Correction{% endblock %}
-{% block page_sub %}{{ submission.student.get_full_name|default:submission.student.username }}{% endblock %}
+{% block page_sub %}{{ series.title }} · {{ course.code }}{% if queue_count %} · {{ queue_count }} copie{{ queue_count|pluralize }} à corriger{% endif %}{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_series_detail' series.pk %}" class="btn btn-ghost btn-sm">← Série</a>
+<a href="{% url 'courses:back_series_detail' series.pk %}" class="us-btn us-btn-ghost">{% icon "chevron-left" %}Pile de copies</a>
 {% endblock %}
+{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/studio-grading.css' %}">{% endblock %}
 
 {% block content %}
-<section class="info-card reveal">
-  <h2 style="margin-top:0;">{{ series.title }}</h2>
-  <p>Chapitre {{ series.chapter.title }} · Statut actuel : <strong>{{ submission.get_status_display }}</strong></p>
-</section>
+<div class="sg-desk">
+  <article class="sg-paper" aria-labelledby="sg-copy-title">
+    <header class="sg-paper-head">
+      <div>
+        <p class="sg-kicker">Copie de</p>
+        <h2 id="sg-copy-title">{{ submission.student.get_full_name|default:submission.student.username }}</h2>
+        <p class="sg-meta">
+          {% if profile.academic_level %}Classe {{ profile.academic_level }} · {% endif %}{% if profile.student_id %}{{ profile.student_id }} · {% endif %}
+          {% if submission.submitted_at %}rendue le {{ submission.submitted_at|date:"l j F, H:i" }}{% else %}pas encore rendue{% endif %}
+          {% if late_label %} · <em>{{ late_label }}</em>{% endif %}
+        </p>
+      </div>
+      <span class="sg-pill" data-state="{{ submission.status }}">{{ submission.get_status_display }}</span>
+    </header>
 
-<section class="info-card reveal" style="margin-top:1rem;">
-  <h3 class="mod-section-title" style="margin-top:0;">Énoncés</h3>
-  {% for item in items %}
-  <p><strong>{{ forloop.counter }}. {{ item.title }}</strong> ({{ item.max_points }} pts)</p>
-  <p style="white-space:pre-line;color:#475569;">{{ item.prompt }}</p>
-  {% endfor %}
-</section>
-
-<section class="info-card reveal" style="margin-top:1rem;">
-  <h3 class="mod-section-title" style="margin-top:0;">Rendu de l’étudiant</h3>
-  <div style="white-space:pre-line;background:#f8fafc;padding:1rem;border-radius:12px;">{{ submission.text_answer|default:"(aucun texte)" }}</div>
-  {% if submission.files.exists %}
-  <ul style="margin-top:0.75rem;">
-    {% for f in submission.files.all %}
-    <li><a href="{{ f.file.url }}" target="_blank" rel="noopener">{{ f.original_name|default:f.file.name }}</a></li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-</section>
-
-<section class="info-card reveal" style="margin-top:1rem;">
-  <h3 class="mod-section-title" style="margin-top:0;">Votre correction</h3>
-  <form method="post">
-    {% csrf_token %}
-    <label for="score">Note (sur {{ series.max_score }})</label>
-    <input id="score" name="score" type="number" step="0.5" min="0" max="{{ series.max_score }}" value="{{ submission.score|default_if_none:'' }}" style="display:block;width:100%;max-width:200px;margin:0.35rem 0 1rem;padding:0.5rem;">
-    <label for="teacher_feedback">Remarques / feedback</label>
-    <textarea id="teacher_feedback" name="teacher_feedback" rows="6" style="display:block;width:100%;margin:0.35rem 0 1rem;padding:0.75rem;" placeholder="Points forts, erreurs, conseils pour progresser…">{{ submission.teacher_feedback }}</textarea>
-    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-      <button type="submit" name="action" value="grade" class="btn btn-primary">Enregistrer la note</button>
-      <button type="submit" name="action" value="return" class="btn btn-secondary">Renvoyer à retravailler</button>
+    <div class="sg-answer">
+      {% if submission.text_answer %}{{ submission.text_answer|linebreaksbr }}{% else %}<span class="sg-calm">Aucune réponse écrite : voir les fichiers joints.</span>{% endif %}
     </div>
-  </form>
-</section>
+
+    {% with files=submission.files.all %}
+    {% if files %}
+    <ul class="sg-files" aria-label="Fichiers joints">
+      {% for f in files %}
+      <li><a href="{{ f.file.url }}" target="_blank" rel="noopener">{% icon "document" %}<span>{{ f.original_name|default:f.file.name }}</span><small>déposé le {{ f.uploaded_at|date:"j M, H:i" }}</small></a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% endwith %}
+
+    <details class="sg-statement">
+      <summary>Énoncé de la série · {{ items|length }} exercice{{ items|length|pluralize }}</summary>
+      <ol class="sg-items">
+        {% for item in items %}
+        <li><header><strong>{{ item.title }}</strong><span>{{ item.max_points }} pt{{ item.max_points|pluralize }}</span></header><p>{{ item.prompt|linebreaksbr }}</p></li>
+        {% endfor %}
+      </ol>
+    </details>
+  </article>
+
+  <aside class="sg-stamp" aria-labelledby="sg-grade-title">
+    <h2 id="sg-grade-title">Votre correction</h2>
+    <form method="post" class="sg-form" data-max="{{ series.max_score }}">
+      {% csrf_token %}
+      <label class="sg-score-label" for="score">Note</label>
+      <div class="sg-score">
+        <input id="score" name="score" type="number" inputmode="decimal" step="0.25" min="0" max="{{ series.max_score }}" value="{{ submission.score|default_if_none:''|stringformat:'s' }}" aria-describedby="sg-score-max">
+        <span id="sg-score-max">/ {{ series.max_score }}</span>
+      </div>
+      <i class="sg-bar sg-score-bar" aria-hidden="true"><b data-score-bar></b></i>
+
+      <label for="teacher_feedback">Remarques pour l’étudiant</label>
+      <textarea id="teacher_feedback" name="teacher_feedback" rows="7" placeholder="Points forts, erreurs, conseils pour progresser…">{{ submission.teacher_feedback }}</textarea>
+      <p class="sg-note">L’étudiant reçoit une notification avec la note et vos remarques.</p>
+
+      <div class="sg-actions">
+        {% if has_next %}<button type="submit" name="action" value="grade" class="us-btn us-btn-primary" onclick="this.form.then.value='next'">Noter et copie suivante {% icon "chevron-right" %}</button>{% endif %}
+        <button type="submit" name="action" value="grade" class="us-btn {% if has_next %}us-btn-ghost{% else %}us-btn-primary{% endif %}">Enregistrer la note</button>
+        <button type="submit" name="action" value="return" class="us-btn us-btn-ghost sg-return">Renvoyer à retravailler</button>
+      </div>
+      <input type="hidden" name="then" value="">
+    </form>
+    {% if submission.graded_at %}<p class="sg-note">Dernière correction le {{ submission.graded_at|date:"j F, H:i" }}{% if submission.graded_by %} par {{ submission.graded_by.get_full_name|default:submission.graded_by.username }}{% endif %}.</p>{% endif %}
+  </aside>
+</div>
+{% endblock %}
+
+{% block teacher_js %}
+<script>
+(() => {
+  const form = document.querySelector(".sg-form");
+  if (!form) return;
+  const input = form.querySelector("#score");
+  const bar = form.querySelector("[data-score-bar]");
+  const max = parseFloat(form.dataset.max) || 20;
+  const paint = () => {
+    const v = parseFloat((input.value || "").replace(",", "."));
+    const pct = isNaN(v) ? 0 : Math.max(0, Math.min(100, (v / max) * 100));
+    bar.style.width = pct + "%";
+    bar.dataset.low = pct < 50 ? "1" : "0";
+  };
+  input.addEventListener("input", paint);
+  paint();
+})();
+</script>
 {% endblock %}

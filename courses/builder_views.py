@@ -40,6 +40,10 @@ def _resource_open_url(resource):
     return ""
 
 
+_RES_ICON = {"pdf": "pdf", "video": "video", "link": "link", "document": "document",
+             "presentation": "presentation", "exercise": "exercise"}
+
+
 def _item_payload(obj, itype):
     if itype == "resource":
         open_url = _resource_open_url(obj)
@@ -48,6 +52,7 @@ def _item_payload(obj, itype):
             "id": obj.pk,
             "title": obj.title,
             "icon": obj.type_icon,
+            "icon_name": _RES_ICON.get(obj.resource_type, "document"),
             "meta": obj.get_resource_type_display(),
             "visible": obj.is_visible,
             "order": obj.order,
@@ -60,7 +65,8 @@ def _item_payload(obj, itype):
         "id": obj.pk,
         "title": obj.title,
         "icon": "🧠",
-        "meta": "Quiz",
+        "icon_name": "quiz",
+        "meta": "Quiz" + (f" · {obj.questions.count()} question{'s' if obj.questions.count() > 1 else ''}"),
         "visible": obj.is_published,
         "order": obj.order,
         "view_url": reverse("courses:back_quiz_detail", args=[obj.pk]),

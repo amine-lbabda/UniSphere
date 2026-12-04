@@ -1,149 +1,113 @@
-﻿{% extends "layouts/teacher.html" %}
-{% load static %}
+{% extends "layouts/teacher.html" %}
+{% load static unisphere %}
 {% block title %}{{ quiz.title }} — Quiz Center{% endblock %}
 {% block page_title %}{{ quiz.title }}{% endblock %}
 {% block page_sub %}{{ course.code }} · Quiz Center{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_quiz_preview' quiz.pk %}" class="btn btn-primary btn-sm">Aperçu étudiant</a>
-<a href="{% url 'courses:back_quizzes' %}" class="btn btn-ghost btn-sm">Centre de quiz</a>
+<a href="{% url 'courses:back_quiz_preview' quiz.pk %}" class="us-btn us-btn-ghost">{% icon "eye" %}Aperçu étudiant</a>
+<a href="{% url 'courses:back_question_create' quiz.pk %}" class="us-btn us-btn-primary">{% icon "plus" %}Question</a>
 {% endblock %}
 
 {% block teacher_css %}
-<link rel="stylesheet" href="{% static 'css/studio-quizzes.css' %}">
+<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/studio-library.css' %}"><link rel="stylesheet" href="{% static 'css/studio-grading.css' %}">
 {% endblock %}
 
 {% block content %}
 {% csrf_token %}
-<header class="qz-detail-hero reveal">
-  <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:flex-start;">
-    <div>
-      <p class="studio-eyebrow" style="margin:0;">🧠 Centre de quiz</p>
-      <h2>{{ quiz.title }}</h2>
-      <p style="margin:0;color:var(--studio-muted);">
-        {{ course.code }} — {{ course.title }}
-        · {{ quiz.duration_minutes }} min · seuil {{ quiz.passing_score }}%
-        {% if quiz.due_date %} · échéance {{ quiz.due_date|date:"d/m/Y H:i" }}{% endif %}
-      </p>
-    </div>
-    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
-      <span class="studio-state" data-state="{% if quiz.is_published %}published{% else %}draft{% endif %}" id="quiz-pub-state">
-        {% if quiz.is_published %}Publié{% else %}Brouillon{% endif %}
-      </span>
-      <button
-        type="button"
-        class="btn btn-sm btn-secondary"
-        data-toggle-publish="{% url 'courses:back_quiz_toggle_publish' quiz.pk %}"
-        id="quiz-pub-btn"
-      >
-        {% if quiz.is_published %}Dépublier{% else %}Publier{% endif %}
-      </button>
-      <a href="{% url 'courses:back_quiz_edit' quiz.pk %}" class="btn btn-sm btn-ghost">Modifier</a>
-      <a href="{% url 'courses:back_question_create' quiz.pk %}" class="btn btn-sm btn-primary">+ Question</a>
-    </div>
-  </div>
-  {% if quiz.description %}
-  <p style="margin:0.85rem 0 0;color:var(--studio-muted);">{{ quiz.description }}</p>
-  {% endif %}
-  <div class="qz-detail-kpis">
-    <div class="qz-detail-kpi"><span>Questions</span><strong>{{ quiz.q_count }}</strong></div>
-    <div class="qz-detail-kpi"><span>Tentatives</span><strong>{{ quiz.attempt_count }}</strong></div>
-    <div class="qz-detail-kpi">
-      <span>Score moyen</span>
-      <strong>
-        {% if avg_score %}
-          {% if total_points and avg_points != None %}
-            {{ avg_points }} / {{ total_points }}
-            <small style="display:block;font-size:0.75rem;color:var(--studio-muted);font-weight:600;">{{ avg_score }}%</small>
-          {% else %}
-            {{ avg_score }}%
-          {% endif %}
-        {% else %}—{% endif %}
-      </strong>
-    </div>
-    <div class="qz-detail-kpi"><span>Taux de réussite</span><strong>{% if pass_rate != None %}{{ pass_rate }}%{% else %}—{% endif %}</strong></div>
-  </div>
+<header class="sg-head">
+  <p class="sg-state-row">
+    <span class="us-book-state" data-state="{% if quiz.is_published %}published{% else %}draft{% endif %}" id="quiz-pub-state">{% if quiz.is_published %}Publié{% else %}Brouillon{% endif %}</span>
+    <button type="button" class="sl-btn sq-pub" data-toggle-publish="{% url 'courses:back_quiz_toggle_publish' quiz.pk %}" id="quiz-pub-btn">{% if quiz.is_published %}Dépublier{% else %}Publier{% endif %}</button>
+    <span>{{ quiz.duration_minutes }} min · seuil <b>{{ quiz.passing_score }} %</b></span>
+    {% if quiz.chapter %}<span>{{ quiz.chapter.title }}</span>{% endif %}
+    {% if quiz.due_date %}<span>Échéance <b>{{ quiz.due_date|date:"l j F, H:i" }}</b></span>{% endif %}
+    <a class="sq-edit" href="{% url 'courses:back_quiz_edit' quiz.pk %}">{% icon "edit" %}Paramètres</a>
+  </p>
+  {% if quiz.description %}<p class="sq-desc">{{ quiz.description }}</p>{% endif %}
+  <dl class="sg-stats">
+    <div><dt>Questions</dt><dd>{{ quiz.q_count }}</dd><small>{{ total_points }} point{{ total_points|pluralize }} au total</small></div>
+    <div><dt>Étudiants ayant réussi</dt><dd>{{ insights.passed_students }}<span>/{{ insights.enrolled }}</span></dd><small>{{ insights.students|length }} l’ont tenté</small></div>
+    <div><dt>Tentatives</dt><dd>{{ insights.attempt_count }}</dd></div>
+    <div><dt>Score moyen</dt><dd>{% if avg_score != None %}{{ avg_score|floatformat:"0" }}<span> %</span>{% else %}—{% endif %}</dd><small>{% if pass_rate != None %}{{ pass_rate|floatformat:"0" }} % des tentatives réussies{% else %}aucune tentative{% endif %}</small></div>
+  </dl>
 </header>
 
-<nav class="qz-tabs" aria-label="Sections du quiz">
-  <a class="qz-tab is-on" href="#questions" data-qz-tab="questions">Questions</a>
-  <a class="qz-tab" href="#results" data-qz-tab="results">Résultats</a>
-  <a class="qz-tab" href="{% url 'courses:back_quiz_preview' quiz.pk %}">Aperçu</a>
+<nav class="dp-chips sq-tabs" aria-label="Sections du quiz">
+  <a class="dp-chip is-on" href="#questions" data-qz-tab="questions">Questions</a>
+  <a class="dp-chip" href="#results" data-qz-tab="results">Résultats par étudiant</a>
 </nav>
 
-<section class="qz-panel reveal qz-section" id="questions">
-  <div style="display:flex;justify-content:space-between;gap:0.75rem;align-items:center;flex-wrap:wrap;">
-    <h3>Questions</h3>
-    <a href="{% url 'courses:back_question_create' quiz.pk %}" class="btn btn-sm btn-primary">+ Ajouter une question</a>
-  </div>
-  {% for q in quiz.questions.all %}
-  <article class="qz-question-card">
-    <div style="display:flex;justify-content:space-between;gap:0.75rem;align-items:flex-start;">
-      <h4>Q{{ forloop.counter }}. {{ q.text }} <span style="color:var(--studio-muted);font-weight:500;font-size:0.85rem;">({{ q.points }} pt{{ q.points|pluralize }})</span></h4>
-      <form method="post" action="{% url 'courses:back_question_delete' q.pk %}" data-confirm="Supprimer cette question ?">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
+<section class="qz-section" id="questions" aria-label="Questions">
+  {% if insights.hardest %}
+  <p class="sq-callout">{% icon "info" %}<span>La question {{ insights.hardest.index }}, <b>« {{ insights.hardest.obj.text|truncatechars:80 }} »</b> est la moins réussie : {{ insights.hardest.rate }} % de bonnes réponses.</span></p>
+  {% endif %}
+  {% for x in insights.questions %}
+  <article class="sq-question">
+    <header>
+      <span class="sq-num">Q{{ forloop.counter }}</span>
+      <h3>{{ x.obj.text }}</h3>
+      <span class="sq-pts">{{ x.obj.points }} pt{{ x.obj.points|pluralize }}</span>
+      <form method="post" action="{% url 'courses:back_question_delete' x.obj.pk %}" data-confirm="Supprimer cette question ?">
+        {% csrf_token %}<button type="submit" class="sl-btn sq-del" aria-label="Supprimer la question {{ forloop.counter }}">Supprimer</button>
       </form>
-    </div>
-    <ul class="qz-choices">
-      {% for c in q.choices.all %}
-      <li class="{% if c.is_correct %}is-correct{% endif %}">
-        {{ c.text }}{% if c.is_correct %} ✓{% endif %}
+    </header>
+    {% if x.no_correct %}<p class="sq-warn">Aucune bonne réponse n’est cochée : cette question ne peut rapporter aucun point.</p>{% endif %}
+    <ul class="sq-choices">
+      {% for c in x.choices %}
+      <li class="{% if c.obj.is_correct %}is-correct{% endif %}">
+        <span class="sq-choice-text">{% if c.obj.is_correct %}{% icon "result" %}<span class="us-sr">Bonne réponse : </span>{% endif %}{{ c.obj.text }}</span>
+        {% if insights.attempt_count %}
+        <span class="sq-choice-bar" aria-hidden="true"><i style="width:{{ c.pct }}%"></i></span>
+        <span class="sq-choice-n">{{ c.n }} · {{ c.pct }} %</span>
+        {% endif %}
       </li>
-      {% empty %}
-      <li style="color:var(--studio-muted);">Aucun choix</li>
-      {% endfor %}
+      {% empty %}<li class="sq-warn">Aucun choix.</li>{% endfor %}
     </ul>
+    <footer class="sq-q-foot">
+      {% if x.rate != None %}<span class="sq-rate" data-low="{% if x.rate < quiz.passing_score %}1{% else %}0{% endif %}">{{ x.rate }} % de bonnes réponses</span>{% if x.skipped %}<span>{{ x.skipped }} sans réponse</span>{% endif %}
+      {% else %}<span>Pas encore de tentative</span>{% endif %}
+    </footer>
   </article>
   {% empty %}
-  <div class="empty-state" style="padding:1.5rem 0;">
-    <div class="icon">❓</div>
-    <p><strong>Aucune question pour l’instant.</strong></p>
-    <p>Ajoutez des questions à choix multiples avant de publier ce quiz.</p>
-    <a href="{% url 'courses:back_question_create' quiz.pk %}" class="btn btn-primary" style="margin-top:0.75rem;">+ Ajouter une question</a>
-  </div>
+  {% url 'courses:back_question_create' quiz.pk as add_url %}
+  {% include "partials/components/empty_state.html" with icon="quiz" title="Aucune question pour l’instant" text="Ajoutez des questions à choix multiples avant de publier ce quiz." action_url=add_url action_label="Ajouter une question" %}
   {% endfor %}
 </section>
 
-<section class="qz-panel reveal qz-section" id="results" hidden>
-  <h3>Résultats · tentatives des étudiants</h3>
-  {% if attempts %}
-  <div class="table-wrap" style="box-shadow:none;border:0;padding:0;">
-    <table class="studio-table">
-      <thead>
-        <tr><th>Étudiant</th><th>Score</th><th>Résultat</th><th>Date</th></tr>
-      </thead>
-      <tbody>
-        {% for a in attempts %}
-        <tr>
-          <td>{{ a.student.get_full_name|default:a.student.username }}</td>
-          <td>{{ a.score }}%</td>
-          <td>
-            {% if a.passed %}
-            <span class="studio-state" data-state="published">Réussi</span>
-            {% else %}
-            <span class="studio-state" data-state="archived">Échoué</span>
-            {% endif %}
-          </td>
-          <td>{{ a.completed_at|date:"d/m/Y H:i" }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+<section class="qz-section" id="results" hidden aria-label="Résultats par étudiant">
+  {% if insights.students %}
+  <ul class="sg-copies sq-students">
+    {% for r in insights.students %}
+    <li>
+      <div class="sg-copy" data-state="{% if r.passed %}graded{% else %}returned{% endif %}">
+        <span class="sg-copy-ava" aria-hidden="true">{{ r.student.first_name|default:r.student.username|slice:":1"|upper }}{{ r.student.last_name|slice:":1"|upper }}</span>
+        <span class="sg-copy-main"><strong>{{ r.student.get_full_name|default:r.student.username }}</strong><small>{{ r.count }} tentative{{ r.count|pluralize }} · dernière le {{ r.last_at|date:"j M, H:i" }} ({{ r.last }} %)</small></span>
+        <span class="sq-trail" role="img" aria-label="Scores successifs : {{ r.scores|join:' %, ' }} %" style="--seuil: {{ quiz.passing_score }}%">{% for sc in r.scores %}<i style="--h: {{ sc }}%" data-ok="{% if sc >= quiz.passing_score %}1{% else %}0{% endif %}"></i>{% endfor %}</span>
+        <span class="sg-pill" data-state="{% if r.passed %}graded{% else %}returned{% endif %}">{% if r.passed %}Réussi{% else %}Pas encore réussi{% endif %}</span>
+        <span class="sg-grade"><b>{{ r.best }}</b><small> % max</small></span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
   {% else %}
-  <p class="studio-empty-inline">Aucune tentative. Publiez le quiz pour que les étudiants puissent le passer.</p>
+  <p class="sg-calm">{% icon "quiz" %} Aucune tentative{% if not quiz.is_published %} : publiez le quiz pour que la classe puisse le passer{% endif %}.</p>
+  {% endif %}
+  {% if insights.missing and quiz.is_published %}
+  <details class="sg-missing">
+    <summary>{{ insights.missing|length }} inscrit{{ insights.missing|length|pluralize }} n’{{ insights.missing|length|pluralize:"a,ont" }} pas encore tenté ce quiz</summary>
+    <p>{% for u in insights.missing %}{{ u.get_full_name|default:u.username }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+  </details>
   {% endif %}
 </section>
 
-<div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
-  <a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Module</a>
-  <a href="{% url 'courses:back_quiz_preview' quiz.pk %}" class="btn btn-secondary btn-sm">Aperçu étudiant</a>
-  <form method="post" action="{% url 'courses:back_quiz_delete' quiz.pk %}" data-confirm="Supprimer ce quiz et toutes ses questions ?">
-    {% csrf_token %}
-    <input type="hidden" name="next" value="list">
-    <button type="submit" class="btn btn-danger btn-sm">Supprimer le quiz</button>
-  </form>
-</div>
+<p class="sg-links">
+  <a href="{% url 'courses:back_course_detail' course.pk %}">{% icon "chevron-left" %}{{ course.code }} · {{ course.title }}</a> ·
+  <a href="{% url 'courses:back_quizzes' %}">Centre de quiz</a>
+</p>
+<form method="post" action="{% url 'courses:back_quiz_delete' quiz.pk %}" data-confirm="Supprimer ce quiz et toutes ses questions ?" class="sq-danger">
+  {% csrf_token %}<input type="hidden" name="next" value="list">
+  <button type="submit" class="sl-btn sq-del">Supprimer le quiz</button>
+</form>
 {% endblock %}
 
 {% block teacher_js %}
@@ -159,7 +123,7 @@
       if (!el) return;
       el.hidden = key !== name;
     });
-    tabs.forEach((t) => t.classList.toggle("is-on", t.dataset.qzTab === name));
+    tabs.forEach((t) => { const on = t.dataset.qzTab === name; t.classList.toggle("is-on", on); t.setAttribute("aria-current", on ? "true" : "false"); });
   }
   tabs.forEach((t) => t.addEventListener("click", (e) => {
     e.preventDefault();
