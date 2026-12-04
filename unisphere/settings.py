@@ -134,5 +134,7 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "UsersApp.Utilisateur"
+LOGIN_URL = "users:login"
+LOGOUT_URL = "events:liste"
 
 STATICFILES_DIRS = [BASE_DIR / "static"]

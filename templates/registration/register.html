@@ -1,15 +1,15 @@
 {% extends 'base.html' %}
 {% block title %}
-  Connexion
+  Créer un compte
 {% endblock %}
 {% block content %}
-  <h1>Connexion</h1>
+  <h1>Créer un compte</h1>
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
-    <button type="submit" class="btn btn-primary">Se connecter</button>
+    <button type="submit" class="btn btn-primary">S’inscrire</button>
   </form>
   <p>
-  Pas encore de compte ? <a href="{% url 'users:registration' %}">Créer un compte</a>
+    Vous avez déjà un compte ? <a href="{% url 'users:login' %}">Se connecter</a>
 </p>
 {% endblock %}

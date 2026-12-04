@@ -19,6 +19,9 @@ class ClubForm(forms.ModelForm):
             "membership_fee",
             "free_club",
         )
+        labels = {
+            "field_club": "Domaine du club",
+        }
 
 
 class BoardMemberForm(forms.ModelForm):
@@ -59,6 +62,7 @@ class ClubBoardFormSetMixin:
         return context
 
     def form_valid(self, form):
+        is_new_club = self.object is None
         board_formset = ClubBoardFormSet(
             self.request.POST,
             instance=form.instance,
@@ -72,5 +76,11 @@ class ClubBoardFormSetMixin:
             self.object = form.save()
             board_formset.instance = self.object
             board_formset.save()
+            if is_new_club:
+                ClubsMembersBoard.objects.update_or_create(
+                    club=self.object,
+                    member=self.request.user,
+                    defaults={"board_role": "chair"},
+                )
 
         return HttpResponseRedirect(self.get_success_url())

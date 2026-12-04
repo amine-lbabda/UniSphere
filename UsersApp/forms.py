@@ -6,4 +6,12 @@ from UsersApp.models import Utilisateur
 class RegistrationForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = Utilisateur
-        fields = ("first_name", "last_name", "email", "telephone", "role", "specialite")
+        fields = (
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "telephone",
+            "role",
+            "specialite",
+        )

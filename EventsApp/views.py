@@ -1,11 +1,13 @@
 from asgiref.sync import async_to_sync
 from django.conf import settings
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib import messages
+from django.db.models import BooleanField, Exists, OuterRef, Q, Value
 from django.http import (
     HttpRequest,
     JsonResponse,
 )
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.views import View
 from django.views.generic import (
@@ -17,10 +19,42 @@ from django.views.generic import (
 )
 from livekit import api
 
+from ClubsApp.models import ClubsMembersBoard
+
 from .forms import *
 
 
-class EventsCreateView(LoginRequiredMixin, EventParticipantFormSetMixin, CreateView):
+class ClubChairEventAccessMixin:
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_superuser:
+            return queryset
+        return queryset.filter(
+            club__clubsmembersboard__member_id=self.request.user.pk,
+            club__clubsmembersboard__board_role__iexact="chair",
+        ).distinct()
+
+
+class ClubChairRequiredMixin(UserPassesTestMixin):
+    def test_func(self):
+        return self.request.user.is_superuser or ClubsMembersBoard.objects.filter(
+            member_id=self.request.user.pk,
+            board_role__iexact="chair",
+        ).exists()
+
+
+class EventsCreateView(
+    LoginRequiredMixin,
+    ClubChairRequiredMixin,
+    ClubChairEventAccessMixin,
+    EventParticipantFormSetMixin,
+    CreateView,
+):
     model = Evenements
     form_class = EventsForm
     template_name = "Events/form.html"
@@ -44,8 +78,53 @@ class EventsViewList(ListView):
     template_name = "Events/list.html"
     context_object_name = "events"
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_authenticated:
+            can_manage = (
+                Value(True, output_field=BooleanField())
+                if self.request.user.is_superuser
+                else Exists(
+                    ClubsMembersBoard.objects.filter(
+                        club_id=OuterRef("club_id"),
+                        member_id=self.request.user.pk,
+                        board_role__iexact="chair",
+                    )
+                )
+            )
+            return queryset.annotate(
+                user_enrolled=Exists(
+                    Evenements.objects.filter(
+                        pk=OuterRef("pk"),
+                        participants__pk=self.request.user.pk,
+                    )
+                ),
+                can_manage=can_manage,
+            )
+        return queryset.annotate(
+            user_enrolled=Value(False, output_field=BooleanField()),
+            can_manage=Value(False, output_field=BooleanField()),
+        )
 
-class EventsUpdateView(LoginRequiredMixin, EventParticipantFormSetMixin, UpdateView):
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        context["can_create_event"] = user.is_authenticated and (
+            user.is_superuser
+            or ClubsMembersBoard.objects.filter(
+                member_id=user.pk,
+                board_role__iexact="chair",
+            ).exists()
+        )
+        return context
+
+
+class EventsUpdateView(
+    LoginRequiredMixin,
+    ClubChairEventAccessMixin,
+    EventParticipantFormSetMixin,
+    UpdateView,
+):
     model = Evenements
     form_class = EventsForm
     template_name = "Events/form.html"
@@ -53,11 +132,65 @@ class EventsUpdateView(LoginRequiredMixin, EventParticipantFormSetMixin, UpdateV
     success_url = reverse_lazy("events:liste")
 
 
-class EventsDeleteView(LoginRequiredMixin, DeleteView):
+class EventsDeleteView(LoginRequiredMixin, ClubChairEventAccessMixin, DeleteView):
     model = Evenements
     template_name = "Events/confirm_delete.html"
     context_object_name = "event"
     success_url = reverse_lazy("events:liste")
+
+
+class EventEnrollmentView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        event = get_object_or_404(Evenements, pk=pk)
+        if event.paid_event:
+            messages.warning(
+                request,
+                "L'inscription à cet événement payant n'est pas encore disponible.",
+            )
+        else:
+            event.participants.add(request.user)
+            messages.success(request, "Vous êtes inscrit à cet événement.")
+        return redirect("events:liste")
+
+
+class EventDiscussionView(LoginRequiredMixin, DetailView):
+    model = Evenements
+    template_name = "Events/discussion.html"
+    context_object_name = "event"
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_superuser:
+            return queryset
+        return queryset.filter(
+            Q(participants__pk=self.request.user.pk)
+            | Q(
+                club__clubsmembersboard__member_id=self.request.user.pk,
+                club__clubsmembersboard__board_role__iexact="chair",
+            )
+        ).distinct()
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.setdefault("form", DiscussionForm())
+        context["discussions"] = (
+            self.object.discussions.filter(parent__isnull=True)
+            .select_related("author")
+            .prefetch_related("replies__author")
+        )
+        return context
+
+    def post(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        form = DiscussionForm(request.POST)
+        if form.is_valid():
+            discussion = form.save(commit=False)
+            discussion.event = self.object
+            discussion.author = request.user
+            discussion.save()
+            messages.success(request, "Votre message a été publié.")
+            return redirect("events:discussion", pk=self.object.pk)
+        return self.render_to_response(self.get_context_data(form=form))
 
 
 class EventMeetingView(DetailView):

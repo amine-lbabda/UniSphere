@@ -3,7 +3,9 @@
 {% block content %}
   <div class="d-flex justify-content-between align-items-center mb-4">
     <h1>Événements</h1>
-    <a class="btn btn-primary" href="{% url 'events:create' %}">Ajouter un événement</a>
+    {% if can_create_event %}
+      <a class="btn btn-primary" href="{% url 'events:create' %}">Ajouter un événement</a>
+    {% endif %}
   </div>
   <section class="row g-3">
     {% for e in events %}
@@ -14,13 +16,36 @@
               <h2 class="h5 mb-1">{{ e.title }}</h2>
               <p class="mb-2">{{ e.description }}</p>
               <div class="d-flex flex-wrap gap-2">
+                <span class="badge text-bg-light border">
+                  {% if e.club %}{{ e.club.name }}{% else %}Club non attribué{% endif %}
+                </span>
                 <span class="badge text-bg-light border">{{ e.get_type_evenement_display }}</span>
                 <span class="badge text-bg-light border">{{ e.start_date }} - {{ e.end_date }}</span>
               </div>
             </div>
             <div class="d-flex gap-2 flex-shrink-0">
-              <a class="btn btn-sm btn-outline-primary" href="{% url 'events:update' e.pk %}">Modifier</a>
-              <a class="btn btn-sm btn-outline-danger" href="{% url 'events:delete' e.pk %}">Supprimer</a>
+              {% if e.can_manage %}
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'events:update' e.pk %}">Modifier</a>
+                <a class="btn btn-sm btn-outline-danger" href="{% url 'events:delete' e.pk %}">Supprimer</a>
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'events:discussion' e.pk %}">Discussion</a>
+                {% if e.user_enrolled and e.type_evenement == "online" and e.room_name %}
+                  <a class="btn btn-sm btn-primary" href="{% url 'events:meeting' e.pk %}">Accéder à la réunion</a>
+                {% endif %}
+              {% elif user.is_authenticated and e.user_enrolled %}
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'events:discussion' e.pk %}">Discussion</a>
+                {% if e.type_evenement == "online" and e.room_name %}
+                  <a class="btn btn-sm btn-primary" href="{% url 'events:meeting' e.pk %}">Accéder à la réunion</a>
+                {% endif %}
+              {% elif e.paid_event %}
+                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Paiement requis</span>
+              {% elif user.is_authenticated %}
+                <form method="post" action="{% url 'events:enroll' e.pk %}">
+                  {% csrf_token %}
+                  <button class="btn btn-sm btn-primary" type="submit">S’inscrire</button>
+                </form>
+              {% else %}
+                <a class="btn btn-sm btn-primary" href="{% url 'users:login' %}?next={{ request.get_full_path|urlencode }}">Se connecter pour s’inscrire</a>
+              {% endif %}
             </div>
           </div>
         </article>

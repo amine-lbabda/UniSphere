@@ -34,3 +34,6 @@ class Clubs(models.Model):
         super().clean()
         if self.free_club and self.membership_fee != 0:
             raise ValidationError("Cannot be a free and paid membership !")
+    def __str__(self):
+        return self.name
+    

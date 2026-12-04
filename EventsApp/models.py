@@ -9,6 +9,13 @@ from livekit.api import CreateRoomRequest
 
 
 class Evenements(models.Model):
+    club = models.ForeignKey(
+        "ClubsApp.Clubs",
+        on_delete=models.PROTECT,
+        null=True,
+        related_name="events",
+        verbose_name="Club organisateur",
+    )
     title = models.CharField(
         max_length=40,
         verbose_name="Titre",
@@ -41,8 +48,8 @@ class Evenements(models.Model):
     longitude = models.FloatField(default=0)
     online_link = models.URLField(default="")
     nbr_participants = models.IntegerField(default=1)
-    room_name = models.CharField(max_length=100,default="")
-    room_sid = models.CharField(max_length=100,default="")
+    room_name = models.CharField(max_length=100, default="")
+    room_sid = models.CharField(max_length=100, default="")
 
     def clean(self):
         super().clean()
@@ -78,3 +85,28 @@ class Evenements(models.Model):
             except api.ServerError as e:
                 print(e.code, e.message)
                 raise ValueError("Error in creation of the room !")
+
+
+class Discussions(models.Model):
+    event = models.ForeignKey(
+        "EventsApp.Evenements", on_delete=models.CASCADE, related_name="discussions"
+    )
+    author = models.ForeignKey(
+        "UsersApp.Utilisateur",
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="event_posts",
+    )
+    parent = models.ForeignKey(
+        "self", on_delete=models.CASCADE, null=True, blank=True, related_name="replies"
+    )
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        super().clean()
+        if self.parent_id and self.parent.event_id != self.event_id:
+            raise ValidationError(
+                "A reply must belong to the same event as its parent."
+            )

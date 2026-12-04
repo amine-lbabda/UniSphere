@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% block title %}Discussion - {{ event.title }}{% endblock %}
+{% block content %}
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <a href="{% url 'events:liste' %}" class="text-decoration-none">&larr; Événements</a>
+      <h1 class="h2 mt-2 mb-0">{{ event.title }} — Discussion</h1>
+    </div>
+  </div>
+
+  <section class="card shadow-sm mb-4">
+    <div class="card-body">
+      <form method="post">
+        {% csrf_token %}
+        <label class="form-label" for="{{ form.body.id_for_label }}">Votre message</label>
+        {{ form.body }}
+        {% for error in form.body.errors %}
+          <div class="text-danger small mt-1">{{ error }}</div>
+        {% endfor %}
+        <button class="btn btn-primary mt-3" type="submit">Envoyer</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="d-grid gap-3">
+    {% for discussion in discussions %}
+      <article class="card shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between gap-3 mb-2">
+            <strong>
+              {% if discussion.author %}
+                {{ discussion.author.get_full_name|default:discussion.author.username }}
+              {% else %}
+                Utilisateur supprimé
+              {% endif %}
+            </strong>
+            <time class="text-secondary small" datetime="{{ discussion.created_at|date:'c' }}">
+              {{ discussion.created_at|date:"d/m/Y H:i" }}
+            </time>
+          </div>
+          <p class="mb-0 text-break">{{ discussion.body|linebreaksbr }}</p>
+        </div>
+      </article>
+    {% empty %}
+      <div class="card shadow-sm">
+        <div class="card-body text-center text-secondary py-5">
+          Aucun message pour le moment. Lancez la discussion !
+        </div>
+      </div>
+    {% endfor %}
+  </section>
+{% endblock %}

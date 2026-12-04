@@ -5,15 +5,25 @@ from django.db import transaction
 from django.forms import formset_factory
 from django.http import HttpResponseRedirect
 
+from ClubsApp.models import Clubs
 from UsersApp.models import Utilisateur
 
-from .models import Evenements
+from .models import Discussions, Evenements
 
 
 class EventsForm(forms.ModelForm):
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if user and not user.is_superuser:
+            self.fields["club"].queryset = Clubs.objects.filter(
+                clubsmembersboard__member=user,
+                clubsmembersboard__board_role__iexact="chair",
+            ).distinct()
+
     class Meta:
         model = Evenements
         fields = (
+            "club",
             "title",
             "description",
             "start_date",
@@ -23,7 +33,7 @@ class EventsForm(forms.ModelForm):
             "longitude",
             "paid_event",
             "price_participation",
-            "nbr_participants"
+            "nbr_participants",
         )
         widgets: typing.ClassVar = {
             "start_date": forms.DateInput(
@@ -34,6 +44,21 @@ class EventsForm(forms.ModelForm):
             ),
             "latitude": forms.HiddenInput(),
             "longitude": forms.HiddenInput(),
+        }
+
+
+class DiscussionForm(forms.ModelForm):
+    class Meta:
+        model = Discussions
+        fields = ("body",)
+        widgets = {
+            "body": forms.Textarea(
+                attrs={
+                    "class": "form-control",
+                    "rows": 3,
+                    "placeholder": "Écrivez votre message…",
+                }
+            )
         }
 
 
