@@ -1,4 +1,5 @@
 {% extends "layouts/admin.html" %}
+{% load unisphere %}
 {% block title %}{{ quiz.title }} — Console{% endblock %}
 {% block page_title %}{{ quiz.title }}{% endblock %}
 {% block page_sub %}{{ course.code }} · {{ course.instructor.get_full_name|default:course.instructor.username }} · seuil {{ quiz.passing_score }}% · {% if quiz.is_published %}Publié{% else %}Brouillon{% endif %}{% endblock %}
@@ -40,7 +41,7 @@
 </div>
 {% else %}
 <div class="empty-state">
-  <div class="icon">❓</div>
+  <div class="icon">{% icon "quiz" %}</div>
   <p>Ajoutez des questions à choix multiples.</p>
 </div>
 {% endif %}

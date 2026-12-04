@@ -412,17 +412,6 @@ class Resource(models.Model):
         return PROGRAM_LABELS.get(self.target_level, self.target_level or "—")
 
     @property
-    def type_icon(self):
-        return {
-            self.ResourceType.PDF: "📄",
-            self.ResourceType.VIDEO: "🎬",
-            self.ResourceType.LINK: "🔗",
-            self.ResourceType.DOCUMENT: "📎",
-            self.ResourceType.PRESENTATION: "📊",
-            self.ResourceType.EXERCISE: "📝",
-        }.get(self.resource_type, "📁")
-
-    @property
     def is_scheduled_future(self):
         from django.utils import timezone
 

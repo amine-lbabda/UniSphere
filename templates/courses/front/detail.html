@@ -1,5 +1,5 @@
 {% extends layout|default:"base.html" %}
-{% load static %}
+{% load static unisphere %}
 {% block title %}{{ course.title }} — UniSphere{% endblock %}
 {% block page_title %}{{ course.code }}{% endblock %}
 {% block page_sub %}{{ course.title }}{% endblock %}
@@ -16,7 +16,7 @@
 {% block content %}
 {% if is_preview and preview_blocked %}
 <div class="preview-unavailable reveal-up">
-  <div class="icon" aria-hidden="true">🔒</div>
+  <div class="icon" aria-hidden="true">{% icon "shield" %}</div>
   <h2>Les étudiants ne peuvent pas ouvrir ce module</h2>
   <p>
     Statut : <strong>{{ course.get_status_display }}</strong>
@@ -163,7 +163,7 @@
 
         {% if not learning_path or not learning_path.has_content %}
         <div class="empty-state" style="margin:0;">
-          <div class="icon">📘</div>
+          <div class="icon">{% icon "book" %}</div>
           <p><strong>Ce cours n’a pas encore de contenu étudiable.</strong></p>
           <p>L’enseignant doit ajouter des chapitres / ressources et publier un quiz dans Academic Studio.</p>
         </div>
@@ -434,7 +434,7 @@
         <ul class="resource-list">
           {% for r in visible_resources %}
           <li class="resource-item">
-            <div class="resource-icon">{{ r.type_icon }}</div>
+            <div class="resource-icon">{% icon r.resource_type|resource_icon %}</div>
             <div style="flex:1;">
               <strong>{{ r.title }}</strong>
               <small>{{ r.get_resource_type_display }}</small>

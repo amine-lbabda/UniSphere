@@ -38,6 +38,7 @@ from .models import (
     teacher_can_teach_program,
 )
 from .programs import PROGRAM_DEFS, PROGRAM_LABELS, Filiere, dept_levels_by_category_id
+from .templatetags.unisphere import icon as _icon, resource_icon as _resource_icon
 from .roles import (
     get_profile,
     student_required,
@@ -1903,7 +1904,7 @@ def back_resource_create(request, course_pk):
                             "title": resource.title,
                             "type": resource.get_resource_type_display(),
                             "type_key": resource.resource_type,
-                            "icon": resource.type_icon,
+                            "icon": str(_icon(_resource_icon(resource.resource_type))),
                             "order": resource.order,
                             "chapter_id": resource.chapter_id,
                             "is_visible": resource.is_visible,

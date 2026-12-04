@@ -1,4 +1,5 @@
 {% extends layout|default:"layouts/preview_student.html" %}
+{% load unisphere %}
 {% block title %}Aperçu · {{ resource.title }} — UniSphere{% endblock %}
 {% block page_title %}{{ resource.title }}{% endblock %}
 {% block page_sub %}{{ course.code }} · aperçu de la ressource{% endblock %}
@@ -6,7 +7,7 @@
 {% block content %}
 {% if not student_sees %}
 <div class="preview-unavailable reveal-up" style="margin-bottom:1.25rem;">
-  <div class="icon" aria-hidden="true">👁</div>
+  <div class="icon" aria-hidden="true">{% icon "eye" %}</div>
   <h2>Aperçu enseignant</h2>
   <p>
     Les étudiants ne voient pas encore cette ressource. Module : <strong>{{ course.studio_state_label }}</strong>

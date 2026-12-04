@@ -1,7 +1,7 @@
 ﻿{% extends "layouts/teacher.html" %}
 {% load static unisphere %}
 {% block title %}{% if active_level %}{{ active_level }} — Modules{% else %}Mes classes{% endif %} — Academic Studio{% endblock %}
-{% block page_title %}{% if active_level %}🎓 {{ active_level }}{% else %}Mes classes{% endif %}{% endblock %}
+{% block page_title %}{% if active_level %}{{ active_level }}{% else %}Mes classes{% endif %}{% endblock %}
 {% block page_sub %}
 {% if active_level %}
 Vos modules en {{ active_level_label }}
@@ -57,7 +57,7 @@ Classes qui vous sont affectées par l’administration
   <p id="mc-class-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucune classe ne correspond à votre recherche.</p>
   {% else %}
   <div class="empty-state reveal">
-    <div class="icon">🎓</div>
+    <div class="icon">{% icon "folder" %}</div>
     <p><strong>Aucune classe affectée pour l’instant.</strong></p>
     <p>L’administration ne vous a encore affecté aucune classe.</p>
   </div>
@@ -74,7 +74,7 @@ Classes qui vous sont affectées par l’administration
   <div class="mc-class-banner">
     <div>
       <p class="mc-page-kicker">Espace de la classe</p>
-      <h2>🎓 {{ active_level }} — Mes modules</h2>
+      <h2>{{ active_level }} — Mes modules</h2>
       <p>{{ active_level_label }}</p>
     </div>
     <a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">← Retour à Mes classes</a>

@@ -266,7 +266,7 @@
           tr.dataset.resId = r.id;
           tr.innerHTML = `
             <td>${r.order}</td>
-            <td>${r.icon || ""} ${r.title}</td>
+            <td><span class="us-inline-ico">${r.icon || ""}</span>${r.title}</td>
             <td>${r.type}</td>
             <td><span class="chip">${r.target_level}</span></td>
             <td>
