@@ -1,4 +1,5 @@
 {% extends "layouts/admin.html" %}
+{% load unisphere %}
 {% block title %}Quiz — Academic Control Center{% endblock %}
 {% block page_title %}Quiz{% endblock %}
 {% block page_sub %}Tous les quiz, tous modules confondus{% endblock %}
@@ -21,7 +22,7 @@
   <article class="qz-card reveal" data-search="{{ q.title }} {{ q.course.code }} {{ q.course.instructor.get_full_name|default:q.course.instructor.username }}">
     <div class="qz-card-top">
       <div>
-        <h3><a href="{% url 'courses:admin_quiz_detail' q.pk %}">🧠 {{ q.title }}</a></h3>
+        <h3><a href="{% url 'courses:admin_quiz_detail' q.pk %}"><span class="us-inline-ico">{% icon "quiz" %}</span>{{ q.title }}</a></h3>
         <p class="qz-card-meta">
           {{ q.course.code }} · {{ q.course.title }}
           <br>Enseignant : {{ q.course.instructor.get_full_name|default:q.course.instructor.username }}
@@ -50,7 +51,7 @@
 <p id="qz-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucun quiz ne correspond à votre recherche.</p>
 {% else %}
 <div class="empty-state reveal">
-  <div class="icon">📝</div>
+  <div class="icon">{% icon "quiz" %}</div>
   <p><strong>Aucun quiz pour l’instant.</strong></p>
   <p>Créez un quiz pour n’importe quel module de la plateforme.</p>
   <a href="{% url 'courses:admin_quiz_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Nouveau quiz</a>

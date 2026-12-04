@@ -1,4 +1,5 @@
 {% extends "layouts/admin.html" %}
+{% load unisphere %}
 {% block title %}Inscriptions — Academic Control Center{% endblock %}
 {% block page_title %}Inscriptions{% endblock %}
 {% block page_sub %}Affectations étudiants ↔ modules{% endblock %}
@@ -28,7 +29,7 @@
 </div>
 {% else %}
 <div class="empty-state reveal">
-  <div class="icon">🔗</div>
+  <div class="icon">{% icon "enroll" %}</div>
   <p><strong>Aucune inscription pour l’instant.</strong></p>
   <p>Les étudiants apparaîtront ici dès leur inscription aux modules.</p>
 </div>

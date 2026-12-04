@@ -1,5 +1,5 @@
 {% extends "layouts/teacher.html" %}
-{% load static %}
+{% load static unisphere %}
 {% block title %}Modifier le chapitre — {{ chapter.title }}{% endblock %}
 {% block page_title %}Modifier le chapitre{% endblock %}
 {% block page_sub %}{{ course.code }} · {{ chapter.title }}{% endblock %}
@@ -59,7 +59,7 @@
         {% for r in resources %}
         <tr>
           <td>{{ r.order }}</td>
-          <td>{{ r.type_icon }} {{ r.title }}</td>
+          <td><span class="us-inline-ico">{% icon r.resource_type|resource_icon %}</span>{{ r.title }}</td>
           <td>{{ r.get_resource_type_display }}</td>
           <td>{{ r.visibility_label }}</td>
           <td class="actions">
@@ -78,7 +78,7 @@
   </div>
   {% else %}
   <div class="empty-state" style="margin:0.25rem 0 0;">
-    <div class="icon">📎</div>
+    <div class="icon">{% icon "document" %}</div>
     <p><strong>Aucune ressource liée.</strong></p>
     <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-primary btn-sm" style="margin-top:0.75rem;">+ Ajouter une ressource au chapitre</a>
   </div>

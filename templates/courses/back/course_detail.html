@@ -149,7 +149,7 @@
 
         <button type="submit" class="btn btn-sm {% if course.status == value %}btn-primary{% else %}btn-secondary{% endif %}" {% if course.status == value %}disabled{% endif %}>
 
-          {% if value == "draft" %}🟡{% elif value == "published" %}🟢{% else %}🔴{% endif %}
+          <span class="us-status-dot" data-status="{{ value }}" aria-hidden="true"></span>
 
           {{ label }}
 
@@ -319,7 +319,7 @@
 
         <td>{{ r.order }}</td>
 
-        <td>{{ r.type_icon }} {{ r.title }}</td>
+        <td><span class="us-inline-ico">{% icon r.resource_type|resource_icon %}</span>{{ r.title }}</td>
 
         <td>{% if r.chapter %}<a href="{% url 'courses:back_chapter_detail' r.chapter_id %}">{{ r.chapter.title }}</a>{% else %}<span class="help">Non classé</span>{% endif %}</td>
 
@@ -381,7 +381,7 @@
 
   <div class="empty-state" id="res-empty" style="margin:1rem 0;" {% if course.resources.all %}hidden{% endif %}>
 
-    <div class="icon">📎</div>
+    <div class="icon">{% icon "document" %}</div>
 
     <p><strong>Aucune ressource pour l’instant.</strong></p>
 
@@ -607,7 +607,7 @@
 
 <div class="empty-state">
 
-  <div class="icon">📝</div>
+  <div class="icon">{% icon "quiz" %}</div>
 
   <p><strong>Aucun quiz pour ce module.</strong></p>
 

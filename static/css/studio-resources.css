@@ -221,3 +221,8 @@
   border-color: rgba(148, 163, 184, 0.12);
   color: #e2e8f0;
 }
+
+.reslib-card-ico { display: grid; place-items: center; color: var(--us-ink); opacity: 0.75; }
+.reslib-card-ico .us-ico { width: 2.2rem; height: 2.2rem; stroke-width: 1.5; }
+.res-type-opt span { display: grid; place-items: center; color: var(--us-primary); }
+.res-type-opt span .us-ico { width: 1.4rem; height: 1.4rem; }

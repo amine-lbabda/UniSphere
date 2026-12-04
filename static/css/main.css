@@ -1459,3 +1459,16 @@ table.data-table {
 @media (max-width: 640px) {
   .nav-actions > span { display: none; }
 }
+
+/* ── Icônes du sprite (remplacent les emojis) ───────────────── */
+.us-ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.empty-state .icon { display: grid; place-items: center; color: var(--us-subtle, #94a3b8); }
+.empty-state .icon .us-ico { width: 2.4rem; height: 2.4rem; stroke-width: 1.5; }
+.resource-icon { color: var(--us-primary, #4f46e5); }
+.resource-icon .us-ico { width: 20px; height: 20px; }
+.us-inline-ico { display: inline-flex; vertical-align: -3px; margin-right: 0.4rem; color: var(--us-muted, #64748b); }
+.us-inline-ico .us-ico { width: 16px; height: 16px; }
+.us-status-dot { display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.15rem; border-radius: 50%; background: var(--us-subtle, #94a3b8); vertical-align: 1px; }
+.us-status-dot[data-status="draft"] { background: var(--us-warning, #b45309); }
+.us-status-dot[data-status="published"] { background: var(--us-success, #047857); }
+.us-status-dot[data-status="archived"] { background: var(--us-danger, #b91c1c); }

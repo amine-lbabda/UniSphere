@@ -1,4 +1,5 @@
 ﻿{% extends "layouts/teacher.html" %}
+{% load unisphere %}
 {% block title %}{{ title }} — Academic Studio{% endblock %}
 {% block page_title %}{{ title }}{% endblock %}
 {% block page_sub %}{% if mode == "create" %}Créer → organiser → prévisualiser → publier{% else %}Modifier · {{ course.code }}{% endif %}{% endblock %}
@@ -51,7 +52,7 @@
         {% if locked_level %}
         <input type="hidden" name="level" value="{{ locked_level }}">
         <p class="form-control" style="display:flex;align-items:center;gap:0.5rem;margin:0;">
-          <span aria-hidden="true">🎓</span>
+          {% icon "folder" %}
           <strong>{{ locked_level_label|default:locked_level }}</strong>
         </p>
         <p class="help">Fixée sur la classe ouverte. Attribuée par l’administration.</p>
