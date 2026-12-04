@@ -1063,12 +1063,10 @@ def student_charts(request):
 @login_required
 @student_required
 def student_results(request):
-    attempts = (
-        QuizAttempt.objects.filter(student=request.user)
-        .select_related("quiz", "quiz__course")
-        .order_by("-completed_at")
-    )
-    return render(request, "courses/student/results.html", {"attempts": attempts})
+    """Relevé de notes : quiz (historique des tentatives) et séries corrigées, par module."""
+    from .student_record import results_record
+
+    return render(request, "courses/student/results.html", results_record(request.user))
 
 
 # ─── Back Office (enseignants uniquement) ───────────────────

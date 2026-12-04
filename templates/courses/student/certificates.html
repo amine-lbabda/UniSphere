@@ -1,54 +1,65 @@
 {% extends "layouts/student.html" %}
-{% block title %}Certificats — UniSphere{% endblock %}
+{% load static unisphere %}
+{% block title %}Certificats — Digital Student Desk{% endblock %}
 {% block page_title %}Certificats{% endblock %}
-{% block page_sub %}Attestations de réussite de vos modules{% endblock %}
+{% block page_sub %}{{ certificates|length }} certificat{{ certificates|length|pluralize }} obtenu{{ certificates|length|pluralize }}{% if paths %} · {{ paths|length }} en route{% endif %}{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/desk-record.css' %}">{% endblock %}
 
 {% block content %}
-<section class="info-card reveal-up">
-  <h2 style="margin-top:0;">Vos certificats</h2>
+<section class="rc-wall" aria-labelledby="rc-wall-title">
+  <h2 class="dp-section-title" id="rc-wall-title">Le mur des certificats</h2>
   {% if certificates %}
-  <div class="table-wrap">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Module</th>
-          <th>Code vérification</th>
-          <th>Score moyen</th>
-          <th>Émis le</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for c in certificates %}
-        <tr>
-          <td>{{ c.course.code }} — {{ c.course.title }}</td>
-          <td><code>{{ c.code }}</code></td>
-          <td>{{ c.score_average }}%</td>
-          <td>{{ c.issued_at|date:"d/m/Y" }}</td>
-          <td><a class="desk-btn desk-btn-primary" href="{% url 'courses:student_certificate_detail' c.pk %}">Ouvrir</a></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <p>Aucun certificat pour le moment. Terminez un module (progression 100 %) pour en générer un automatiquement.</p>
-  {% endif %}
-</section>
-
-{% if recommendations %}
-<section class="info-card reveal-up" style="margin-top:1.25rem;">
-  <h3 style="margin-top:0;">Recommandés pour vous</h3>
-  <ul class="studio-attention-list" style="margin:0;">
-    {% for course in recommendations %}
-    <li>
-      <a href="{{ course.get_absolute_url }}">
-        <strong>{{ course.code }} — {{ course.title }}</strong>
-        <span>{{ course.get_level_display }}{% if course.category %} · {{ course.category.name }}{% endif %}</span>
+  <ul class="rc-frames" role="list">
+    {% for c in certificates %}
+    <li style="--i: {{ forloop.counter0 }}">
+      <a class="rc-frame" href="{% url 'courses:student_certificate_detail' c.pk %}" data-dept="{{ c.course|dept_slot }}"
+         aria-label="Certificat {{ c.course.code }} — {{ c.course.title }}, obtenu le {{ c.issued_at|date:'j F Y' }}. Ouvrir">
+        <span class="rc-nail" aria-hidden="true"></span>
+        <span class="rc-paper">
+          <span class="rc-kicker">Attestation de réussite</span>
+          <strong class="rc-title">{{ c.course.title }}</strong>
+          <span class="rc-code">{{ c.course.code }} · {{ c.course.level }}</span>
+          <span class="rc-seal" aria-hidden="true">{% icon "certificate" %}</span>
+          <span class="rc-date">{{ c.issued_at|date:"j F Y" }}</span>
+        </span>
       </a>
     </li>
     {% endfor %}
   </ul>
+  {% else %}
+  <div class="rc-empty-wall">
+    <span class="rc-frame is-empty" aria-hidden="true"><span class="rc-paper"></span></span>
+    <p>Aucun certificat pour l’instant. Le premier s’accrochera ici dès qu’un module sera entièrement accompli.</p>
+  </div>
+  {% endif %}
 </section>
-{% endif %}
+
+<section class="rc-paths" aria-labelledby="rc-paths-title">
+  <h2 class="dp-section-title" id="rc-paths-title">En route vers un certificat</h2>
+  <p class="dp-hint">Un certificat est délivré quand toutes les évaluations publiées du module sont réussies ou rendues et que tous ses documents ont été ouverts.</p>
+  {% if paths %}
+  <ul class="rc-path-list">
+    {% for p in paths %}
+    <li class="rc-path" data-dept="{{ p.course|dept_slot }}">
+      <span class="rc-ring" style="--p: {{ p.progress.percent }}" role="img" aria-label="{{ p.progress.percent }} % du module accompli"><b>{{ p.progress.percent }}<small>%</small></b></span>
+      <span class="rc-path-main">
+        <a href="{{ p.course.get_absolute_url }}"><strong>{{ p.course.code }} · {{ p.course.title }}</strong></a>
+        <small>Évaluations : {{ p.progress.quizzes_passed|add:p.progress.series_done }}/{{ p.progress.quiz_count|add:p.progress.series_count }} · documents : {{ p.progress.resources_opened }}/{{ p.progress.resource_count }}</small>
+        {% if p.missing %}<span class="rc-missing">{% for x in p.missing %}<span>{{ x }}</span>{% endfor %}</span>{% endif %}
+      </span>
+      <a class="us-btn us-btn-ghost rc-go" href="{{ p.course.get_absolute_url }}">{% if p.state == "todo" %}Commencer{% else %}Continuer{% endif %} {% icon "chevron-right" %}</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="cc-calm">Aucun module en cours avec des évaluations publiées.</p>
+  {% endif %}
+
+  {% if no_exam %}
+  <details class="rr-practice">
+    <summary>{{ no_exam|length }} module{{ no_exam|length|pluralize }} sans évaluation publiée <small>· pas encore de certificat possible</small></summary>
+    <ul class="rc-plain">{% for p in no_exam %}<li><a href="{{ p.course.get_absolute_url }}">{{ p.course.code }} · {{ p.course.title }}</a></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</section>
 {% endblock %}

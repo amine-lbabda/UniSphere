@@ -32,26 +32,22 @@ def _owned_course(request, pk):
 def student_certificates(request):
     # Les rappels d’échéance ne sont plus envoyés pendant une simple consultation :
     # commande `manage.py send_deadline_reminders` ou bouton du Studio.
-    certs = (
-        Certificate.objects.filter(student=request.user)
-        .select_related("course", "course__category")
-        .order_by("-issued_at")
-    )
     # Opportunistic issue for completed enrolled courses
     for enr in Enrollment.objects.filter(student=request.user).select_related("course"):
         prog = _module_progress(request.user, enr.course)
         maybe_issue_certificate(request.user, enr.course, prog)
 
-    certs = (
-        Certificate.objects.filter(student=request.user)
-        .select_related("course", "course__category")
-        .order_by("-issued_at")
-    )
+    from .student_record import certificate_paths
+
+    certs, paths = certificate_paths(request.user)
+    certs = sorted(certs, key=lambda c: c.issued_at, reverse=True)
     return render(
         request,
         "courses/student/certificates.html",
         {
             "certificates": certs,
+            "paths": [p for p in paths if p["state"] != "none"],
+            "no_exam": [p for p in paths if p["state"] == "none"],
             "recommendations": recommend_courses(request.user, limit=4),
             "unread_notifications": _unread_count(request.user),
         },
