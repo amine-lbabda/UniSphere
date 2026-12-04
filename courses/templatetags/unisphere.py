@@ -95,9 +95,32 @@ _NOTE_ICONS = {
     "result": "result",
     "milestone": "milestone",
     "announcement": "announcement",
+    "message": "chat",
 }
 
 
 @register.filter
 def note_icon(kind):
     return _NOTE_ICONS.get(kind or "", "info")
+
+
+@register.filter
+def seconds_clock(value):
+    """82 → « 1:22 » (durée d’un message vocal)."""
+    try:
+        total = int(value)
+    except (TypeError, ValueError):
+        return "—"
+    return f"{total // 60}:{total % 60:02d}"
+
+
+_FILE_ICONS = {
+    "pdf": "pdf", "ppt": "presentation", "pptx": "presentation", "odp": "presentation", "key": "presentation",
+    "mp4": "video", "mov": "video", "webm": "video",
+    "py": "exercise", "ipynb": "exercise", "java": "exercise", "c": "exercise", "cpp": "exercise", "sql": "exercise",
+}
+
+
+@register.filter
+def file_icon(ext):
+    return _FILE_ICONS.get((ext or "").lower(), "document")

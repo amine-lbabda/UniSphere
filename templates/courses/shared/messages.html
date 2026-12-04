@@ -1,0 +1,176 @@
+{% extends layout %}
+{% load static unisphere %}
+{% block title %}Messages — UniSphere{% endblock %}
+{% block page_title %}Messages{% endblock %}
+{% block page_sub %}{% if role == "student" %}Échangez avec vos enseignants{% else %}Les questions de vos étudiants{% endif %}{% if unread_total %} · {{ unread_total }} non lu{{ unread_total|pluralize }}{% endif %}{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/messaging.css' %}">{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'js/messaging.js' %}" defer></script>{% endblock %}
+
+{% block content %}
+<div class="ms-app{% if other %} has-thread{% endif %}" data-ms-app{% if poll_url %} data-poll-url="{{ poll_url }}" data-last-id="{{ last_id }}"{% endif %}>
+
+  {# ─── Discussions ─── #}
+  <aside class="ms-list" aria-label="Discussions">
+    <header class="ms-list-head">
+      <h2>Discussions</h2>
+      {% if unread_total %}<span class="ms-count" aria-label="{{ unread_total }} non lus">{{ unread_total }}</span>{% endif %}
+    </header>
+    {% if rows or starters %}
+    <label class="ms-search">
+      {% icon "search" %}
+      <span class="us-sr">Rechercher une personne</span>
+      <input type="search" placeholder="Rechercher…" data-ms-filter autocomplete="off">
+    </label>
+    {% endif %}
+
+    {% if rows %}
+    <ul class="ms-convs" role="list">
+      {% for r in rows %}
+      <li data-ms-name="{{ r.person.name|lower }}">
+        <a class="ms-conv{% if conv and r.conv.pk == conv.pk %} is-active{% endif %}{% if r.unread %} is-unread{% endif %}" href="{{ r.url }}"{% if conv and r.conv.pk == conv.pk %} aria-current="page"{% endif %}>
+          <span class="ms-avatar" aria-hidden="true">{% if r.person.photo_url %}<img src="{{ r.person.photo_url }}" alt="">{% else %}{{ r.person.initials }}{% endif %}</span>
+          <span class="ms-conv-main">
+            <span class="ms-conv-top"><strong>{{ r.person.name }}</strong>{% if r.last %}<time datetime="{{ r.last.created_at|date:'c' }}">{{ r.last.created_at|date:"j M" }}</time>{% endif %}</span>
+            <span class="ms-conv-preview">{% if r.mine_last %}Vous : {% endif %}{{ r.preview|truncatechars:60|default:"Nouvelle conversation" }}</span>
+          </span>
+          {% if r.unread %}<span class="ms-badge">{{ r.unread }}<span class="us-sr"> non lu{{ r.unread|pluralize }}</span></span>{% endif %}
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if starters %}
+    <p class="ms-list-label">{% if rows %}Écrire à un autre enseignant{% else %}Vos enseignants{% endif %}</p>
+    <ul class="ms-convs is-starters" role="list">
+      {% for s in starters %}
+      <li data-ms-name="{{ s.person.name|lower }}">
+        <a class="ms-conv{% if other and not conv and other.pk == s.person.pk %} is-active{% endif %}" href="{{ s.url }}">
+          <span class="ms-avatar is-soft" aria-hidden="true">{% if s.person.photo_url %}<img src="{{ s.person.photo_url }}" alt="">{% else %}{{ s.person.initials }}{% endif %}</span>
+          <span class="ms-conv-main">
+            <span class="ms-conv-top"><strong>{{ s.person.name }}</strong></span>
+            <span class="ms-conv-preview">{{ s.subtitle }}</span>
+          </span>
+          <span class="ms-start">{% icon "chat" %}<span class="us-sr">Écrire</span></span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if not rows and not starters %}
+    <div class="ms-list-empty">
+      {% icon "chat" %}
+      {% if role == "teacher" %}
+      <p><strong>Aucune conversation</strong>Vos étudiants peuvent vous écrire depuis leur page « Mes enseignants ».</p>
+      {% else %}
+      <p><strong>Personne à contacter pour l’instant</strong>Vos enseignants apparaîtront ici dès qu’un module de votre classe sera publié.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+    <p class="ms-list-empty is-filter" data-ms-filter-empty hidden>Aucun nom ne correspond.</p>
+  </aside>
+
+  {# ─── Fil de la conversation ─── #}
+  <section class="ms-thread" aria-label="{% if other %}Conversation avec {{ panel.person.name }}{% else %}Conversation{% endif %}">
+    {% if other %}
+    <header class="ms-thread-head">
+      <a class="ms-back" href="{% url 'courses:messages_inbox' %}?liste" aria-label="Retour aux discussions">{% icon "chevron-left" %}</a>
+      <span class="ms-avatar" aria-hidden="true">{% if panel.person.photo_url %}<img src="{{ panel.person.photo_url }}" alt="">{% else %}{{ panel.person.initials }}{% endif %}</span>
+      <div class="ms-thread-id">
+        <h2>{{ panel.person.name }}</h2>
+        <p>{{ panel.role_label }}{% if panel.subtitle %} · {{ panel.subtitle }}{% endif %}</p>
+      </div>
+      <button type="button" class="ms-icon-btn ms-info-toggle" data-ms-info-toggle aria-expanded="false" aria-controls="ms-info" aria-label="Infos du contact">{% icon "info" %}</button>
+    </header>
+
+    <ol class="ms-messages" data-ms-messages aria-live="polite" aria-relevant="additions">
+      {% for m in thread %}{% include "partials/messages/message.html" with m=m %}{% empty %}
+      <li class="ms-hello">
+        <span class="ms-hello-ico" aria-hidden="true">{% icon "chat" %}</span>
+        <p><strong>Votre premier message à {{ panel.person.name }}</strong>Posez votre question, joignez un PDF, une présentation, une série d’exercices ou enregistrez un message vocal.</p>
+      </li>
+      {% endfor %}
+    </ol>
+
+    {% if can_send %}
+    <form class="ms-composer" method="post" action="{{ send_url }}" enctype="multipart/form-data" data-ms-composer>
+      {% csrf_token %}
+      <div class="ms-attached" data-ms-attached hidden></div>
+      <div class="ms-rec" data-ms-rec hidden>
+        <span class="ms-rec-dot" aria-hidden="true"></span>
+        <span class="ms-rec-label">Enregistrement</span>
+        <span class="ms-rec-time" data-ms-rec-time>0:00</span>
+        <button type="button" class="ms-rec-cancel" data-ms-rec-cancel>Annuler</button>
+        <button type="button" class="ms-rec-stop" data-ms-rec-stop>{% icon "stop" %}Terminer</button>
+      </div>
+      <div class="ms-compose-row">
+        <label class="ms-icon-btn ms-attach" title="Joindre un fichier (max. {{ max_mb }} Mo)">
+          {% icon "attach" %}
+          <span class="us-sr">Joindre un fichier</span>
+          <input type="file" name="attachment" accept="{{ accept }}" class="ms-file-input" data-ms-file>
+        </label>
+        <label class="us-sr" for="ms-body">Votre message</label>
+        <textarea id="ms-body" name="body" rows="1" maxlength="4000" placeholder="Écrire un message…" data-ms-body></textarea>
+        <button type="button" class="ms-icon-btn ms-mic" data-ms-mic aria-label="Enregistrer un message vocal" hidden>{% icon "mic" %}</button>
+        <button type="submit" class="ms-send" aria-label="Envoyer">{% icon "send" %}</button>
+      </div>
+      <input type="hidden" name="voice" value="0" data-ms-voice>
+      <input type="hidden" name="duration" value="" data-ms-duration>
+      <p class="ms-error" data-ms-error role="alert" hidden></p>
+    </form>
+    {% else %}
+    <p class="ms-readonly">Cet enseignant n’enseigne plus dans votre classe : la conversation reste lisible mais vous ne pouvez plus y répondre.</p>
+    {% endif %}
+
+    {% else %}
+    <div class="ms-pick">
+      <span class="ms-pick-ico" aria-hidden="true">{% icon "chat" %}</span>
+      <h2>{% if role == "student" %}Écrivez à vos enseignants{% else %}Vos conversations{% endif %}</h2>
+      <p>{% if role == "student" %}Choisissez un enseignant à gauche : questions, fichiers, séries d’exercices et messages vocaux passent par ici.{% else %}Choisissez une conversation à gauche pour lire et répondre.{% endif %}</p>
+    </div>
+    {% endif %}
+  </section>
+
+  {# ─── Fiche du contact ─── #}
+  {% if panel %}
+  <aside class="ms-info" id="ms-info" aria-label="Fiche de {{ panel.person.name }}">
+    <div class="ms-info-card">
+      <span class="ms-avatar is-big" aria-hidden="true">{% if panel.person.photo_url %}<img src="{{ panel.person.photo_url }}" alt="">{% else %}{{ panel.person.initials }}{% endif %}</span>
+      <h3>{{ panel.person.name }}</h3>
+      <p>{{ panel.role_label }}{% if panel.level_label %} · {{ panel.level_label }}{% endif %}</p>
+      {% if panel.email %}<a class="ms-pill" href="mailto:{{ panel.email }}">{% icon "announcement" %}E-mail</a>{% endif %}
+    </div>
+
+    <section class="ms-info-sec">
+      <h3>{% if role == "student" %}Enseigne{% else %}Suit vos modules{% endif %}</h3>
+      {% if panel.modules %}
+      <ul class="ms-mods" role="list">
+        {% for c in panel.modules %}
+        <li><a href="{% if role == 'student' %}{{ c.get_absolute_url }}{% else %}{% url 'courses:back_course_detail' c.pk %}{% endif %}"><b>{{ c.code }}</b>{{ c.title }}</a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="ms-calm">{% if role == "student" %}Affecté à votre classe, sans module publié pour l’instant.{% else %}Inscrit à aucun de vos modules.{% endif %}</p>
+      {% endif %}
+    </section>
+
+    <section class="ms-info-sec">
+      <h3>Fichiers partagés</h3>
+      {% if shared %}
+      <ul class="ms-shared" role="list">
+        {% for m in shared %}
+        <li><a href="{{ m.file_url }}" target="_blank" rel="noopener" data-ext="{{ m.extension }}">
+          <span class="ms-file-ico is-small" aria-hidden="true">{% if m.kind == "voice" %}{% icon "mic" %}{% else %}{% icon m.extension|file_icon %}{% endif %}</span>
+          <span><strong>{% if m.kind == "voice" %}Message vocal{% else %}{{ m.attachment_name }}{% endif %}</strong><small>{{ m.created_at|date:"j M" }} · {{ m.attachment_size|filesizeformat }}</small></span>
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="ms-calm">Les fichiers échangés apparaîtront ici.</p>
+      {% endif %}
+    </section>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

@@ -822,6 +822,7 @@ def infer_notification_kind(title="", level="", link=""):
         (("rendu reçu", "série"), "exercise"),
         (("nouveau module", "module affecté"), "module"),
         (("bienvenue",), "announcement"),
+        (("nouveau message",), "message"),
     ]
     for prefixes, kind in rules:
         if t.startswith(prefixes):
@@ -847,6 +848,7 @@ class Notification(models.Model):
         RESULT = "result", "Résultat"
         MILESTONE = "milestone", "Jalon"
         ANNOUNCEMENT = "announcement", "Annonce"
+        MESSAGE = "message", "Message"
         INFO = "info", "Information"
 
     kind = models.CharField(
@@ -923,6 +925,85 @@ class TeacherProgramAssignment(models.Model):
     @property
     def program_label(self):
         return PROGRAM_LABELS.get(self.program_code, self.program_code)
+
+
+class Conversation(models.Model):
+    """Fil de messages privé entre un étudiant et l’un de ses enseignants."""
+
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="student_conversations", verbose_name="Étudiant",
+    )
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="teacher_conversations", verbose_name="Enseignant",
+    )
+    student_last_read = models.DateTimeField("Lu par l’étudiant", null=True, blank=True)
+    teacher_last_read = models.DateTimeField("Lu par l’enseignant", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_message_at = models.DateTimeField("Dernier message", null=True, blank=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Conversation"
+        verbose_name_plural = "Conversations"
+        constraints = [
+            models.UniqueConstraint(fields=["student", "teacher"], name="unique_student_teacher_conversation"),
+        ]
+        ordering = ["-last_message_at", "-created_at"]
+
+    def __str__(self):
+        return f"{self.student} ↔ {self.teacher}"
+
+    def other(self, user):
+        return self.teacher if user.pk == self.student_id else self.student
+
+    def last_read_for(self, user):
+        return self.student_last_read if user.pk == self.student_id else self.teacher_last_read
+
+    def mark_read(self, user, when):
+        field = "student_last_read" if user.pk == self.student_id else "teacher_last_read"
+        setattr(self, field, when)
+        Conversation.objects.filter(pk=self.pk).update(**{field: when})
+
+
+def message_upload_to(instance, filename):
+    return f"messages/{instance.conversation_id}/{filename}"
+
+
+class Message(models.Model):
+    class Kind(models.TextChoices):
+        TEXT = "text", "Texte"
+        FILE = "file", "Fichier"
+        IMAGE = "image", "Image"
+        VOICE = "voice", "Message vocal"
+
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="messages", verbose_name="Conversation",
+    )
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="sent_messages", verbose_name="Auteur",
+    )
+    kind = models.CharField("Type", max_length=10, choices=Kind.choices, default=Kind.TEXT)
+    body = models.TextField("Message", blank=True)
+    attachment = models.FileField("Pièce jointe", upload_to=message_upload_to, blank=True)
+    attachment_name = models.CharField("Nom du fichier", max_length=255, blank=True)
+    attachment_size = models.PositiveIntegerField("Taille (octets)", default=0)
+    duration_seconds = models.PositiveIntegerField("Durée (vocal)", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Message"
+        verbose_name_plural = "Messages"
+        ordering = ["created_at", "pk"]
+
+    def __str__(self):
+        return f"{self.sender} · {self.get_kind_display()} · {self.created_at:%d/%m %H:%M}"
+
+    @property
+    def extension(self):
+        name = self.attachment_name or ""
+        return name.rsplit(".", 1)[-1].lower() if "." in name else ""
 
 
 def teacher_assigned_program_codes(user):

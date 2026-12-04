@@ -6,6 +6,7 @@ from . import (
     builder_views,
     exercise_views,
     library_views,
+    messaging,
     smart_views,
     views,
 )
@@ -39,6 +40,14 @@ urlpatterns = [
         views.front_notifications_read_all,
         name="front_notifications_read_all",
     ),
+    # Messagerie étudiant ↔ enseignant
+    path("messages/", messaging.messages_inbox, name="messages_inbox"),
+    path("messages/<int:pk>/", messaging.messages_thread, name="messages_thread"),
+    path("messages/<int:pk>/envoyer/", messaging.messages_send, name="messages_send"),
+    path("messages/<int:pk>/nouveaux/", messaging.messages_poll, name="messages_poll"),
+    path("messages/enseignant/<int:teacher_pk>/", messaging.messages_with_teacher, name="messages_with_teacher"),
+    path("messages/enseignant/<int:teacher_pk>/envoyer/", messaging.messages_start, name="messages_start"),
+    path("messages/piece/<int:pk>/", messaging.message_attachment, name="message_attachment"),
     # Étudiant
     path("etudiant/", views.student_dashboard, name="student_dashboard"),
     path("etudiant/dashboard/", views.student_charts, name="student_charts"),
