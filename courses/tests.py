@@ -876,3 +876,79 @@ class ControlRoomTests(BaseFixture):
         resp = self.client.get(reverse("courses:admin_users") + "?statut=inactif")
         self.assertEqual([u.username for u in resp.context["users"]], ["student_2a"])
         self.assertEqual(resp.context["inactive_count"], 1)
+
+
+class StudentRecordTests(BaseFixture):
+    """Résultats (relevé de notes) et certificats : données réelles uniquement."""
+
+    def setUp(self):
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
+        self.doc = Resource.objects.create(course=self.course_1a, chapter=self.ch, title="Cours",
+                                           resource_type="link", url="https://example.com/c")
+        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.ch, title="QCM",
+                                        is_published=True, passing_score=60)
+        self.series = ExerciseSeries.objects.create(course=self.course_1a, chapter=self.ch, title="TP1",
+                                                    is_published=True, max_score=20)
+        self.client.force_login(self.student_1a)
+
+    def _record(self):
+        resp = self.client.get(reverse("courses:student_results"))
+        self.assertEqual(resp.status_code, 200)
+        return resp
+
+    def test_empty_states_are_honest(self):
+        resp = self._record()
+        m = resp.context["modules"][0]
+        self.assertEqual(m["quizzes"][0]["state"], "todo")
+        self.assertEqual(m["series"][0]["state"], "todo")
+        self.assertIsNone(resp.context["summary"]["best_avg"])
+        self.assertEqual(resp.context["history"], [])
+
+    def test_attempt_trail_and_grade(self):
+        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=40, passed=False)
+        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=80, passed=True)
+        ExerciseSubmission.objects.create(series=self.series, student=self.student_1a,
+                                          status=ExerciseSubmission.Status.GRADED, score=15,
+                                          teacher_feedback="Bien", submitted_at=timezone.now(),
+                                          graded_at=timezone.now())
+        resp = self._record()
+        q = resp.context["modules"][0]["quizzes"][0]
+        self.assertEqual((q["state"], q["best"], q["count"]), ("passed", 80, 2))
+        self.assertEqual([t["score"] for t in q["trail"]], [40, 80])
+        s = resp.context["modules"][0]["series"][0]
+        self.assertEqual((s["state"], s["percent"]), ("graded", 75))
+        self.assertEqual(resp.context["summary"]["series_avg"], 75)
+        self.assertEqual(len(resp.context["history"]), 3)
+        self.assertContains(resp, "Bien")
+
+    def test_practice_quiz_kept_out_of_official_record(self):
+        p = Quiz.objects.create(course=self.course_1a, title="Entraînement", is_published=True,
+                                is_practice=True, created_by=self.student_1a)
+        QuizAttempt.objects.create(quiz=p, student=self.student_1a, score=100, passed=True)
+        resp = self._record()
+        m = resp.context["modules"][0]
+        self.assertEqual([q["obj"].pk for q in m["practice"]], [p.pk])
+        self.assertEqual(resp.context["summary"]["quiz_passed"], 0)
+
+    def test_certificate_path_lists_what_is_missing(self):
+        resp = self.client.get(reverse("courses:student_certificates"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(list(resp.context["certificates"]), [])
+        path = resp.context["paths"][0]
+        self.assertEqual(path["missing"], ["1 quiz à réussir", "1 série à rendre", "1 document à ouvrir"])
+
+    def test_certificate_issued_only_when_complete(self):
+        ResourceView.objects.create(student=self.student_1a, resource=self.doc)
+        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=90, passed=True)
+        ExerciseSubmission.objects.create(series=self.series, student=self.student_1a,
+                                          status=ExerciseSubmission.Status.SUBMITTED, submitted_at=timezone.now())
+        resp = self.client.get(reverse("courses:student_certificates"))
+        certs = list(resp.context["certificates"])
+        self.assertEqual(len(certs), 1)
+        self.assertEqual(resp.context["paths"], [])
+        detail = self.client.get(reverse("courses:student_certificate_detail", args=[certs[0].pk]))
+        self.assertContains(detail, certs[0].code)
+        self.client.force_login(self.student_2a)
+        other = self.client.get(reverse("courses:student_certificate_detail", args=[certs[0].pk]))
+        self.assertEqual(other.status_code, 404)

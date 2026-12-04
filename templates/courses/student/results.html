@@ -1,35 +1,93 @@
 {% extends "layouts/student.html" %}
-{% block title %}Résultats — UniSphere{% endblock %}
-{% block page_title %}Progression{% endblock %}
-{% block page_sub %}Historique de vos tentatives quiz{% endblock %}
+{% load static unisphere %}
+{% block title %}Résultats — Digital Student Desk{% endblock %}
+{% block page_title %}Résultats{% endblock %}
+{% block page_sub %}Votre relevé de notes · quiz et séries de vos modules{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/desk-record.css' %}">{% endblock %}
 
 {% block content %}
-<div class="academic-page">
-  <div class="academic-page-head reveal-up">
-    <div>
-      <h2>Mes résultats</h2>
-      <p>Scores enregistrés sur vos évaluations.</p>
-    </div>
-    <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">← Mon bureau</a>
+{% if modules %}
+<dl class="rr-summary">
+  <div><dt>Quiz réussis</dt><dd>{{ summary.quiz_passed }}<span>/{{ summary.quiz_total }}</span></dd><small>{{ summary.quiz_attempted }} tenté{{ summary.quiz_attempted|pluralize }}{% if summary.to_retry %} · {{ summary.to_retry }} à retenter{% endif %}</small></div>
+  <div><dt>Meilleurs scores</dt><dd>{% if summary.best_avg != None %}{{ summary.best_avg }}<span> %</span>{% else %}—{% endif %}</dd><small>{% if summary.best_avg != None %}moyenne de vos meilleures tentatives{% else %}aucun quiz officiel passé{% endif %}</small></div>
+  <div><dt>Séries notées</dt><dd>{{ summary.series_graded }}</dd><small>{% if summary.series_avg != None %}moyenne {{ summary.series_avg }} % de la note maximale{% else %}aucune note reçue{% endif %}</small></div>
+  <div><dt>Certificats</dt><dd>{{ summary.certificates }}</dd><small><a href="{% url 'courses:student_certificates' %}">voir le mur des certificats</a></small></div>
+</dl>
+
+<div class="rr-layout">
+  <div class="rr-main">
+    <nav class="dp-chips rr-filter" data-rr-filter aria-label="Filtrer le relevé">
+      <button type="button" class="dp-chip is-on" data-filter="" aria-pressed="true">Tout</button>
+      <button type="button" class="dp-chip" data-filter="failed" aria-pressed="false">À retenter</button>
+      <button type="button" class="dp-chip" data-filter="todo" aria-pressed="false">À faire</button>
+      <button type="button" class="dp-chip" data-filter="done" aria-pressed="false">Réussi ou noté</button>
+    </nav>
+
+    {% for m in modules %}
+    <section class="rr-module" data-dept="{{ m.course|dept_slot }}" aria-labelledby="rr-m-{{ m.course.pk }}">
+      <header class="rr-module-head">
+        <span class="rr-spine" aria-hidden="true"></span>
+        <div class="rr-module-id">
+          <span class="rr-code">{{ m.course.code }} · {{ m.course.level }}</span>
+          <h2 id="rr-m-{{ m.course.pk }}"><a href="{{ m.course.get_absolute_url }}">{{ m.course.title }}</a></h2>
+        </div>
+        <p class="rr-module-facts">
+          {% if m.quizzes %}<span><b>{{ m.quiz_passed }}/{{ m.quizzes|length }}</b> quiz réussi{{ m.quizzes|length|pluralize }}</span>{% endif %}
+          {% if m.series %}<span><b>{{ m.series_done }}/{{ m.series|length }}</b> série{{ m.series|length|pluralize }} rendue{{ m.series|length|pluralize }}</span>{% endif %}
+          {% if m.series_avg != None %}<span>notes <b>{{ m.series_avg }} %</b></span>{% endif %}
+        </p>
+        {% if m.certificate %}<a class="rr-seal" href="{% url 'courses:student_certificate_detail' m.certificate.pk %}" title="Certificat obtenu le {{ m.certificate.issued_at|date:'j F Y' }}">{% icon "certificate" %}<span>Certifié</span></a>{% endif %}
+      </header>
+
+      <ul class="rr-lines">
+        {% for q in m.quizzes %}{% include "partials/record/quiz_line.html" with q=q %}{% endfor %}
+        {% for s in m.series %}
+        <li class="rr-line" data-kind="series" data-state="{{ s.state }}" data-group="{% if s.state == 'graded' %}done{% elif s.state == 'returned' %}failed{% elif s.state == 'todo' or s.state == 'draft' or s.state == 'missed' %}todo{% else %}wait{% endif %}">
+          <span class="rr-glyph" aria-hidden="true">{% icon "exercise" %}</span>
+          <span class="rr-main-cell">
+            <a href="{{ s.url }}"><strong>{{ s.obj.title }}</strong></a>
+            <small>Série · note sur {{ s.max }}{% if s.submitted_at %} · rendue {{ s.submitted_at|date:"j M" }}{% endif %}{% if s.graded_at and s.state == "graded" %} · corrigée {{ s.graded_at|date:"j M" }}{% endif %}{% if s.due_label and s.state != "graded" and s.state != "submitted" %} · échéance {{ s.due_label }}{% endif %}</small>
+            {% if s.feedback and s.state == "graded" or s.feedback and s.state == "returned" %}<q class="rr-feedback">{{ s.feedback|truncatechars:180 }}</q>{% endif %}
+          </span>
+          <span class="rr-trail is-empty" aria-hidden="true"></span>
+          <span class="rr-pill" data-state="{{ s.state }}">{{ s.state_label }}</span>
+          <span class="rr-score">{% if s.score != None %}<b>{{ s.score|floatformat:"-1" }}</b><small>/{{ s.max }}</small>{% else %}<span class="rr-dash">—</span>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+
+      {% if m.practice %}
+      <details class="rr-practice">
+        <summary>{{ m.practice|length }} entraînement{{ m.practice|length|pluralize }} personnel{{ m.practice|length|pluralize }} <small>· hors relevé officiel</small></summary>
+        <ul class="rr-lines">{% for q in m.practice %}{% include "partials/record/quiz_line.html" with q=q %}{% endfor %}</ul>
+      </details>
+      {% endif %}
+    </section>
+    {% endfor %}
+    <p class="cc-calm rr-filter-empty" data-rr-empty hidden>Rien dans cette catégorie.</p>
   </div>
 
-  <div class="table-wrap reveal-up" style="background:#fff;border-radius:20px;border:1px solid rgba(30,41,59,.06);overflow:hidden;box-shadow:0 12px 30px rgba(30,41,59,.05);">
-    <table class="data-table">
-      <thead><tr><th>Quiz</th><th>Module</th><th>Score</th><th>Résultat</th><th>Date</th></tr></thead>
-      <tbody>
-        {% for a in attempts %}
-        <tr>
-          <td>{{ a.quiz.title }}</td>
-          <td>{{ a.quiz.course.code }}</td>
-          <td><strong>{{ a.score }}%</strong></td>
-          <td>{% if a.passed %}<span class="badge badge-published">Réussi</span>{% else %}<span class="badge badge-archived">Échoué</span>{% endif %}</td>
-          <td>{{ a.completed_at|date:"d/m/Y H:i" }}</td>
-        </tr>
-        {% empty %}
-        <tr><td colspan="5">Aucun résultat pour le moment.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  <aside class="rr-aside" aria-labelledby="rr-hist-title">
+    <h2 id="rr-hist-title">Historique</h2>
+    {% if history %}
+    <ol class="rr-history">
+      {% for e in history %}
+      <li data-ok="{{ e.ok|yesno:'1,0' }}">
+        <a href="{{ e.url }}">
+          <span class="rr-h-dot" aria-hidden="true">{% if e.kind == "quiz" %}{% icon "quiz" %}{% else %}{% icon "exercise" %}{% endif %}</span>
+          <span class="rr-h-text"><strong>{{ e.title }}</strong><small>{{ e.course }} · {{ e.detail }}{% if e.practice %} · entraînement{% endif %}</small><time datetime="{{ e.when|date:'c' }}">{{ e.when_label }}</time></span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="cc-calm">Vos tentatives et vos rendus apparaîtront ici.</p>
+    {% endif %}
+  </aside>
 </div>
+{% else %}
+  {% include "partials/components/empty_state.html" with icon="result" title="Pas encore de résultat" text="Les quiz et séries de vos modules apparaîtront ici dès qu’ils seront publiés pour votre classe." %}
+{% endif %}
 {% endblock %}
+
+{% block desk_js %}<script src="{% static 'js/desk-record.js' %}" defer></script>{% endblock %}

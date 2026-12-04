@@ -1,0 +1,20 @@
+{% load unisphere %}
+{# Ligne de relevé pour un quiz — q = student_record._quiz_line #}
+<li class="rr-line" data-kind="quiz" data-state="{{ q.state }}" data-group="{% if q.state == 'passed' %}done{% elif q.state == 'failed' %}failed{% else %}todo{% endif %}">
+  <span class="rr-glyph" aria-hidden="true">{% icon "quiz" %}</span>
+  <span class="rr-main-cell">
+    {% if q.last_url %}<a href="{{ q.last_url }}"><strong>{{ q.obj.title }}</strong></a>{% else %}<strong>{{ q.obj.title }}</strong>{% endif %}
+    <small>{% if q.practice %}Entraînement{% else %}Quiz · seuil {{ q.obj.passing_score }} %{% endif %}{% if q.count %} · {{ q.count }} tentative{{ q.count|pluralize }}{% endif %}{% if q.due_label and q.state != "passed" %} · échéance {{ q.due_label }}{% endif %}</small>
+  </span>
+  {% if q.trail %}
+  <span class="rr-trail" role="img" aria-label="Scores des tentatives, de la plus ancienne à la plus récente : {% for t in q.trail %}{{ t.score }} %{% if not forloop.last %}, {% endif %}{% endfor %}" style="--seuil: {{ q.obj.passing_score }}%">
+    {% for t in q.trail %}<a href="{{ t.url }}" class="rr-tick" data-ok="{{ t.passed|yesno:'1,0' }}" style="--h: {{ t.score }}%" title="{{ t.when|date:'j M, H:i' }} · {{ t.score }} %" tabindex="-1"></a>{% endfor %}
+  </span>
+  {% else %}<span class="rr-trail is-empty" aria-hidden="true"></span>{% endif %}
+  <span class="rr-pill" data-state="{{ q.state }}">{{ q.state_label }}</span>
+  <span class="rr-score">
+    {% if q.best != None %}<b>{{ q.best }}</b><small> %</small>
+    {% elif q.state == "todo" %}<a class="rr-go" href="{{ q.take_url }}">Passer</a>
+    {% else %}<span class="rr-dash">—</span>{% endif %}
+  </span>
+</li>
