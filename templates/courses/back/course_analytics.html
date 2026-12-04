@@ -102,7 +102,7 @@
   <section class="an-panel an-span-6 reveal">
     <h3>Détail par quiz</h3>
     {% if quiz_rows %}
-    <table class="an-table">
+    <div class="an-table-wrap"><table class="an-table">
       <thead>
         <tr>
           <th>Quiz</th>
@@ -128,7 +128,7 @@
         </tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p class="studio-empty-inline">Aucun quiz pour l’instant.</p>
     {% endif %}
@@ -138,7 +138,7 @@
     <h3>Progression des étudiants</h3>
     <p class="an-note">La progression utilise la même formule que le Digital Student Desk (ressources + quiz réussis).</p>
     {% if student_rows %}
-    <table class="an-table">
+    <div class="an-table-wrap"><table class="an-table">
       <thead>
         <tr>
           <th>Étudiant</th>
@@ -160,7 +160,7 @@
         </tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p class="studio-empty-inline">Aucun étudiant inscrit pour l’instant.</p>
     {% endif %}

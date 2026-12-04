@@ -226,3 +226,84 @@
 }
 
 .us-docs.is-compact .us-doc { grid-template-columns: 34px minmax(0, 1fr) auto; }
+
+/* ─── Mode nuit : jetons partagés ──────────────────────────────
+   Les composants consomment --us-* (et les alias de main.css) :
+   en les redéfinissant ici, tout composant sans règle sombre propre
+   reste lisible au lieu de rester clair sur clair ou sombre sur sombre. */
+.theme-study {
+  --us-ink: #f8fafc;
+  --us-text: #e2e8f0;
+  --us-text-2: #cbd5e1;
+  --us-muted: #94a3b8;
+  --us-subtle: #7c8aa3;
+  --us-border: rgba(148, 163, 184, 0.16);
+  --us-border-strong: rgba(148, 163, 184, 0.3);
+  --us-surface: #151827;
+  --us-surface-2: #1a1e30;
+  --us-surface-3: #232842;
+  --us-bg: #0f1120;
+  --us-primary-soft: rgba(91, 92, 226, 0.22);
+  --us-success: #34d399;
+  --us-success-soft: rgba(52, 211, 153, 0.16);
+  --us-warning: #fbbf24;
+  --us-warning-soft: rgba(251, 191, 36, 0.16);
+  --us-danger: #f87171;
+  --us-danger-soft: rgba(248, 113, 113, 0.16);
+  --us-info: #22d3ee;
+  --us-info-soft: rgba(34, 211, 238, 0.14);
+  /* alias historiques (main.css) */
+  --ink: var(--us-ink);
+  --ink-soft: var(--us-text);
+  --paper: var(--us-bg);
+  --paper-elevated: var(--us-surface);
+  --slate: var(--us-muted);
+  --line: rgba(148, 163, 184, 0.14);
+  --teal-deep: #a5b4fc;
+  --teal-mist: rgba(91, 92, 226, 0.16);
+  --amber: var(--us-warning);
+  --coral: var(--us-danger);
+}
+.theme-study .profile-card,
+.theme-study .quiz-question,
+.theme-study .form-card,
+.theme-study .info-card,
+.theme-study .manual-main,
+.theme-study .manual-aside { background: var(--us-surface); border-color: var(--us-border); }
+.theme-study .badge-published { background: rgba(165, 180, 252, 0.14); }
+.theme-study .badge-archived { background: rgba(248, 113, 113, 0.14); }
+.theme-study .btn-secondary,
+.theme-study .btn-danger { background: var(--us-surface-2); border-color: var(--us-border); }
+
+.theme-study .mod-chip,
+.theme-study .learn-jump a,
+.theme-study .studio-menu > summary { background: var(--us-surface-2); border-color: var(--us-border); }
+
+/* Objets « papier » restés clairs en mode nuit (plaques, copies, badges) :
+   on leur rend les jetons du mode clair pour garder l'encre sombre. */
+.theme-study .cc-door-plate,
+.theme-study .cc-teacher-chip,
+.theme-study .cc-desk,
+.theme-study .sg-paper,
+.theme-study .sg-statement {
+  --us-surface: #ffffff;
+  --us-surface-2: #f8fafc;
+  --us-surface-3: #f1f5f9;
+  --us-primary-soft: #eef2ff;
+  --us-ink: #0f172a;
+  --us-text: #1e293b;
+  --us-text-2: #475569;
+  --us-muted: #64748b;
+  --us-subtle: #94a3b8;
+  --us-border: #e2e8f0;
+  --us-success: #047857;
+  --us-success-soft: #d1fae5;
+  --us-warning: #b45309;
+  --us-warning-soft: #fef3c7;
+  --us-danger: #b91c1c;
+  --us-danger-soft: #fee2e2;
+}
+.theme-study .qz-num,
+.theme-study .td-count { color: #c7d2fe; }
+.theme-study .sg-statement .sg-items header strong { color: var(--us-ink); }
+.theme-study .sg-copy-ava { background: color-mix(in srgb, var(--st) 22%, transparent); color: var(--st); }
