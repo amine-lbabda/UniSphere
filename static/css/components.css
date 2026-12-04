@@ -272,8 +272,6 @@
 .theme-study .manual-aside { background: var(--us-surface); border-color: var(--us-border); }
 .theme-study .badge-published { background: rgba(165, 180, 252, 0.14); }
 .theme-study .badge-archived { background: rgba(248, 113, 113, 0.14); }
-.theme-study .btn-secondary,
-.theme-study .btn-danger { background: var(--us-surface-2); border-color: var(--us-border); }
 
 .theme-study .mod-chip,
 .theme-study .learn-jump a,

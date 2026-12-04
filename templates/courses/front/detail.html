@@ -24,7 +24,7 @@
   </p>
   <p style="margin-bottom:1.25rem;">Publiez le module et réglez la visibilité sur « Visible pour les étudiants » pour qu’ils puissent le voir.</p>
   <div style="display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap;">
-    <a href="{% url 'courses:back_course_detail' course.pk %}" class="desk-btn desk-btn-primary">← Retour à l’Academic Studio</a>
+    <a href="{% url 'courses:back_course_detail' course.pk %}" class="desk-btn desk-btn-primary">{% icon "chevron-left" %}Retour à l’Academic Studio</a>
     <a href="{% url 'courses:back_course_edit' course.pk %}" class="desk-btn desk-btn-ghost">Modifier le module</a>
   </div>
 </div>
@@ -162,11 +162,7 @@
         {% endif %}
 
         {% if not learning_path or not learning_path.has_content %}
-        <div class="empty-state" style="margin:0;">
-          <div class="icon">{% icon "book" %}</div>
-          <p><strong>Ce cours n’a pas encore de contenu étudiable.</strong></p>
-          <p>L’enseignant doit ajouter des chapitres / ressources et publier un quiz dans Academic Studio.</p>
-        </div>
+        {% include "partials/components/empty_state.html" with icon="book" title="Pas encore de contenu à étudier" text="L’enseignant n’a pas encore publié de chapitres, de ressources ou de quiz pour ce module." %}
         {% endif %}
       </section>
 
@@ -389,11 +385,11 @@
 
       {% if is_preview %}
       <p style="margin:1rem 0 0;color:#047857;font-weight:650;font-size:0.9rem;">Preview · vue étudiant</p>
-      <a href="{% url 'courses:back_course_detail' course.pk %}" class="desk-btn desk-btn-primary" style="width:100%;margin-top:1rem;">← Academic Studio</a>
+      <a href="{% url 'courses:back_course_detail' course.pk %}" class="desk-btn desk-btn-primary" style="width:100%;margin-top:1rem;">{% icon "chevron-left" %}Academic Studio</a>
       <a href="{% url 'courses:back_course_builder' course.pk %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Éditeur de module</a>
       {% elif enrolled %}
       <p style="margin:1rem 0 0;color:#047857;font-weight:650;font-size:0.9rem;">Inscrit à ce module</p>
-      <a href="{% url 'courses:front_catalog' %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:1rem;">← Mes modules</a>
+      <a href="{% url 'courses:front_catalog' %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:1rem;">{% icon "chevron-left" %}Mes modules</a>
       <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Mon bureau</a>
       {% else %}
       <form method="post" action="{% url 'courses:front_enroll' course.slug %}" style="margin-top:1rem;">
@@ -464,7 +460,7 @@
           <div class="info-row"><span>Responsable</span><strong>{{ course.instructor.get_full_name|default:course.instructor.username }}</strong></div>
           <div class="info-row"><span>Volume</span><strong>{{ course.duration_hours }} h</strong></div>
         </div>
-        <a href="{% url 'courses:front_catalog' %}" class="btn btn-secondary" style="width:100%;">← Retour</a>
+        <a href="{% url 'courses:front_catalog' %}" class="btn btn-secondary" style="width:100%;">{% icon "chevron-left" %}Retour</a>
       </aside>
     </div>
   </div>

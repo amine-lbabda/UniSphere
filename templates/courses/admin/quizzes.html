@@ -50,12 +50,8 @@
 </div>
 <p id="qz-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucun quiz ne correspond à votre recherche.</p>
 {% else %}
-<div class="empty-state reveal">
-  <div class="icon">{% icon "quiz" %}</div>
-  <p><strong>Aucun quiz pour l’instant.</strong></p>
-  <p>Créez un quiz pour n’importe quel module de la plateforme.</p>
-  <a href="{% url 'courses:admin_quiz_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Nouveau quiz</a>
-</div>
+{% url 'courses:admin_quiz_create' as add_url %}
+{% include "partials/components/empty_state.html" with icon="quiz" title="Aucun quiz pour l’instant" text="Créez un quiz pour n’importe quel module de la plateforme." action_url=add_url action_label="Nouveau quiz" %}
 {% endif %}
 {% endblock %}
 

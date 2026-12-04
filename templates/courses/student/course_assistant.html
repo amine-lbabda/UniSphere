@@ -1,9 +1,10 @@
 {% extends "layouts/student.html" %}
+{% load unisphere %}
 {% block title %}Assistant — {{ course.code }}{% endblock %}
 {% block page_title %}Assistant pédagogique{% endblock %}
 {% block page_sub %}{{ course.code }} · {{ course.title }}{% endblock %}
 {% block top_actions %}
-<a href="{{ course.get_absolute_url }}" class="btn btn-ghost btn-sm">← Module</a>
+<a href="{{ course.get_absolute_url }}" class="btn btn-ghost btn-sm">{% icon "chevron-left" %}Module</a>
 {% endblock %}
 
 {% block content %}

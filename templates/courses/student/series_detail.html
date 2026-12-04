@@ -1,5 +1,5 @@
 {% extends "layouts/student.html" %}
-{% load static %}
+{% load static unisphere %}
 {% block title %}{{ series.title }} — UniSphere{% endblock %}
 {% block page_title %}Série d’exercices{% endblock %}
 {% block page_sub %}{{ course.code }} · {{ chapter.title }}{% endblock %}
@@ -104,7 +104,7 @@
 
     <aside class="manual-aside">
       <h3>Parcours</h3>
-      <a href="{% url 'courses:front_detail' course.slug %}#chapters" class="desk-btn desk-btn-ghost" style="width:100%;">← Retour au cours</a>
+      <a href="{% url 'courses:front_detail' course.slug %}#chapters" class="desk-btn desk-btn-ghost" style="width:100%;">{% icon "chevron-left" %}Retour au cours</a>
       <a href="{% url 'courses:front_detail' course.slug %}#practice" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Quiz d’entraînement</a>
     </aside>
   </div>

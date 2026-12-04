@@ -379,14 +379,8 @@
 
   </table>
 
-  <div class="empty-state" id="res-empty" style="margin:1rem 0;" {% if course.resources.all %}hidden{% endif %}>
-
-    <div class="icon">{% icon "document" %}</div>
-
-    <p><strong>Aucune ressource pour l’instant.</strong></p>
-
-    <p>Ajoutez des PDF, vidéos, liens ou documents pour les étudiants.</p>
-
+  <div id="res-empty" style="margin:1rem 0;" {% if course.resources.all %}hidden{% endif %}>
+    {% include "partials/components/empty_state.html" with icon="document" title="Aucune ressource pour l’instant" text="Ajoutez des PDF, vidéos, liens ou documents pour les étudiants." %}
   </div>
 
 </div>
@@ -605,15 +599,7 @@
 
 {% else %}
 
-<div class="empty-state">
-
-  <div class="icon">{% icon "quiz" %}</div>
-
-  <p><strong>Aucun quiz pour ce module.</strong></p>
-
-  <p>Créez un quiz pour évaluer les acquis des étudiants.</p>
-
-</div>
+{% include "partials/components/empty_state.html" with icon="quiz" title="Aucun quiz pour ce module" text="Créez un quiz pour évaluer les acquis des étudiants." %}
 
 {% endif %}
 

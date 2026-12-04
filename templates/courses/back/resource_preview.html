@@ -60,7 +60,7 @@
   </section>
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:1rem;">
     {% if resource.chapter_id %}
-    <a href="{% url 'courses:back_chapter_detail' resource.chapter_id %}" class="desk-btn desk-btn-ghost">← Retour au chapitre</a>
+    <a href="{% url 'courses:back_chapter_detail' resource.chapter_id %}" class="desk-btn desk-btn-ghost">{% icon "chevron-left" %}Retour au chapitre</a>
     {% endif %}
     <a href="{% url 'courses:back_resource_edit' resource.pk %}" class="desk-btn desk-btn-ghost">Modifier la ressource</a>
     <a href="{% url 'courses:back_course_builder' course.pk %}" class="desk-btn desk-btn-ghost">Éditeur de module</a>

@@ -11,7 +11,7 @@ Classes qui vous sont affectées par l’administration
 {% endblock %}
 {% block studio_actions %}
 {% if active_level %}
-<a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary btn-sm">← Mes classes</a>
+<a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary btn-sm">{% icon "chevron-left" %}Mes classes</a>
 <a href="{% url 'courses:back_course_create' %}?level={{ active_level }}" class="btn btn-primary btn-sm btn-glow">+ Ajouter un module</a>
 {% else %}
 <a href="{% url 'courses:back_dashboard' %}" class="btn btn-ghost btn-sm">Tableau de bord</a>
@@ -56,11 +56,7 @@ Classes qui vous sont affectées par l’administration
   </div>
   <p id="mc-class-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucune classe ne correspond à votre recherche.</p>
   {% else %}
-  <div class="empty-state reveal">
-    <div class="icon">{% icon "folder" %}</div>
-    <p><strong>Aucune classe affectée pour l’instant.</strong></p>
-    <p>L’administration ne vous a encore affecté aucune classe.</p>
-  </div>
+  {% include "partials/components/empty_state.html" with icon="folder" title="Aucune classe affectée pour l’instant" text="L’administration ne vous a encore affecté aucune classe." %}
   {% endif %}
 </section>
 
@@ -77,7 +73,7 @@ Classes qui vous sont affectées par l’administration
       <h2>{{ active_level }} — Mes modules</h2>
       <p>{{ active_level_label }}</p>
     </div>
-    <a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">← Retour à Mes classes</a>
+    <a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">{% icon "chevron-left" %}Retour à Mes classes</a>
   </div>
 
   <section class="studio-course-stats" aria-label="Statistiques de la classe">

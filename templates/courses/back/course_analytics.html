@@ -1,10 +1,10 @@
 {% extends "layouts/teacher.html" %}
-{% load static %}
+{% load static unisphere %}
 {% block title %}Statistiques — {{ course.title }}{% endblock %}
 {% block page_title %}Statistiques du module{% endblock %}
 {% block page_sub %}{{ course.code }} · real metrics from UniSphere data{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Module</a>
+<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">{% icon "chevron-left" %}Module</a>
 <a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-secondary btn-sm">Aperçu étudiant</a>
 {% endblock %}
 
