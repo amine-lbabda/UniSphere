@@ -13,6 +13,7 @@ from .models import (
     Certificate,
     Course,
     Enrollment,
+    ExerciseSeries,
     ExerciseSubmission,
     Quiz,
     QuizAttempt,
@@ -309,6 +310,100 @@ def teacher_locker_room():
         .order_by("last_name", "first_name", "username")
     )
     return [teacher_card(t) for t in teachers]
+
+
+
+# ─── Vestiaire côté étudiant ────────────────────────────────
+
+
+def student_teachers(student):
+    """
+    Les enseignants d'un étudiant : ceux de ses modules (inscriptions et modules
+    publiés de sa classe) et ceux affectés à sa classe. Fiche publique uniquement :
+    nom, statut, département, modules, contact institutionnel ; ni téléphone,
+    ni activité de connexion, ni travail interne de l'enseignant.
+    """
+    from .views import _module_progress
+
+    profile = getattr(student, "profile", None)
+    level = getattr(profile, "academic_level", "") or ""
+    enrolled_ids = set(Enrollment.objects.filter(student=student).values_list("course_id", flat=True))
+    courses = list(
+        Course.objects.filter(status=Course.Status.PUBLISHED, is_visible=True, instructor__isnull=False)
+        .filter(Q(pk__in=enrolled_ids) | Q(level=level))
+        .select_related("instructor", "instructor__profile", "category")
+        .annotate(chapter_count=Count("chapters", distinct=True))
+        .order_by("code")
+    )
+    assigned = set(
+        TeacherProgramAssignment.objects.filter(program_code=level).values_list("teacher_id", flat=True)
+    ) if level else set()
+
+    teachers = {}
+    for c in courses:
+        teachers.setdefault(c.instructor_id, {"user": c.instructor, "courses": []})["courses"].append(c)
+    for t in User.objects.filter(pk__in=assigned - set(teachers)).select_related("profile"):
+        teachers[t.pk] = {"user": t, "courses": []}
+
+    now = timezone.now()
+    all_ids = [c.pk for c in courses]
+    next_quiz = {}
+    for q in Quiz.objects.filter(course_id__in=all_ids, is_published=True, is_practice=False,
+                                 due_date__gte=now).order_by("due_date"):
+        next_quiz.setdefault(q.course_id, q)
+    next_series = {}
+    for s in ExerciseSeries.objects.filter(course_id__in=all_ids, is_published=True,
+                                           due_date__gte=now).order_by("due_date"):
+        next_series.setdefault(s.course_id, s)
+    codes_by_teacher = {}
+    for tid, code in TeacherProgramAssignment.objects.filter(teacher_id__in=teachers).values_list(
+        "teacher_id", "program_code"
+    ):
+        codes_by_teacher.setdefault(tid, []).append(code)
+
+    coats = []
+    for tid, entry in teachers.items():
+        t = entry["user"]
+        tprofile = getattr(t, "profile", None)
+        modules = []
+        for c in entry["courses"]:
+            enrolled = c.pk in enrolled_ids
+            p = _module_progress(student, c) if enrolled else None
+            modules.append({
+                "course": c,
+                "enrolled": enrolled,
+                "progress": p,
+                "url": c.get_absolute_url(),
+            })
+        deadlines = []
+        for c in entry["courses"]:
+            for item, kind in ((next_quiz.get(c.pk), "Quiz"), (next_series.get(c.pk), "Série")):
+                if item:
+                    deadlines.append({"kind": kind, "title": item.title, "course": c.code,
+                                      "due": item.due_date, "label": _day_label(item.due_date, now)})
+        deadlines.sort(key=lambda d: d["due"])
+        codes = codes_by_teacher.get(tid, [])
+        slots = [dept_slot_for_level(code) for code in codes] or [dept_slot_for_level(c.level) for c in entry["courses"]]
+        slot = max(set(slots), key=slots.count) if slots else None
+        departments = sorted({DEPARTMENT_DEFS[s]["name"] for s in slots})
+        coats.append({
+            "pk": t.pk,
+            "name": t.get_full_name() or t.username,
+            "first_name": t.first_name,
+            "last_name": t.last_name,
+            "initials": initials(t),
+            "photo_url": tprofile.photo_url if tprofile and tprofile.photo else "",
+            "status": tprofile.get_role_display() if tprofile else "Enseignant",
+            "email": t.email,
+            "in_my_class": tid in assigned,
+            "modules": modules,
+            "followed": sum(1 for m in modules if m["enrolled"]),
+            "next_deadline": deadlines[0] if deadlines else None,
+            "slot": slot,
+            "departments": departments,
+        })
+    coats.sort(key=lambda c: (-len(c["modules"]), c["last_name"].lower(), c["name"].lower()))
+    return {"coats": coats, "level": level, "level_label": PROGRAM_LABELS.get(level, level)}
 
 
 # ─── Salle de contrôle (vue d'ensemble admin) ───────────────

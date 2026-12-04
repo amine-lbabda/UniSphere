@@ -1070,6 +1070,15 @@ def student_results(request):
     return render(request, "courses/student/results.html", results_record(request.user))
 
 
+@login_required
+@student_required
+def student_teachers(request):
+    """Vestiaire des enseignants de l’étudiant : blouses, puis fiche publique de chacun."""
+    from .control_center import student_teachers as build
+
+    return render(request, "courses/student/teachers.html", build(request.user))
+
+
 # ─── Back Office (enseignants uniquement) ───────────────────
 
 

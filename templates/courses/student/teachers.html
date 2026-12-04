@@ -1,0 +1,40 @@
+{% extends "layouts/student.html" %}
+{% load static unisphere %}
+{% block title %}Mes enseignants — Digital Student Desk{% endblock %}
+{% block page_title %}Mes enseignants{% endblock %}
+{% block page_sub %}{% if coats %}{{ coats|length }} enseignant{{ coats|length|pluralize }}{% if level %} · classe {{ level }}{% endif %} · ouvrez une blouse pour voir sa fiche{% else %}Le vestiaire de vos enseignants{% endif %}{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
+
+{% block content %}
+{% if coats %}
+<section class="cc-lockers cc-roll" aria-label="Vestiaire de vos enseignants" data-cc-roll>
+  <button type="button" class="cc-roll-btn is-prev" data-roll="-1" aria-label="Faire défiler vers la gauche" aria-controls="cc-roll-rail" disabled>{% icon "chevron-left" %}</button>
+  <ul class="cc-rail cc-roll-rail" id="cc-roll-rail" role="list" tabindex="-1">
+    {% for t in coats %}
+    <li class="cc-hook" style="--i: {{ forloop.counter0 }}">
+      <button type="button" class="cc-coat" data-card="prof-{{ t.pk }}" aria-haspopup="dialog"
+              {% if t.slot != None %}data-dept="{{ t.slot }}"{% endif %}
+              aria-label="{{ t.name }}, {{ t.status|lower }}{% if t.modules %}, {{ t.modules|length }} module{{ t.modules|length|pluralize }}{% endif %}. Ouvrir la fiche">
+        {% include "partials/control/coat_svg.html" with initials=t.initials %}
+        <span class="cc-tag">
+          <strong>{{ t.name }}</strong>
+          <small>{% if t.modules %}{% for m in t.modules|slice:":2" %}{{ m.course.code }}{% if not forloop.last %} · {% endif %}{% endfor %}{% if t.modules|length > 2 %} +{{ t.modules|length|add:"-2" }}{% endif %}{% else %}Affecté à votre classe{% endif %}</small>
+        </span>
+      </button>
+    </li>
+    {% endfor %}
+  </ul>
+  <button type="button" class="cc-roll-btn is-next" data-roll="1" aria-label="Faire défiler vers la droite" aria-controls="cc-roll-rail">{% icon "chevron-right" %}</button>
+  <div class="cc-bench" aria-hidden="true"></div>
+</section>
+<p class="cc-small cc-roll-hint">Faites rouler le portant avec les flèches, la molette ou le doigt · <kbd>←</kbd> <kbd>→</kbd> pour passer d’une blouse à l’autre.</p>
+
+{% for t in coats %}{% include "partials/control/teacher_public_card.html" with t=t %}{% endfor %}
+{% include "partials/control/dialog.html" %}
+{% else %}
+  {% url 'courses:front_catalog' as modules_url %}
+  {% include "partials/components/empty_state.html" with icon="users" title="Aucun enseignant pour l’instant" text="Vos enseignants apparaîtront ici dès qu’un module de votre classe sera publié ou qu’un enseignant y sera affecté." action_url=modules_url action_label="Voir mes modules" %}
+{% endif %}
+{% endblock %}
+
+{% block desk_js %}<script src="{% static 'js/control-center.js' %}" defer></script>{% endblock %}

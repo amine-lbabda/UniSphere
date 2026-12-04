@@ -50,6 +50,7 @@ urlpatterns = [
     ),
     path("etudiant/quiz/", views.student_quizzes, name="student_quizzes"),
     path("etudiant/resultats/", views.student_results, name="student_results"),
+    path("etudiant/enseignants/", views.student_teachers, name="student_teachers"),
     path(
         "etudiant/certificats/",
         smart_views.student_certificates,
