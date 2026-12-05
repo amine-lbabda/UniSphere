@@ -9,7 +9,7 @@ from django.db.models import QuerySet
 @admin.register(Clubs)
 class ClubsAdmin(admin.ModelAdmin):
     list_display = ("name", "Active", "membership_fee", "accepted")
-    readonly_fields = ("free_club",)
+    readonly_fields = ("free_club", "appealing_owner")
 
     @admin.action(description="Accept a club ")
     def set_clubs_to_accepted(self, req: HttpRequest, queryset: QuerySet[Clubs]):

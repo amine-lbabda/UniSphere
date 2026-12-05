@@ -13,14 +13,31 @@
             <div>
               <h2 class="h5 mb-1">{{ club.name }}</h2>
               <p class="mb-2">{{ club.description }}</p>
-              {% if club.accepted %}
+              {% if club.status == "rejected" %}
+                <span class="badge text-bg-danger">Rejected</span>
+                <p class="text-danger mt-2 mb-0">
+                  <strong>Reason for rejection:</strong>
+                  {{ club.reasons_not_accepted }}
+                </p>
+              {% elif club.accepted %}
                 <span class="badge text-bg-success">Accepted</span>
               {% else %}
                 <span class="badge text-bg-warning">Pending</span>
               {% endif %}
             </div>
-            <div class="d-flex gap-2 flex-shrink-0">
-              {% if club.accepted %}
+            <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+              {% if club.status == "rejected" %}
+                {% if user.is_superuser or club.can_manage %}
+                  <a class="btn btn-sm btn-outline-danger" href="{% url 'clubs:delete' club.pk %}">Supprimer</a>
+                {% endif %}
+                {% if club.can_manage %}
+                  <button
+                    class="btn btn-sm btn-primary"
+                    type="button"
+                    data-appeal-dialog="appeal-dialog-{{ club.pk }}"
+                  >Faire appel</button>
+                {% endif %}
+              {% elif club.accepted %}
                 {% if user.is_superuser or club.can_manage %}
                   <a class="btn btn-sm btn-outline-primary" href="{% url 'clubs:update' club.pk %}">Modifier</a>
                   <a class="btn btn-sm btn-outline-danger" href="{% url 'clubs:delete' club.pk %}">Supprimer</a>
@@ -38,4 +55,54 @@
       </div>
     {% endfor %}
   </section>
+  {% for club in clubs %}
+    {% if club.status == "rejected" and club.can_manage %}
+      <dialog id="appeal-dialog-{{ club.pk }}" class="club-appeal-dialog">
+        <form method="post" action="{% url 'clubs:appeal' club.pk %}">
+          {% csrf_token %}
+          <h2 class="h4">Faire appel — {{ club.name }}</h2>
+          <p>Expliquez pourquoi vous demandez le réexamen du rejet.</p>
+          <label class="form-label" for="appealing-owner-{{ club.pk }}">Votre message</label>
+          {% if appeal_club_id == club.pk %}
+            {{ appeal_form.appealing_owner }}
+            {% for error in appeal_form.appealing_owner.errors %}
+              <div class="text-danger small mt-1">{{ error }}</div>
+            {% endfor %}
+          {% else %}
+            <textarea
+              class="form-control"
+              id="appealing-owner-{{ club.pk }}"
+              name="appealing_owner"
+              rows="4"
+              maxlength="5000"
+              required
+              placeholder="Expliquez pourquoi cette décision devrait être réexaminée."
+            ></textarea>
+          {% endif %}
+          <div class="d-flex justify-content-end gap-2 mt-3">
+            <button class="btn btn-outline-secondary" type="button" data-close-appeal>Annuler</button>
+            <button class="btn btn-primary" type="submit">Envoyer l'appel</button>
+          </div>
+        </form>
+      </dialog>
+    {% endif %}
+  {% endfor %}
+  <script>
+    document.addEventListener("click", function (event) {
+      const openButton = event.target.closest("[data-appeal-dialog]");
+      if (openButton) {
+        document.getElementById(openButton.dataset.appealDialog).showModal();
+        return;
+      }
+
+      const closeButton = event.target.closest("[data-close-appeal]");
+      if (closeButton) {
+        closeButton.closest("dialog").close();
+      }
+    });
+
+    {% if appeal_club_id %}
+      document.getElementById("appeal-dialog-{{ appeal_club_id }}").showModal();
+    {% endif %}
+  </script>
 {% endblock %}

@@ -136,6 +136,18 @@ a:hover {
     margin-top: 3rem;
 }
 
+.club-appeal-dialog {
+    width: min(560px, calc(100vw - 2rem));
+    border: 0;
+    border-radius: 16px;
+    padding: 1.5rem;
+    box-shadow: 0 16px 48px rgba(29, 29, 31, 0.24);
+}
+
+.club-appeal-dialog::backdrop {
+    background: rgba(29, 29, 31, 0.55);
+}
+
 #event-map {
     height: 360px;
     width: 100%;

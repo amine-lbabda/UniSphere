@@ -24,6 +24,25 @@ class ClubForm(forms.ModelForm):
         }
 
 
+class ClubAppealForm(forms.ModelForm):
+    appealing_owner = forms.CharField(
+        label="Message d'appel",
+        max_length=5000,
+        widget=forms.Textarea(
+            attrs={
+                "class": "form-control",
+                "rows": 4,
+                "required": True,
+                "placeholder": "Expliquez pourquoi cette décision devrait être réexaminée.",
+            }
+        ),
+    )
+
+    class Meta:
+        model = Clubs
+        fields = ("appealing_owner",)
+
+
 class BoardMemberForm(forms.ModelForm):
     member = forms.ModelChoiceField(
         queryset=Utilisateur.objects.all(),
