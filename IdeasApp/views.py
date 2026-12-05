@@ -5,6 +5,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from .forms import IdeaForm
 from .models import Idea
 
+from django.http import JsonResponse, request
+from django.views.decorators.http import require_POST
+
+from .ai_services import correct_text, correct_title, generate_idea, detect_inappropriate_words
+import traceback
+
+from .emails import send_idea_confirmation
 
 def is_admin(user):
     return user.is_authenticated and user.is_staff
@@ -31,6 +38,10 @@ def idea_create(request):
             idea = form.save(commit=False)
             idea.author = request.user
             idea.save()
+            if send_idea_confirmation(idea):
+                messages.success(request, "Idée enregistrée. Un e-mail de confirmation vous a été envoyé.")
+            else:
+                 messages.error(request, "Idée enregistrée. L'e-mail de confirmation n'a pas pu être envoyé.")
             messages.success(request, "Votre idée a été soumise avec succès.")
             return redirect('ideas:idea_list')
     else:
@@ -85,7 +96,6 @@ def admin_idea_list(request):
     }
     return render(request, 'IdeasApp/admin_idea_list.html', context)
 
-from django.views.decorators.http import require_POST
 
 @user_passes_test(is_admin)
 @require_POST
@@ -99,3 +109,56 @@ def idea_set_status(request, pk, status):
     idea.save()
     messages.success(request, f"Statut de « {idea.title} » mis à jour : {idea.get_status_display()}.")
     return redirect('ideas:admin_idea_list')
+
+@login_required
+@require_POST
+def idea_correct(request):
+    """Correction automatique du titre et du contenu de l'idée."""
+    title = request.POST.get('title', '').strip()[:200]
+    content = request.POST.get('content', '').strip()[:3000]
+    if not title and not content:
+        return JsonResponse({'error': "Le titre et le contenu sont vides."}, status=400)
+    try:
+        return JsonResponse({
+            'title': correct_title(title,content) if title else '',
+            'content': correct_text(content) if content else '',
+        })
+    except Exception:
+        traceback.print_exc()
+        return JsonResponse({'error': "Correction indisponible pour le moment."}, status=502)
+
+@login_required
+@require_POST
+def idea_generate(request):
+    """Génération du texte d'une idée à partir d'un thème."""
+    theme = request.POST.get('theme', '').strip()[:200]
+    idea_type = request.POST.get('type', '').strip()
+    if not theme:
+        return JsonResponse({'error': "Veuillez écrire un thème : le champ est vide."}, status=400)
+    if idea_type not in dict(Idea.TYPE_CHOICES):
+        return JsonResponse({'error': "Veuillez choisir un type d'abord."}, status=400)
+    try:
+        return JsonResponse(generate_idea(idea_type, theme))
+    except Exception:
+        traceback.print_exc()
+        return JsonResponse({'error': "Génération indisponible pour le moment."}, status=502)
+
+
+@login_required
+@require_POST
+def idea_check_text(request):
+    """Détection des mots inappropriés par l'IA."""
+    texts = {}
+    for key in ('title', 'content'):
+        value = request.POST.get(key, '').strip()[:3000]
+        if value:
+            texts[key] = value
+    result = {'title': False, 'content': False}
+    if not texts:
+        return JsonResponse(result)
+    try:
+        result.update(detect_inappropriate_words(texts))
+    except Exception:
+        traceback.print_exc()
+        result['unavailable'] = True
+    return JsonResponse(result)
