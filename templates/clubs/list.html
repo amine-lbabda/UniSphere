@@ -13,15 +13,19 @@
             <div>
               <h2 class="h5 mb-1">{{ club.name }}</h2>
               <p class="mb-2">{{ club.description }}</p>
-              {% if club.Active %}
-                <span class="badge text-bg-success">Actif</span>
+              {% if club.accepted %}
+                <span class="badge text-bg-success">Accepted</span>
               {% else %}
-                <span class="badge text-bg-secondary">Inactif</span>
+                <span class="badge text-bg-warning">Pending</span>
               {% endif %}
             </div>
             <div class="d-flex gap-2 flex-shrink-0">
-              <a class="btn btn-sm btn-outline-primary" href="{% url 'clubs:update' club.pk %}">Modifier</a>
-              <a class="btn btn-sm btn-outline-danger" href="{% url 'clubs:delete' club.pk %}">Supprimer</a>
+              {% if club.accepted %}
+                {% if user.is_superuser or club.can_manage %}
+                  <a class="btn btn-sm btn-outline-primary" href="{% url 'clubs:update' club.pk %}">Modifier</a>
+                  <a class="btn btn-sm btn-outline-danger" href="{% url 'clubs:delete' club.pk %}">Supprimer</a>
+                {% endif %}
+              {% endif %}
             </div>
           </div>
         </article>

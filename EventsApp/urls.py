@@ -16,6 +16,16 @@ urlpatterns = [
         name="discussion",
     ),
     path(
+        "event/<int:event_pk>/discussion/<int:pk>/edit/",
+        DiscussionUpdateView.as_view(),
+        name="discussion-edit",
+    ),
+    path(
+        "event/<int:event_pk>/discussion/<int:pk>/delete/",
+        DiscussionDeleteView.as_view(),
+        name="discussion-delete",
+    ),
+    path(
         "event/<int:pk>/token/",
         MeetingTokenView.as_view(),
         name="meeting-token",

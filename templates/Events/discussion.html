@@ -26,7 +26,7 @@
     {% for discussion in discussions %}
       <article class="card shadow-sm">
         <div class="card-body">
-          <div class="d-flex justify-content-between gap-3 mb-2">
+          <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
             <strong>
               {% if discussion.author %}
                 {{ discussion.author.get_full_name|default:discussion.author.username }}
@@ -34,9 +34,15 @@
                 Utilisateur supprimé
               {% endif %}
             </strong>
-            <time class="text-secondary small" datetime="{{ discussion.created_at|date:'c' }}">
-              {{ discussion.created_at|date:"d/m/Y H:i" }}
-            </time>
+            <div class="d-flex align-items-center gap-2">
+              <time class="text-secondary small" datetime="{{ discussion.created_at|date:'c' }}">
+                {{ discussion.created_at|date:"d/m/Y H:i" }}
+              </time>
+              {% if discussion.author_id == user.id %}
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'events:discussion-edit' event.pk discussion.pk %}">Modifier</a>
+                <a class="btn btn-sm btn-outline-danger" href="{% url 'events:discussion-delete' event.pk discussion.pk %}">Supprimer</a>
+              {% endif %}
+            </div>
           </div>
           <p class="mb-0 text-break">{{ discussion.body|linebreaksbr }}</p>
         </div>

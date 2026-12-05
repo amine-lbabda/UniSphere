@@ -193,6 +193,30 @@ class EventDiscussionView(LoginRequiredMixin, DetailView):
         return self.render_to_response(self.get_context_data(form=form))
 
 
+class DiscussionOwnerMixin(LoginRequiredMixin):
+    model = Discussions
+    context_object_name = "discussion"
+    http_method_names = ["get", "post"]
+
+    def get_queryset(self):
+        return Discussions.objects.filter(
+            event_id=self.kwargs["event_pk"],
+            author=self.request.user,
+        ).select_related("event")
+
+    def get_success_url(self):
+        return reverse("events:discussion", kwargs={"pk": self.kwargs["event_pk"]})
+
+
+class DiscussionUpdateView(DiscussionOwnerMixin, UpdateView):
+    form_class = DiscussionForm
+    template_name = "Events/discussion_form.html"
+
+
+class DiscussionDeleteView(DiscussionOwnerMixin, DeleteView):
+    template_name = "Events/discussion_confirm_delete.html"
+
+
 class EventMeetingView(DetailView):
     model = Evenements
     template_name = "Events/meeting.html"
@@ -242,3 +266,4 @@ class MeetingTokenView(LoginRequiredMixin, View):
 
     def handle_no_permission(self):
         return JsonResponse({"error": "Please sign in to join !"}, status=401)
+

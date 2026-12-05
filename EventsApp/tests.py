@@ -107,3 +107,39 @@ class EventAccessTests(TestCase):
         self.assertFalse(
             paid_event.participants.filter(pk=self.attendee.pk).exists()
         )
+
+    def test_only_comment_author_can_edit_or_delete_comment(self):
+        self.event.participants.add(self.attendee)
+        comment = Discussions.objects.create(
+            event=self.event,
+            author=self.attendee,
+            body="Original comment",
+        )
+        edit_url = reverse(
+            "events:discussion-edit",
+            args=[self.event.pk, comment.pk],
+        )
+        delete_url = reverse(
+            "events:discussion-delete",
+            args=[self.event.pk, comment.pk],
+        )
+
+        self.client.force_login(self.chair)
+        self.assertEqual(self.client.get(edit_url).status_code, 404)
+        self.assertEqual(self.client.get(delete_url).status_code, 404)
+
+        self.client.force_login(self.attendee)
+        discussion_url = reverse("events:discussion", args=[self.event.pk])
+        self.assertContains(self.client.get(discussion_url), "Modifier")
+        self.assertRedirects(
+            self.client.post(edit_url, {"body": "Updated comment"}),
+            discussion_url,
+        )
+        comment.refresh_from_db()
+        self.assertEqual(comment.body, "Updated comment")
+
+        self.assertRedirects(
+            self.client.post(delete_url),
+            discussion_url,
+        )
+        self.assertFalse(Discussions.objects.filter(pk=comment.pk).exists())

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Supprimer un commentaire - {{ discussion.event.title }}{% endblock %}
+{% block content %}
+  <section class="card shadow-sm">
+    <div class="card-body">
+      <h1 class="h3">Supprimer votre commentaire ?</h1>
+      <p>Cette action est définitive.</p>
+      <blockquote class="border-start border-3 ps-3 text-secondary">
+        {{ discussion.body|linebreaksbr }}
+      </blockquote>
+      <form method="post" class="d-flex gap-2">
+        {% csrf_token %}
+        <button class="btn btn-danger" type="submit">Supprimer</button>
+        <a class="btn btn-outline-secondary" href="{% url 'events:discussion' discussion.event_id %}">Annuler</a>
+      </form>
+    </div>
+  </section>
+{% endblock %}
