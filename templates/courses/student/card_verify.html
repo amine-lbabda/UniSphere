@@ -1,0 +1,41 @@
+{% extends "registration/auth_base.html" %}
+{% block title %}Vérification de carte — UniSphere{% endblock %}
+{% block visual_eyebrow %}Carte étudiant{% endblock %}
+{% block visual_title %}Vérification<br><em>d’identité.</em>{% endblock %}
+{% block visual_text %}Résultat de la vérification du QR code présenté par l’étudiant.{% endblock %}
+{% block auth_card %}
+{% if forbidden %}
+  <div class="auth-alert error">⛔ Seuls les enseignants et l’administration peuvent vérifier une carte étudiant.</div>
+{% elif result.valid %}
+  <div class="cv-result ok">
+    <div class="cv-icon">✅</div>
+    <h2>Carte valide</h2>
+    <p>Vérifiée le {{ checked_at|date:"d/m/Y à H:i:s" }}</p>
+  </div>
+  <div class="qr-device">
+    {% if result.profile.photo %}<img src="{{ result.profile.photo.url }}" alt="" style="width:72px;height:72px;border-radius:12px;object-fit:cover;">{% else %}<span>🎓</span>{% endif %}
+    <div>
+      <strong style="font-size:1.1rem;">{{ result.student.get_full_name|default:result.student.username }}</strong>
+      <small>{{ result.student.username }} · {{ result.profile.get_academic_level_display|default:"—" }}</small>
+      <small>{{ result.student.email }}</small>
+    </div>
+  </div>
+  {% if result.absent %}<div class="auth-alert">🏖️ Étudiant déclaré absent jusqu’au {{ result.absence_until|date:"d/m/Y" }}.</div>{% endif %}
+  <p class="help">Comparez la photo avec la personne présente.</p>
+  {% if attendance %}
+  <div class="auth-alert {% if attendance.created %}success{% endif %}" style="margin-top:.6rem;">
+    📋 {% if attendance.created %}Ajouté(e) à la feuille de présence{% else %}Déjà sur la feuille de présence{% endif %}
+    « {{ attendance.session.title }} » — {{ attendance.count }} présent{{ attendance.count|pluralize }}.
+    <a href="{% url 'courses:back_attendance_detail' attendance.session.pk %}">Voir la feuille</a>
+  </div>
+  {% endif %}
+{% else %}
+  <div class="cv-result ko">
+    <div class="cv-icon">❌</div>
+    <h2>Carte non valide</h2>
+    <p>{{ result.reason|default:"QR code invalide." }}</p>
+  </div>
+  {% if result.student %}<p class="help">Compte : {{ result.student.get_full_name|default:result.student.username }} ({{ result.student.username }})</p>{% endif %}
+{% endif %}
+<a href="{% url 'courses:role_home' %}" class="auth-btn secondary" style="margin-top:1rem;">Retour à mon espace</a>
+{% endblock %}

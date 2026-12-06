@@ -1,0 +1,152 @@
+﻿{% extends "layouts/teacher.html" %}
+{% block title %}{{ title }} — Academic Studio{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_sub %}{% if mode == "create" %}Créer → organiser → prévisualiser → publier{% else %}Edit · {{ course.code }}{% endif %}{% endblock %}
+{% block studio_actions %}
+<a href="{% if course %}{% url 'courses:back_course_detail' course.pk %}{% else %}{% url 'courses:back_course_list' %}{% endif %}" class="btn btn-secondary btn-sm">Annuler</a>
+{% endblock %}
+
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="studio-form-shell reveal">
+  {% csrf_token %}
+
+  <section class="studio-form-section">
+    <h2>Identité du module</h2>
+    <p class="studio-form-hint">C’est le « livre » que les étudiants ouvriront sur leur bureau numérique.</p>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="{{ form.title.id_for_label }}">Titre</label>
+        {{ form.title }}
+        {{ form.title.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.code.id_for_label }}">Code</label>
+        {{ form.code }}
+        {{ form.code.errors }}
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="{{ form.short_description.id_for_label }}">Short summary</label>
+      {{ form.short_description }}
+      {{ form.short_description.errors }}
+    </div>
+    <div class="form-group">
+      <label for="{{ form.description.id_for_label }}">Description</label>
+      {{ form.description }}
+      {{ form.description.errors }}
+    </div>
+  </section>
+
+  <section class="studio-form-section">
+    <h2>Audience &amp; department</h2>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="{{ form.category.id_for_label }}">Département *</label>
+        {{ form.category }}
+        <p class="help">Tronc-Commun · Informatique · EM · GC</p>
+        {{ form.category.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.level.id_for_label }}">Parcours cible *</label>
+        {{ form.level }}
+        <p class="help">Les niveaux dépendent du département choisi.</p>
+        {{ form.level.errors }}
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="{{ form.duration_hours.id_for_label }}">Heures</label>
+        {{ form.duration_hours }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.cover.id_for_label }}">Cover image</label>
+        {{ form.cover }}
+        {{ form.cover.errors }}
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="{{ form.prerequisites.id_for_label }}">Prerequisites</label>
+      {{ form.prerequisites }}
+      <p class="help">Free text — skills, prior courses, tools…</p>
+      {{ form.prerequisites.errors }}
+    </div>
+  </section>
+
+  <section class="studio-form-section">
+    <h2>Publish &amp; visibility</h2>
+    <p class="studio-form-hint">Visible + parcours cible → tous les étudiants de la classe sont inscrits automatiquement. « Masqué » garde le module privé pendant sa préparation.</p>
+    <div class="form-group">
+      <label for="{{ form.status.id_for_label }}">Statut</label>
+      {{ form.status }}
+      {{ form.status.errors }}
+    </div>
+    <div class="studio-vis-panel" style="margin-top:0.75rem;">
+      <label class="studio-vis-option {% if form.is_visible.value %}is-active{% endif %}" id="vis-opt-on">
+        <input type="radio" name="studio_vis_ui" value="1" {% if form.is_visible.value %}checked{% endif %} data-sync-visible="on">
+        <span>
+          <strong>● Visible par les étudiants</strong>
+          <span>Le module apparaît sur le bureau étudiant une fois publié</span>
+        </span>
+      </label>
+      <label class="studio-vis-option {% if not form.is_visible.value %}is-active{% endif %}" id="vis-opt-off">
+        <input type="radio" name="studio_vis_ui" value="0" {% if not form.is_visible.value %}checked{% endif %} data-sync-visible="off">
+        <span>
+          <strong>○ Masqué aux étudiants</strong>
+          <span>Prepare content privately in Academic Studio</span>
+        </span>
+      </label>
+    </div>
+    {# Real field kept for Django form validation #}
+    <div hidden>
+      {{ form.is_visible }}
+    </div>
+    {{ form.is_visible.errors }}
+  </section>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary btn-glow">{% if mode == "create" %}Créer le module{% else %}Enregistrer les modifications{% endif %}</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block teacher_js %}
+<script>
+(function () {
+  const DEPT_LEVELS = {{ dept_levels_json|default:"{}"|safe }};
+  const cat = document.getElementById("id_category");
+  const level = document.getElementById("id_level");
+  if (cat && level) {
+    function refillLevels(keepValue) {
+      const list = DEPT_LEVELS[cat.value] || [];
+      const current = keepValue || level.value;
+      level.innerHTML = "";
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = list.length
+        ? "Choose a programme"
+        : "Choose a department first";
+      level.appendChild(placeholder);
+      list.forEach(([code, label]) => {
+        const opt = document.createElement("option");
+        opt.value = code;
+        opt.textContent = label;
+        if (code === current) opt.selected = true;
+        level.appendChild(opt);
+      });
+    }
+    cat.addEventListener("change", () => refillLevels(""));
+    refillLevels(level.value);
+  }
+
+  const realVis = document.getElementById("id_is_visible");
+  document.querySelectorAll("[data-sync-visible]").forEach((radio) => {
+    radio.addEventListener("change", () => {
+      if (!realVis) return;
+      realVis.checked = radio.getAttribute("data-sync-visible") === "on";
+      document.getElementById("vis-opt-on")?.classList.toggle("is-active", realVis.checked);
+      document.getElementById("vis-opt-off")?.classList.toggle("is-active", !realVis.checked);
+    });
+  });
+})();
+</script>
+{% endblock %}

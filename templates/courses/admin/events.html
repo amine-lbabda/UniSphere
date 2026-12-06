@@ -1,0 +1,45 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Événements — Centre de contrôle{% endblock %}
+{% block page_title %}Événements{% endblock %}
+{% block page_sub %}Gestion des rendez-vous et des inscriptions du campus{% endblock %}
+{% block admin_actions %}
+<a href="{% url 'courses:admin_event_create' %}" class="btn btn-primary btn-sm btn-glow">+ Nouvel événement</a>
+{% endblock %}
+
+{% block content %}
+<section class="studio-panel studio-span-12">
+  <form method="get" class="studio-course-toolbar">
+    <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Rechercher un événement, un club…" aria-label="Rechercher un événement">
+    <button class="btn btn-secondary btn-sm" type="submit">Rechercher</button>
+    <span class="chip">{{ total }} événement{{ total|pluralize }}</span>
+  </form>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Événement</th><th>Club</th><th>Date</th><th>Type</th><th>Participants</th><th></th></tr></thead>
+      <tbody>
+        {% for event in events %}
+        <tr>
+          <td><strong>{{ event.title }}</strong><div class="help">{{ event.description|truncatewords:12 }}</div></td>
+          <td>{{ event.club.name|default:"—" }}</td>
+          <td>{{ event.start_date|date:"d/m/Y" }}{% if event.end_date != event.start_date %} – {{ event.end_date|date:"d/m/Y" }}{% endif %}</td>
+          <td>{{ event.get_type_evenement_display }}{% if event.paid_event %}<div class="help">Payant · {{ event.price_participation }}</div>{% endif %}</td>
+          <td>{{ event.participant_count }} / {{ event.nbr_participants }}</td>
+          <td>
+            <div class="admin-activity-actions">
+              <a class="btn btn-secondary btn-sm" href="{% url 'courses:admin_event_edit' event.pk %}">Modifier</a>
+              <form method="post" action="{% url 'courses:admin_event_delete' event.pk %}" data-confirm="Supprimer « {{ event.title }} » et ses discussions ?">
+                {% csrf_token %}
+                <button class="btn btn-danger btn-sm" type="submit">Supprimer</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6">Aucun événement trouvé.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "courses/admin/partials/pagination.html" %}
+</section>
+{% endblock %}

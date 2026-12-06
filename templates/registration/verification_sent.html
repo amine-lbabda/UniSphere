@@ -1,0 +1,17 @@
+{% extends "registration/auth_base.html" %}
+{% block title %}Vérifiez votre email — UniSphere{% endblock %}
+{% block visual_eyebrow %}Inscription ESPRIT{% endblock %}
+{% block visual_title %}Encore<br><em>une étape.</em>{% endblock %}
+{% block visual_text %}Confirmez votre adresse @esprit.tn : votre compte étudiant sera créé dès que vous cliquerez sur le lien reçu.{% endblock %}
+{% block auth_card %}
+<div class="auth-card-top">
+  <h2>Confirmez votre email 📩</h2>
+</div>
+<div class="auth-alert success">
+  Un email de confirmation a été envoyé{% if email %} à <strong>{{ email }}</strong>{% endif %}.
+  Cliquez sur <strong>« Confirmer mon email »</strong> dans cet email : votre compte sera alors créé automatiquement.
+  Le lien est valable 1 heure.
+</div>
+<p class="help">Sur Outlook, pensez à vérifier le dossier <strong>Courrier indésirable</strong>.</p>
+<a href="{% url 'resend_verification' %}" class="auth-btn secondary" style="margin-top:1rem;">Renvoyer l’email de vérification</a>
+{% endblock %}

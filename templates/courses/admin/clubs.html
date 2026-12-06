@@ -1,0 +1,108 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Clubs — Centre de contrôle{% endblock %}
+{% block page_title %}Clubs{% endblock %}
+{% block page_sub %}Modération, responsables et gestion des clubs{% endblock %}
+{% block admin_actions %}
+<a href="{% url 'courses:admin_club_create' %}" class="btn btn-primary btn-sm btn-glow">+ Nouveau club</a>
+{% endblock %}
+
+{% block content %}
+<section class="studio-kpi-row" aria-label="Statistiques des clubs">
+  <article class="studio-kpi" data-accent="students">
+    <span class="studio-kpi-label">Clubs affichés</span>
+    <span class="studio-kpi-value">{{ total }}</span>
+  </article>
+  <article class="studio-kpi" data-accent="courses">
+    <span class="studio-kpi-label">En attente</span>
+    <span class="studio-kpi-value">{{ pending_count }}</span>
+  </article>
+</section>
+
+<section class="studio-panel studio-span-12">
+  <form method="get" class="studio-course-toolbar">
+    <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Rechercher un club…" aria-label="Rechercher un club">
+    <select class="form-control" name="status" aria-label="Filtrer par statut">
+      <option value="">Tous les statuts</option>
+      {% for value, label in status_choices %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-secondary btn-sm" type="submit">Filtrer</button>
+  </form>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Club</th><th>Statut</th><th>Bureau</th><th>Événements</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for club in clubs %}
+        <tr>
+          <td>
+            <strong>{{ club.name }}</strong>
+            <div class="help">{{ club.field_club }} · {{ club.description|truncatewords:12 }}</div>
+          </td>
+          <td>
+            <span class="chip">{{ club.get_status_display }}</span>
+            {% if not club.Active %}<div class="help">Inactif</div>{% endif %}
+          </td>
+          <td>{{ club.board_count }}</td>
+          <td>{{ club.event_count }}</td>
+          <td>
+            <div class="admin-activity-actions">
+              <a class="btn btn-secondary btn-sm" href="{% url 'courses:admin_club_edit' club.pk %}">Modifier</a>
+              <form method="post" action="{% url 'courses:admin_club_status' club.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="status" value="accepted">
+                <button class="btn btn-primary btn-sm" type="submit">Accepter</button>
+              </form>
+              <details class="admin-reject">
+                <summary class="btn btn-ghost btn-sm">
+                  <span class="admin-reject-open">Rejeter</span>
+                  <span class="admin-reject-close">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M6 6l12 12M18 6 6 18"></path>
+                    </svg>
+                    <span class="admin-reject-sr-only">Fermer la fenêtre</span>
+                  </span>
+                </summary>
+                <form
+                  method="post"
+                  action="{% url 'courses:admin_club_status' club.pk %}"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="reject-dialog-title-{{ club.pk }}"
+                >
+                  {% csrf_token %}
+                  <input type="hidden" name="status" value="rejected">
+                  <h2 id="reject-dialog-title-{{ club.pk }}">Refuser le club</h2>
+                  <label for="reject-reason-{{ club.pk }}">Motif du refus</label>
+                  <textarea
+                    id="reject-reason-{{ club.pk }}"
+                    name="reasons_not_accepted"
+                    rows="3"
+                    placeholder="Expliquez brièvement la raison du refus…"
+                    required
+                  >{{ club.reasons_not_accepted|default_if_none:"" }}</textarea>
+                  <button class="btn btn-danger btn-sm" type="submit">Confirmer le refus</button>
+                </form>
+              </details>
+              {% if club.status != "pending" %}
+              <form method="post" action="{% url 'courses:admin_club_status' club.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="status" value="pending">
+                <button class="btn btn-ghost btn-sm" type="submit">Remettre en attente</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{% url 'courses:admin_club_delete' club.pk %}" data-confirm="Supprimer définitivement « {{ club.name }} » ?">
+                {% csrf_token %}
+                <button class="btn btn-danger btn-sm" type="submit">Supprimer</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5">Aucun club trouvé.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "courses/admin/partials/pagination.html" %}
+</section>
+{% endblock %}

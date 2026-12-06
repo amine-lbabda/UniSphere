@@ -1,0 +1,67 @@
+<div class="event-preview-grid">
+  {% for event in events %}
+  <article class="event-preview-card">
+    <div class="event-preview-meta">
+      <span>{{ event.start_date|date:"d/m/Y" }}{% if event.end_date != event.start_date %} – {{ event.end_date|date:"d/m/Y" }}{% endif %}</span>
+      <span>{% if event.club %}{{ event.club.name }}{% else %}UniSphere{% endif %}</span>
+    </div>
+    <h3>{{ event.title }}</h3>
+    <p>{{ event.description|truncatewords:24 }}</p>
+    <div class="event-preview-actions">
+      {% if event.can_manage %}
+      {% if next_url %}
+      <a class="desk-btn desk-btn-secondary" href="{{ next_url }}&amp;edit_event={{ event.pk }}">Gérer</a>
+      <a class="desk-btn desk-btn-ghost" href="{{ next_url }}">Tous les événements</a>
+      {% else %}
+      <a class="desk-btn desk-btn-secondary" href="{% url 'events:update' event.pk %}">Gérer</a>
+      <a class="desk-btn desk-btn-ghost" href="{% url 'events:liste' %}">Tous les événements</a>
+      {% endif %}
+      {% if event.can_join_meeting and event.type_evenement == "online" and event.room_name %}
+      <a class="desk-btn desk-btn-primary" href="{% url 'events:meeting' event.pk %}">Rejoindre la réunion</a>
+      {% endif %}
+      {% elif user.is_authenticated and event.user_enrolled %}
+        {% if event.can_join_meeting and event.type_evenement == "online" and event.room_name %}
+        <a class="desk-btn desk-btn-primary" href="{% url 'events:meeting' event.pk %}">Rejoindre la réunion</a>
+        {% else %}
+        <span class="event-preview-status">Vous êtes inscrit</span>
+        {% endif %}
+        {% if next_url %}
+        <a class="desk-btn desk-btn-ghost" href="{{ next_url }}">Détails</a>
+        {% else %}
+        <a class="desk-btn desk-btn-ghost" href="{% url 'events:liste' %}">Détails</a>
+        {% endif %}
+      {% elif user.is_authenticated and event.user_is_organizer_board_member %}
+        <span class="event-preview-status">Membre du bureau organisateur</span>
+        {% if event.can_join_meeting and event.type_evenement == "online" and event.room_name %}
+        <a class="desk-btn desk-btn-primary" href="{% url 'events:meeting' event.pk %}">Rejoindre la réunion</a>
+        {% endif %}
+        {% if next_url %}
+        <a class="desk-btn desk-btn-ghost" href="{{ next_url }}">Détails</a>
+        {% else %}
+        <a class="desk-btn desk-btn-ghost" href="{% url 'events:liste' %}">Détails</a>
+        {% endif %}
+      {% elif event.paid_event %}
+      <span class="event-preview-status">Inscription payante à venir</span>
+      {% if next_url %}
+      <a class="desk-btn desk-btn-ghost" href="{{ next_url }}">Détails</a>
+      {% else %}
+      <a class="desk-btn desk-btn-ghost" href="{% url 'events:liste' %}">Détails</a>
+      {% endif %}
+      {% elif user.is_authenticated %}
+      <form method="post" action="{% url 'events:enroll' event.pk %}">
+        {% csrf_token %}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+        <button class="desk-btn desk-btn-primary" type="submit">S’inscrire</button>
+      </form>
+      {% else %}
+      <a class="desk-btn desk-btn-primary" href="{% url 'login' %}?next={% url 'events:liste' %}">Se connecter pour participer</a>
+      {% endif %}
+    </div>
+  </article>
+  {% empty %}
+  <div class="event-preview-empty">
+    <p>Aucun événement à venir pour le moment.</p>
+    <a class="desk-btn desk-btn-ghost" href="{% url 'events:liste' %}">Consulter tous les événements</a>
+  </div>
+  {% endfor %}
+</div>

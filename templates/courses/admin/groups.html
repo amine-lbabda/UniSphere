@@ -1,0 +1,55 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Groupes / classes — Centre de contrôle{% endblock %}
+{% block page_title %}Groupes / classes{% endblock %}
+{% block page_sub %}Année universitaire {{ year }}{% endblock %}
+
+{% block content %}
+<form method="get" class="user-toolbar reveal">
+  <label for="g-year" style="font-weight:600;">Année</label>
+  <select id="g-year" name="year" class="form-control" style="width:auto;" onchange="this.form.submit()">
+    {% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}{% if y == current_year %} (en cours){% endif %}</option>{% endfor %}
+  </select>
+</form>
+
+<div class="ac-grid-2">
+  <form method="post" class="form-card reveal ac-stack">
+    {% csrf_token %}<input type="hidden" name="action" value="create"><input type="hidden" name="academic_year" value="{{ year }}">
+    <h3 class="mod-section-title" style="margin-top:0;">➕ Nouveau groupe</h3>
+    <div class="form-row">
+      <div class="form-group"><label for="g-name">Nom</label><input id="g-name" name="name" class="form-control" maxlength="40" placeholder="3IA-1" required></div>
+      <div class="form-group"><label for="g-prog">Parcours</label>
+        <select id="g-prog" name="program" class="form-control" required>{% for c, l in programs %}<option value="{{ c }}">{{ l }}</option>{% endfor %}</select></div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Créer le groupe</button>
+  </form>
+
+  <form method="post" class="form-card reveal ac-stack ac-magic">
+    {% csrf_token %}<input type="hidden" name="action" value="split"><input type="hidden" name="academic_year" value="{{ year }}">
+    <h3 class="mod-section-title" style="margin-top:0;">✨ Répartition automatique</h3>
+    <p class="help" style="margin-top:-.3rem;">Les étudiants d’un parcours <strong>sans groupe</strong> sont répartis équitablement (ordre alphabétique).</p>
+    <div class="form-row">
+      <div class="form-group"><label for="s-prog">Parcours</label>
+        <select id="s-prog" name="program" class="form-control" required>
+          {% for c, l, n in without %}<option value="{{ c }}">{{ l }} — {{ n }} sans groupe</option>{% empty %}<option value="" disabled>Tous les étudiants ont un groupe</option>{% endfor %}
+        </select></div>
+      <div class="form-group"><label for="s-count">Nombre de groupes</label><input id="s-count" type="number" name="count" min="1" max="12" value="2" class="form-control"></div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm" {% if not without %}disabled{% endif %}>Répartir</button>
+  </form>
+</div>
+
+{% if groups %}
+<div class="ac-group-grid">
+  {% for g in groups %}
+  <a href="{% url 'courses:admin_group_detail' g.pk %}" class="ac-group-card reveal">
+    <div class="ac-group-name">{{ g.name }}</div>
+    <div class="us-muted">{{ g.get_program_display }}</div>
+    <div class="ac-group-stats"><span>🎓 <strong>{{ g.n }}</strong> étudiant{{ g.n|pluralize }}</span><span>👩‍🏫 <strong>{{ g.t }}</strong> enseignant{{ g.t|pluralize }}</span></div>
+    {% if g.teachers.all %}<div class="ac-group-teachers">{% for t in g.teachers.all %}<span class="chip">{{ t.get_full_name|default:t.username }}</span>{% endfor %}</div>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state reveal"><div class="icon">🏫</div><p><strong>Aucun groupe pour {{ year }}.</strong></p><p>Créez-en un ou utilisez la répartition automatique.</p></div>
+{% endif %}
+{% endblock %}

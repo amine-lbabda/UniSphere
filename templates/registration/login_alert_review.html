@@ -1,0 +1,29 @@
+{% extends "registration/auth_base.html" %}
+{% block title %}Vérifier une connexion — UniSphere{% endblock %}
+{% block visual_eyebrow %}Alerte de sécurité{% endblock %}
+{% block visual_title %}Nouvelle<br><em>connexion.</em>{% endblock %}
+{% block visual_text %}En cas de doute, bloquez : tous les appareils seront déconnectés et vous recevrez un lien pour choisir un nouveau mot de passe.{% endblock %}
+{% block auth_card %}
+<div class="auth-card-top"><h2>🔔 Est-ce bien vous ?</h2></div>
+{% if invalid %}
+  <div class="auth-alert error">Lien invalide.</div>
+{% else %}
+  <div class="qr-device">
+    <span>{{ icon }}</span>
+    <div><strong>{{ device }}</strong><small>IP {{ alert.ip_address|default:"—" }} · {{ alert.created_at|date:"d/m/Y à H:i" }} · compte {{ alert.user.username }}</small></div>
+  </div>
+  <ul class="help">{% for r in alert.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+  {% if alert.status == "pending" %}
+  <form method="post" class="auth-actions">
+    {% csrf_token %}
+    <button type="submit" name="action" value="confirm" class="auth-btn">👍 Oui, c’était moi</button>
+    <button type="submit" name="action" value="block" class="auth-btn danger" onclick="return confirm('Bloquer l’accès ? Tous les appareils seront déconnectés et votre mot de passe devra être réinitialisé.');">🚫 Ce n’était pas moi — bloquer</button>
+  </form>
+  {% elif alert.status == "confirmed" %}
+  <div class="auth-alert success">👍 Merci, cette connexion est confirmée.</div>
+  {% else %}
+  <div class="auth-alert success">🛡️ Compte sécurisé : tous les appareils ont été déconnectés et votre mot de passe désactivé. Un email de réinitialisation vous a été envoyé à <strong>{{ alert.user.email }}</strong>.</div>
+  <a href="{% url 'password_reset' %}" class="auth-btn secondary" style="margin-top:1rem;">Renvoyer le lien de réinitialisation</a>
+  {% endif %}
+{% endif %}
+{% endblock %}

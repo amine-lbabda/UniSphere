@@ -1,0 +1,44 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Discussions — Centre de contrôle{% endblock %}
+{% block page_title %}Discussions{% endblock %}
+{% block page_sub %}Modération des messages publiés sur les événements{% endblock %}
+{% block admin_actions %}
+<a href="{% url 'courses:admin_discussion_create' %}" class="btn btn-primary btn-sm btn-glow">+ Nouvelle discussion</a>
+{% endblock %}
+
+{% block content %}
+<section class="studio-panel studio-span-12">
+  <form method="get" class="studio-course-toolbar">
+    <input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Rechercher un message, un auteur ou un événement…" aria-label="Rechercher une discussion">
+    <button class="btn btn-secondary btn-sm" type="submit">Rechercher</button>
+    <span class="chip">{{ total }} message{{ total|pluralize }}</span>
+  </form>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Message</th><th>Événement</th><th>Auteur</th><th>Publié le</th><th></th></tr></thead>
+      <tbody>
+        {% for discussion in discussions %}
+        <tr>
+          <td>{{ discussion.body|truncatewords:25 }}{% if discussion.parent_id %}<div class="help">Réponse à un autre message</div>{% endif %}</td>
+          <td>{{ discussion.event.title }}</td>
+          <td>{{ discussion.author.get_full_name|default:discussion.author.username|default:"Compte supprimé" }}</td>
+          <td>{{ discussion.created_at|date:"d/m/Y H:i" }}</td>
+          <td>
+            <div class="admin-activity-actions">
+              <a class="btn btn-secondary btn-sm" href="{% url 'courses:admin_discussion_edit' discussion.pk %}">Modifier</a>
+              <form method="post" action="{% url 'courses:admin_discussion_delete' discussion.pk %}" data-confirm="Supprimer ce message et ses réponses ?">
+                {% csrf_token %}
+                <button class="btn btn-danger btn-sm" type="submit">Supprimer</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5">Aucune discussion trouvée.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "courses/admin/partials/pagination.html" %}
+</section>
+{% endblock %}

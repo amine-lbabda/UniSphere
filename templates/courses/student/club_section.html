@@ -1,0 +1,140 @@
+<section class="section feature-page student-activity-page">
+  <div class="container">
+  <header class="feature-heading">
+    <div>
+      <h1>Clubs</h1>
+      <p>Découvrez les clubs du campus ou proposez-en un nouveau.</p>
+    </div>
+    <a class="desk-btn desk-btn-ghost" href="{% url 'courses:student_dashboard' %}">Retour au tableau de bord</a>
+  </header>
+
+  <div class="student-activity-grid">
+    <div class="feature-grid">
+      {% for club in clubs %}
+      <article class="feature-card feature-card-body feature-item">
+        <div class="feature-item-main">
+          <h2>{{ club.name }}</h2>
+          <p>{{ club.description|linebreaksbr }}</p>
+          <div class="feature-meta">
+            {% if club.status == "rejected" %}
+            <span class="feature-badge is-danger">Refusé</span>
+            {% elif club.accepted %}
+            <span class="feature-badge is-success">Accepté</span>
+            {% else %}
+            <span class="feature-badge is-warning">En attente</span>
+            {% endif %}
+            {% if club.field_club and club.field_club != " " %}<span class="feature-badge">{{ club.field_club }}</span>{% endif %}
+            {% if club.free_club %}<span class="feature-badge">Adhésion gratuite</span>{% else %}<span class="feature-badge">Cotisation : {{ club.membership_fee }}</span>{% endif %}
+          </div>
+          {% if club.status == "rejected" %}
+          <p class="feature-error" style="margin-top:0.8rem;"><strong>Motif du refus :</strong> {{ club.reasons_not_accepted }}</p>
+          {% if club.appealing_owner %}<p class="feature-help"><strong>Appel envoyé :</strong> {{ club.appealing_owner }}</p>{% endif %}
+          {% endif %}
+        </div>
+        <div class="feature-actions">
+          {% if club.accepted %}
+            {% if user.is_superuser or club.can_manage %}
+          <a class="btn btn-secondary btn-sm" href="{% url 'courses:student_dashboard' %}?section=clubs&edit_club={{ club.pk }}">Modifier</a>
+            {% endif %}
+          {% endif %}
+          {% if club.status == "rejected" and club.can_manage %}
+          <details class="feature-appeal">
+            <summary class="btn btn-ghost btn-sm">Faire appel</summary>
+            <form method="post" action="{% url 'courses:student_dashboard' %}?section=clubs">
+              {% csrf_token %}
+              <input type="hidden" name="section" value="clubs">
+              <input type="hidden" name="dashboard_action" value="appeal_club">
+              <input type="hidden" name="club_id" value="{{ club.pk }}">
+              <label class="feature-field-label" for="appealing-owner-{{ club.pk }}">Message d’appel</label>
+              {% if appeal_club_id == club.pk %}
+              {{ appeal_form.appealing_owner }}
+              {% for error in appeal_form.appealing_owner.errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+              {% else %}
+              <textarea id="appealing-owner-{{ club.pk }}" name="appealing_owner" rows="4" maxlength="5000" required placeholder="Expliquez pourquoi cette décision devrait être réexaminée."></textarea>
+              {% endif %}
+              <button class="btn btn-primary btn-sm" type="submit">Envoyer l’appel</button>
+            </form>
+          </details>
+          {% endif %}
+          {% if user.is_superuser or club.can_manage %}
+            {% if club.accepted or club.status == "rejected" %}
+            <form method="post" action="{% url 'courses:student_dashboard' %}?section=clubs" onsubmit="return confirm('Supprimer ce club ?');">
+              {% csrf_token %}
+              <input type="hidden" name="section" value="clubs">
+              <input type="hidden" name="dashboard_action" value="delete_club">
+              <input type="hidden" name="club_id" value="{{ club.pk }}">
+              <button class="btn btn-secondary btn-sm" type="submit">Supprimer</button>
+            </form>
+            {% endif %}
+          {% endif %}
+        </div>
+      </article>
+      {% empty %}
+      <div class="feature-card feature-empty">Aucun club n’est enregistré pour le moment.</div>
+      {% endfor %}
+    </div>
+
+    <form method="post" class="feature-card feature-card-body feature-form student-inline-form" action="{% url 'courses:student_dashboard' %}?section=clubs" novalidate>
+      <header class="feature-heading">
+        <div>
+          <h2>{% if edit_club %}Modifier le club{% else %}Proposer un club{% endif %}</h2>
+          <p>Présentez le club et les personnes qui en composent le bureau.</p>
+        </div>
+      </header>
+      {% csrf_token %}
+      <input type="hidden" name="section" value="clubs">
+      <input type="hidden" name="dashboard_action" value="save_club">
+      {% if edit_club %}<input type="hidden" name="edit_club" value="{{ edit_club.pk }}">{% endif %}
+      {% if club_form.non_field_errors %}<div class="feature-error" role="alert">{{ club_form.non_field_errors }}</div>{% endif %}
+      {% for field in club_form.visible_fields %}
+        {% if field.field.widget.input_type == "checkbox" %}
+        <div class="feature-field"><label for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+        {% else %}
+        <div class="feature-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+        {% endif %}
+          {% for error in field.errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+
+      <h3>Bureau du club</h3>
+      {{ club_board_formset.management_form }}
+      {% for error in club_board_formset.non_form_errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+      <div id="board-member-forms" data-prefix="{{ club_board_formset.prefix }}">
+        {% for board_form in club_board_formset %}
+        {% for hidden in board_form.hidden_fields %}{{ hidden }}{% endfor %}
+        <div class="feature-formset-row">
+          <div class="feature-field">
+            <label for="{{ board_form.member.id_for_label }}">Membre</label>
+            {{ board_form.member }}
+            {% for error in board_form.member.errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="feature-field">
+            <label for="{{ board_form.board_role.id_for_label }}">Rôle dans le bureau</label>
+            {{ board_form.board_role }}
+            {% for error in board_form.board_role.errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="feature-actions">
+            {{ board_form.DELETE.as_hidden }}
+            <button class="btn btn-secondary btn-sm board-member-remove" type="button">Retirer</button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <template id="empty-board-member-form">
+        {% with board_form=club_board_formset.empty_form %}
+        <div class="feature-formset-row">
+          <div class="feature-field"><label for="{{ board_form.member.id_for_label }}">Membre</label>{{ board_form.member }}</div>
+          <div class="feature-field"><label for="{{ board_form.board_role.id_for_label }}">Rôle dans le bureau</label>{{ board_form.board_role }}</div>
+          <div class="feature-actions">{{ board_form.DELETE.as_hidden }}<button class="btn btn-secondary btn-sm board-member-remove" type="button">Retirer</button></div>
+        </div>
+        {% endwith %}
+      </template>
+      <button class="btn btn-ghost" type="button" id="add-board-member">Ajouter un membre</button>
+      <div class="feature-actions" style="justify-content:flex-start;margin-top:1.5rem;">
+        <button class="btn btn-primary" type="submit">Enregistrer</button>
+        {% if edit_club %}<a class="btn btn-secondary" href="{% url 'courses:student_dashboard' %}?section=clubs">Annuler</a>{% endif %}
+      </div>
+    </form>
+  </div>
+  </div>
+</section>

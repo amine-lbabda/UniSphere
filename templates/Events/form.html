@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% if event %}Modifier{% else %}Créer{% endif %} un événement — UniSphere{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+<script src="{% static 'js/event_map.js' %}" defer></script>
+<script>
+  const participantContainer = document.getElementById("event-participant-forms");
+
+  function addParticipantRow() {
+    const totalForms = document.getElementById(`id_${participantContainer.dataset.prefix}-TOTAL_FORMS`);
+    const newIndex = Number(totalForms.value);
+    const newForm = document.getElementById("empty-event-participant-form").innerHTML.replace(/__prefix__/g, newIndex);
+    participantContainer.insertAdjacentHTML("beforeend", newForm);
+    totalForms.value = newIndex + 1;
+  }
+
+  participantContainer.addEventListener("click", function (event) {
+    const addButton = event.target.closest(".participant-add");
+    if (addButton) {
+      addParticipantRow();
+      return;
+    }
+
+    const removeButton = event.target.closest(".participant-remove");
+    if (!removeButton) return;
+
+    const row = removeButton.closest(".feature-formset-row");
+    row.querySelector('input[name$="-DELETE"]').value = "on";
+    row.hidden = true;
+  });
+</script>
+{% endblock %}
+{% block content %}
+<section class="section feature-page">
+  <div class="container">
+    <form method="post" class="feature-card feature-card-body feature-form" novalidate>
+      <header class="feature-heading">
+        <div>
+          <h1>{% if event %}Modifier l’événement{% else %}Nouvel événement{% endif %}</h1>
+          <p>Renseignez les informations de l’événement et choisissez son emplacement sur la carte.</p>
+        </div>
+      </header>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <div class="feature-error" role="alert">{{ form.non_field_errors }}</div>
+      {% endif %}
+      {% for field in form.visible_fields %}
+        {% if field.field.widget.input_type == "checkbox" %}
+        <div class="feature-field">
+          <label for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+        {% else %}
+        <div class="feature-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+        {% endif %}
+          {% if field.help_text %}<span class="feature-help">{{ field.help_text }}</span>{% endif %}
+          {% for error in field.errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+      {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+      <label class="feature-field-label" for="event-map">Emplacement de l’événement</label>
+      <p class="feature-help">Cliquez sur la carte pour choisir un emplacement. La position actuelle peut être proposée par votre navigateur.</p>
+      <div id="event-map" aria-label="Carte pour sélectionner l’emplacement de l’événement"></div>
+
+      <h2>Participants</h2>
+      {{ participant_formset.management_form }}
+      {% for error in participant_formset.non_form_errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+      <div id="event-participant-forms" data-prefix="{{ participant_formset.prefix }}">
+        {% for participant_form in participant_formset %}
+        {% for hidden in participant_form.hidden_fields %}{{ hidden }}{% endfor %}
+        <div class="feature-formset-row is-participant">
+          <div class="feature-field">
+            <label for="{{ participant_form.participant.id_for_label }}">Participant</label>
+            {{ participant_form.participant }}
+            {% for error in participant_form.participant.errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="feature-actions">
+            {{ participant_form.DELETE.as_hidden }}
+            <button class="btn btn-secondary btn-sm participant-remove" type="button">Retirer</button>
+            <button class="btn btn-ghost btn-sm participant-add" type="button">Ajouter un participant</button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <template id="empty-event-participant-form">
+        {% with participant_form=participant_formset.empty_form %}
+        <div class="feature-formset-row is-participant">
+          <div class="feature-field">
+            <label for="{{ participant_form.participant.id_for_label }}">Participant</label>
+            {{ participant_form.participant }}
+          </div>
+          <div class="feature-actions">
+            {{ participant_form.DELETE.as_hidden }}
+            <button class="btn btn-secondary btn-sm participant-remove" type="button">Retirer</button>
+            <button class="btn btn-ghost btn-sm participant-add" type="button">Ajouter un participant</button>
+          </div>
+        </div>
+        {% endwith %}
+      </template>
+      <div class="feature-actions" style="justify-content:flex-start;margin-top:1.5rem;">
+        <button class="btn btn-primary" type="submit">Enregistrer</button>
+        <a class="btn btn-secondary" href="{% url 'events:liste' %}">Annuler</a>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}
