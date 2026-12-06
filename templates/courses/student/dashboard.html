@@ -1,11 +1,22 @@
 {% extends "layouts/student.html" %}
 {% load static %}
-{% block title %}Accueil — Bureau numérique étudiant{% endblock %}
-{% block page_title %}Accueil{% endblock %}
-{% block page_sub %}{{ profile.get_academic_level_display }} · {{ profile.filiere_display }}{% endblock %}
+{% block title %}{% if section == "clubs" %}Clubs{% elif section == "events" %}Événements{% else %}Accueil{% endif %} — Bureau étudiant{% endblock %}
+{% block page_title %}{% if section == "clubs" %}Clubs{% elif section == "events" %}Événements{% else %}Accueil{% endif %}{% endblock %}
+{% block page_sub %}{% if section == "clubs" %}Découverte, proposition et gestion des clubs{% elif section == "events" %}Activités et inscriptions du campus{% else %}{{ profile.get_academic_level_display }} · {{ profile.filiere_display }}{% endif %}{% endblock %}
+{% block desk_css %}
+<link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">
+{% if section == "events" and can_create_event %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+{% endif %}
+{% endblock %}
 
 {% block content %}
 <div class="home-desk">
+  {% if section == "clubs" %}
+  {% include "courses/student/club_section.html" %}
+  {% elif section == "events" %}
+  {% include "courses/student/events_section.html" %}
+  {% else %}
 
   {# A. Welcome #}
   <section class="home-welcome reveal-up">
@@ -240,6 +251,21 @@
     </section>
   </div>
 
+  <section class="home-card home-card--full reveal-up" aria-labelledby="student-events-title">
+    <div class="home-card-head">
+      <div>
+        <h3 id="student-events-title">Vie étudiante</h3>
+        <p class="event-preview-intro">Participez aux événements et gérez les clubs selon votre rôle.</p>
+      </div>
+      <div class="home-event-links">
+        <a href="{% url 'clubs:liste' %}" class="desk-btn desk-btn-ghost">Clubs</a>
+        <a href="{% url 'courses:student_dashboard' %}?section=clubs" class="desk-btn desk-btn-secondary">Proposer un club</a>
+        <a href="{% url 'events:liste' %}" class="desk-btn desk-btn-primary">Tous les événements</a>
+      </div>
+    </div>
+    {% include "Events/partials/upcoming_events.html" with events=upcoming_events next_url=student_events_url %}
+  </section>
+
   {% if library_resources %}
   <section class="home-card home-card--full reveal-up">
     <div class="home-card-head">
@@ -280,9 +306,62 @@
   </section>
   {% endif %}
 
+  {% endif %}
 </div>
 {% endblock %}
 
 {% block desk_js %}
 <script src="{% static 'js/book.js' %}"></script>
+{% if section == "clubs" %}
+<script>
+  (function () {
+    const boardContainer = document.getElementById("board-member-forms");
+    const addButton = document.getElementById("add-board-member");
+    if (!boardContainer || !addButton) return;
+
+    addButton.addEventListener("click", function () {
+      const totalForms = document.getElementById("id_" + boardContainer.dataset.prefix + "-TOTAL_FORMS");
+      const newIndex = Number(totalForms.value);
+      const newForm = document.getElementById("empty-board-member-form").innerHTML.replace(/__prefix__/g, newIndex);
+      boardContainer.insertAdjacentHTML("beforeend", newForm);
+      totalForms.value = newIndex + 1;
+    });
+
+    boardContainer.addEventListener("click", function (event) {
+      const removeButton = event.target.closest(".board-member-remove");
+      if (!removeButton) return;
+      const row = removeButton.closest(".feature-formset-row");
+      row.querySelector('input[name$="-DELETE"]').value = "on";
+      row.hidden = true;
+    });
+  })();
+</script>
+{% elif section == "events" and can_create_event %}
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+<script src="{% static 'event_map.js' %}" defer></script>
+<script>
+  (function () {
+    const participantContainer = document.getElementById("event-participant-forms");
+    if (!participantContainer) return;
+
+    participantContainer.addEventListener("click", function (event) {
+      const addButton = event.target.closest(".participant-add");
+      if (addButton) {
+        const totalForms = document.getElementById("id_" + participantContainer.dataset.prefix + "-TOTAL_FORMS");
+        const newIndex = Number(totalForms.value);
+        const newForm = document.getElementById("empty-event-participant-form").innerHTML.replace(/__prefix__/g, newIndex);
+        participantContainer.insertAdjacentHTML("beforeend", newForm);
+        totalForms.value = newIndex + 1;
+        return;
+      }
+
+      const removeButton = event.target.closest(".participant-remove");
+      if (!removeButton) return;
+      const row = removeButton.closest(".feature-formset-row");
+      row.querySelector('input[name$="-DELETE"]').value = "on";
+      row.hidden = true;
+    });
+  })();
+</script>
+{% endif %}
 {% endblock %}

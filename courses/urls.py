@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import (
+    admin_activities,
     admin_center,
     admin_views,
     auth_views,
@@ -409,5 +410,62 @@ urlpatterns = [
         "console/alertes/",
         admin_views.admin_notifications,
         name="admin_notifications",
+    ),
+    path("console/clubs/", admin_activities.admin_clubs, name="admin_clubs"),
+    path(
+        "console/clubs/nouveau/",
+        admin_activities.admin_club_form,
+        name="admin_club_create",
+    ),
+    path(
+        "console/clubs/<int:pk>/modifier/",
+        admin_activities.admin_club_form,
+        name="admin_club_edit",
+    ),
+    path(
+        "console/clubs/<int:pk>/statut/",
+        admin_activities.admin_club_status,
+        name="admin_club_status",
+    ),
+    path(
+        "console/clubs/<int:pk>/supprimer/",
+        admin_activities.admin_club_delete,
+        name="admin_club_delete",
+    ),
+    path("console/evenements/", admin_activities.admin_events, name="admin_events"),
+    path(
+        "console/evenements/nouveau/",
+        admin_activities.admin_event_form,
+        name="admin_event_create",
+    ),
+    path(
+        "console/evenements/<int:pk>/modifier/",
+        admin_activities.admin_event_form,
+        name="admin_event_edit",
+    ),
+    path(
+        "console/evenements/<int:pk>/supprimer/",
+        admin_activities.admin_event_delete,
+        name="admin_event_delete",
+    ),
+    path(
+        "console/discussions/",
+        admin_activities.admin_discussions,
+        name="admin_discussions",
+    ),
+    path(
+        "console/discussions/nouvelle/",
+        admin_activities.admin_discussion_form,
+        name="admin_discussion_create",
+    ),
+    path(
+        "console/discussions/<int:pk>/modifier/",
+        admin_activities.admin_discussion_form,
+        name="admin_discussion_edit",
+    ),
+    path(
+        "console/discussions/<int:pk>/supprimer/",
+        admin_activities.admin_discussion_delete,
+        name="admin_discussion_delete",
     ),
 ]

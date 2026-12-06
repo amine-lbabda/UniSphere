@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Discussion — {{ event.title }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">{% endblock %}
+{% block content %}
+<section class="section feature-page">
+  <div class="container">
+    <header class="feature-heading">
+      <div>
+        <a href="{% url 'events:liste' %}" class="btn btn-ghost btn-sm">← Tous les événements</a>
+        <h1 style="margin-top:0.75rem;">{{ event.title }}</h1>
+        <p>Discussion de l’événement</p>
+      </div>
+    </header>
+
+    <section class="feature-card feature-card-body" style="margin-bottom:1rem;">
+      <form method="post">
+        {% csrf_token %}
+        <label class="feature-field-label" for="{{ form.body.id_for_label }}">Votre message</label>
+        {{ form.body }}
+        {% for error in form.body.errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+        <button class="btn btn-primary" type="submit" style="margin-top:0.8rem;">Publier</button>
+      </form>
+    </section>
+
+    <div class="feature-grid">
+      {% for discussion in discussions %}
+      <article class="feature-card feature-card-body">
+        <div class="feature-item" style="margin-bottom:0.75rem;">
+          <strong>{% if discussion.author %}{{ discussion.author.get_full_name|default:discussion.author.username }}{% else %}Utilisateur supprimé{% endif %}</strong>
+          <div class="feature-actions">
+            <time class="feature-help" datetime="{{ discussion.created_at|date:'c' }}">{{ discussion.created_at|date:"d/m/Y H:i" }}</time>
+            {% if discussion.author_id == user.id %}
+            <a class="btn btn-secondary btn-sm" href="{% url 'events:discussion-edit' event.pk discussion.pk %}">Modifier</a>
+            <a class="btn btn-secondary btn-sm" href="{% url 'events:discussion-delete' event.pk discussion.pk %}">Supprimer</a>
+            {% endif %}
+          </div>
+        </div>
+        <p style="margin:0;overflow-wrap:anywhere;">{{ discussion.body|linebreaksbr }}</p>
+      </article>
+      {% empty %}
+      <div class="feature-card feature-empty">Aucun message pour le moment. Lancez la discussion !</div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

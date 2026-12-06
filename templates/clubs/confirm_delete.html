@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Supprimer un club — UniSphere{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">{% endblock %}
+{% block content %}
+<section class="section feature-page">
+  <div class="container">
+    <div class="feature-card feature-card-body feature-confirm">
+      <h1>Supprimer le club</h1>
+      <p>Voulez-vous vraiment supprimer <strong>{{ club.name }}</strong> ? Cette action est définitive.</p>
+      <form method="post" class="feature-actions" style="justify-content:center;margin-top:1.5rem;">
+        {% csrf_token %}
+        <button class="btn btn-primary" type="submit">Confirmer la suppression</button>
+        <a class="btn btn-secondary" href="{% url 'clubs:liste' %}">Annuler</a>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}

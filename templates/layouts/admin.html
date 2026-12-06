@@ -94,6 +94,17 @@
   <span class="nav-ico" aria-hidden="true">📣</span> Diffusion
 </a>
 <div class="side-divider" aria-hidden="true"></div>
+<p class="nav-section-label">Vie étudiante</p>
+<a href="{% url 'courses:admin_clubs' %}" class="{% if 'admin_club' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">⭐</span> Clubs
+</a>
+<a href="{% url 'courses:admin_events' %}" class="{% if 'admin_event' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📅</span> Événements
+</a>
+<a href="{% url 'courses:admin_discussions' %}" class="{% if 'admin_discussion' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">💬</span> Discussions
+</a>
+<div class="side-divider" aria-hidden="true"></div>
 <p class="nav-section-label">Compte</p>
 <a href="{% url 'courses:profile' %}" class="{% if 'profile' in request.resolver_match.url_name %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true">👤</span> Profil
