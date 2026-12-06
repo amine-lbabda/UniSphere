@@ -1,5 +1,5 @@
 {% extends 'IdeasApp/base.html' %}
-{% block title %}{{ title }}{% endblock %}
+{% block ideas_title %}{{ title }}{% endblock %}
 {% block content %}
 <style>
     @keyframes shake {
@@ -8,61 +8,48 @@
         40%, 80% { transform: translateX(6px); }
     }
     .shake { animation: shake .4s ease; }
-    #badwords-banner {
-        border: 0;
-        border-left: 5px solid #e30613;
-        background: #fdecee;
-        color: #b8050f;
-        font-weight: 500;
-        border-radius: 12px;
-    }
 </style>
 
-<div class="row justify-content-center">
-    <div class="col-md-8">
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <h1 class="h4 mb-4">{{ title }}</h1>
-
-                <form method="post">
-                    {% csrf_token %}
-                    {{ form.non_field_errors }}
-                    <div id="badwords-banner" class="alert d-none" role="alert"></div>
-                    {% for field in form %}
-                        <div class="mb-3">
-                            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                            {{ field }}
-                            <div id="{{ field.name }}-error"
-                                class="text-danger small mt-1 {% if not field.errors %}d-none{% endif %}">
-                                {% for error in field.errors %}
-                                    {{ error }}
-                                {% endfor %}
-                            </div>
-                        </div>
-
-                        {% if field.name == 'type' and not form.instance.pk %}
-                        <div class="mb-4">
-                            <label class="form-label" for="theme">Générer le texte à partir d'un thème</label>
-                            <div class="input-group">
-                                <input type="text" id="theme" class="form-control"
-                                       placeholder="Thème (ex : propreté des salles, Wi-Fi du campus…)">
-                                <button type="button" id="btn-generate" class="btn btn-outline-primary">Générer le texte</button>
-                            </div>
-                            <div id="theme-error" class="text-danger small mt-1 d-none"></div>
-                        </div>
-                        {% endif %}
-                    {% endfor %}
-
-                    <div id="ai-error" class="text-danger small mb-2 d-none"></div>
-
-                    <button type="submit" class="btn btn-primary">Enregistrer</button>
-                    <button type="button" id="btn-correct" class="btn btn-outline-primary">Corriger le texte</button>
-                    <a class="btn btn-secondary" href="{% url 'ideas:idea_list' %}">Annuler</a>
-                </form>
+<section class="section feature-page">
+  <div class="container">
+    <header class="feature-heading"><div><h1>{{ title }}</h1></div></header>
+    <div class="feature-card feature-card-body">
+      <form method="post" class="ideas-form">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <div id="badwords-banner" class="ideas-banner d-none" role="alert"></div>
+        {% for field in form %}
+          <div class="ideas-field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            <div id="{{ field.name }}-error" class="text-danger small mt-1 {% if not field.errors %}d-none{% endif %}">
+              {% for error in field.errors %}{{ error }} {% endfor %}
             </div>
+          </div>
+
+          {% if field.name == 'type' and not form.instance.pk %}
+          <div class="ideas-field">
+            <label for="theme">Générer le texte à partir d'un thème</label>
+            <div class="ideas-inline">
+              <input type="text" id="theme" placeholder="Thème (ex : propreté des salles, Wi-Fi du campus…)">
+              <button type="button" id="btn-generate" class="btn btn-secondary">Générer le texte</button>
+            </div>
+            <div id="theme-error" class="text-danger small mt-1 d-none"></div>
+          </div>
+          {% endif %}
+        {% endfor %}
+
+        <div id="ai-error" class="text-danger small d-none"></div>
+
+        <div class="ideas-actions">
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+          <button type="button" id="btn-correct" class="btn btn-secondary">Corriger le texte</button>
+          <a class="btn btn-secondary" href="{% url 'ideas:idea_list' %}">Annuler</a>
         </div>
+      </form>
     </div>
-</div>
+  </div>
+</section>
 
 <script>
 const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
@@ -196,7 +183,7 @@ contentField.addEventListener('input', () => {
 });
 
 // Au clic sur Enregistrer : rouge épais + secousse + bannière si mot inapproprié
-document.querySelector('form').addEventListener('submit', async function (e) {
+document.querySelector('form.ideas-form').addEventListener('submit', async function (e) {
     e.preventDefault();
     await checkBadWords();
     if (badWordsFlags.title || badWordsFlags.content) {

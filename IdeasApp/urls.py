@@ -15,4 +15,5 @@ urlpatterns = [
     path('ai/correct/', views.idea_correct, name='idea_correct'),
     path('ai/generate/', views.idea_generate, name='idea_generate'),
     path('check-text/', views.idea_check_text, name='idea_check_text'),
+    path("admin/<int:pk>/", views.admin_idea_detail, name="admin_idea_detail"),
 ]

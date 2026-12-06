@@ -162,3 +162,9 @@ def idea_check_text(request):
         traceback.print_exc()
         result['unavailable'] = True
     return JsonResponse(result)
+
+
+# ← même décorateur que admin_idea_list
+def admin_idea_detail(request, pk):
+    idea = get_object_or_404(Idea.objects.select_related("author", "author__profile"), pk=pk)
+    return render(request, "IdeasApp/admin_idea_detail.html", {"idea": idea})
