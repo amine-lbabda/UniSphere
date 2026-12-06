@@ -1,11 +1,11 @@
 {% extends "layouts/teacher.html" %}
 {% load static %}
 {% block title %}Analytics — {{ course.title }}{% endblock %}
-{% block page_title %}Course Analytics{% endblock %}
+{% block page_title %}Statistiques du module{% endblock %}
 {% block page_sub %}{{ course.code }} · real metrics from UniSphere data{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Course</a>
-<a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-secondary btn-sm">Preview as student</a>
+<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Module</a>
+<a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-secondary btn-sm">Aperçu étudiant</a>
 {% endblock %}
 
 {% block teacher_css %}
@@ -23,65 +23,64 @@
   </p>
 </header>
 
-<section class="an-kpis" aria-label="Course metrics">
+<section class="an-kpis" aria-label="Indicateurs du module">
   <article class="an-kpi reveal">
-    <span>Students</span>
+    <span>Étudiants</span>
     <strong data-count="{{ student_count }}">0</strong>
   </article>
   <article class="an-kpi reveal">
-    <span>Resources</span>
+    <span>Ressources</span>
     <strong data-count="{{ resources_total }}">0</strong>
-    <small>{{ resources_available }} visible to students</small>
+    <small>{{ resources_available }} visibles par les étudiants</small>
   </article>
   <article class="an-kpi reveal">
-    <span>Average progress</span>
+    <span>Progression moyenne</span>
     <strong>{% if avg_progress != None %}{{ avg_progress }}%{% else %}—{% endif %}</strong>
-    <small>Across enrolled students</small>
+    <small>Sur les étudiants inscrits</small>
   </article>
   <article class="an-kpi reveal">
-    <span>Quiz participation</span>
+    <span>Participation aux quiz</span>
     <strong>{% if quiz_participation != None %}{{ quiz_participation }}%{% else %}—{% endif %}</strong>
-    <small>Students with ≥1 attempt</small>
+    <small>Étudiants avec ≥ 1 tentative</small>
   </article>
   <article class="an-kpi reveal">
-    <span>Quiz attempts</span>
+    <span>Tentatives de quiz</span>
     <strong data-count="{{ attempts_count }}">0</strong>
   </article>
   <article class="an-kpi reveal">
-    <span>Average quiz score</span>
+    <span>Score moyen aux quiz</span>
     <strong>{% if avg_score != None %}{{ avg_score }}%{% else %}—{% endif %}</strong>
   </article>
 </section>
 
 <div class="an-grid">
   <section class="an-panel an-span-8 reveal">
-    <h3>Quiz activity (14 days)</h3>
-    <div class="chart-wrap"><canvas id="chartActivity" aria-label="Quiz attempts over 14 days"></canvas></div>
+    <h3>Activité des quiz (14 jours)</h3>
+    <div class="chart-wrap"><canvas id="chartActivity" aria-label="Tentatives de quiz sur 14 jours"></canvas></div>
   </section>
   <section class="an-panel an-span-4 reveal">
-    <h3>Pass / fail</h3>
-    <div class="chart-wrap"><canvas id="chartPass" aria-label="Pass and fail doughnut"></canvas></div>
+    <h3>Réussis / échoués</h3>
+    <div class="chart-wrap"><canvas id="chartPass" aria-label="Anneau réussis / échoués"></canvas></div>
   </section>
 
   <section class="an-panel an-span-6 reveal">
-    <h3>Average score by quiz</h3>
-    <div class="chart-wrap"><canvas id="chartQuizScores" aria-label="Average scores by quiz"></canvas></div>
+    <h3>Score moyen par quiz</h3>
+    <div class="chart-wrap"><canvas id="chartQuizScores" aria-label="Scores moyens par quiz"></canvas></div>
   </section>
   <section class="an-panel an-span-6 reveal">
-    <h3>Attempts by quiz</h3>
-    <div class="chart-wrap"><canvas id="chartQuizAttempts" aria-label="Attempts by quiz"></canvas></div>
+    <h3>Tentatives par quiz</h3>
+    <div class="chart-wrap"><canvas id="chartQuizAttempts" aria-label="Tentatives par quiz"></canvas></div>
   </section>
 
   <section class="an-panel an-span-4 reveal">
-    <h3>Score distribution</h3>
-    <div class="chart-wrap"><canvas id="chartBuckets" aria-label="Score distribution"></canvas></div>
+    <h3>Répartition des scores</h3>
+    <div class="chart-wrap"><canvas id="chartBuckets" aria-label="Répartition des scores"></canvas></div>
   </section>
 
   <section class="an-panel an-span-8 reveal">
-    <h3>Resource availability by chapter</h3>
+    <h3>Disponibilité des ressources par chapitre</h3>
     <p class="an-note">
-      Shows how many resources in each chapter are currently available to students
-      (visible + not scheduled in the future). View/download tracking is not enabled in this project.
+      Nombre de ressources de chaque chapitre actuellement disponibles pour les étudiants (visibles et non programmées dans le futur). Le suivi des consultations n’est pas activé.
     </p>
     {% if chapter_activity %}
     <div class="an-bar-list">
@@ -96,19 +95,19 @@
       {% endfor %}
     </div>
     {% else %}
-    <p class="studio-empty-inline">No resources in this course yet.</p>
+    <p class="studio-empty-inline">Aucune ressource dans ce module pour le moment.</p>
     {% endif %}
   </section>
 
   <section class="an-panel an-span-6 reveal">
-    <h3>Quiz breakdown</h3>
+    <h3>Détail des quiz</h3>
     {% if quiz_rows %}
     <table class="an-table">
       <thead>
         <tr>
           <th>Quiz</th>
-          <th>Attempts</th>
-          <th>Avg</th>
+          <th>Tentatives</th>
+          <th>Moy.</th>
           <th>Participation</th>
         </tr>
       </thead>
@@ -120,7 +119,7 @@
               {{ row.quiz.title }}
             </a>
             <div style="font-size:0.75rem;color:var(--studio-muted);">
-              {% if row.published %}Published{% else %}Draft{% endif %} · {{ row.questions }} q
+              {% if row.published %}Publié{% else %}Brouillon{% endif %} · {{ row.questions }} q
             </div>
           </td>
           <td>{{ row.attempts }}</td>
@@ -131,21 +130,21 @@
       </tbody>
     </table>
     {% else %}
-    <p class="studio-empty-inline">No quizzes yet.</p>
+    <p class="studio-empty-inline">Aucun quiz pour le moment.</p>
     {% endif %}
   </section>
 
   <section class="an-panel an-span-6 reveal">
-    <h3>Student progress</h3>
-    <p class="an-note">Progress uses the same formula as the Digital Student Desk (resources + passed quizzes).</p>
+    <h3>Progression des étudiants</h3>
+    <p class="an-note">La progression utilise la même formule que le bureau étudiant (ressources + quiz réussis).</p>
     {% if student_rows %}
     <table class="an-table">
       <thead>
         <tr>
-          <th>Student</th>
-          <th>Progress</th>
-          <th>Quizzes</th>
-          <th>Last quiz activity</th>
+          <th>Étudiant</th>
+          <th>Progression</th>
+          <th>Quiz</th>
+          <th>Dernière activité quiz</th>
         </tr>
       </thead>
       <tbody>
@@ -163,17 +162,17 @@
       </tbody>
     </table>
     {% else %}
-    <p class="studio-empty-inline">No enrolled students yet.</p>
+    <p class="studio-empty-inline">Aucun étudiant inscrit pour le moment.</p>
     {% endif %}
   </section>
 
   <section class="an-panel an-span-12 reveal">
-    <h3>Resource snapshot</h3>
+    <h3>Aperçu des ressources</h3>
     <div class="an-kpis" style="margin:0;">
-      <div class="an-kpi" style="box-shadow:none;"><span>Available</span><strong>{{ resources_available }}</strong></div>
-      <div class="an-kpi" style="box-shadow:none;"><span>Hidden</span><strong>{{ resources_hidden }}</strong></div>
+      <div class="an-kpi" style="box-shadow:none;"><span>Disponibles</span><strong>{{ resources_available }}</strong></div>
+      <div class="an-kpi" style="box-shadow:none;"><span>Masqué</span><strong>{{ resources_hidden }}</strong></div>
       <div class="an-kpi" style="box-shadow:none;"><span>Scheduled</span><strong>{{ resources_scheduled }}</strong></div>
-      <div class="an-kpi" style="box-shadow:none;"><span>Quizzes published</span><strong>{{ quizzes_published }}/{{ quizzes_total }}</strong></div>
+      <div class="an-kpi" style="box-shadow:none;"><span>Quiz publiés</span><strong>{{ quizzes_published }}/{{ quizzes_total }}</strong></div>
     </div>
   </section>
 </div>

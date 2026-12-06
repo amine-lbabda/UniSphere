@@ -1,0 +1,12 @@
+{% if phone_problem %}
+<div class="auth-alert error phone-problem" role="alert" style="font-size:.85rem;text-align:left;">
+  <strong>📵 Ce QR code ne s’ouvrira pas sur un téléphone.</strong><br>
+  {% if phone_problem == "local-bind" %}Le serveur n’accepte que les connexions venant de cet ordinateur.{% else %}Aucun réseau Wi-Fi détecté sur cet ordinateur.{% endif %}
+  Pour corriger :
+  <ol style="margin:.35rem 0 0 1.1rem;padding:0;">
+    <li>Arrêtez le serveur (Ctrl + C) puis relancez-le avec<br><code>uv run python manage.py runserver 0.0.0.0:8000</code></li>
+    <li>Autorisez Python dans le pare-feu Windows (réseaux privés) quand Windows le demande.</li>
+    <li>Mettez le téléphone sur le même Wi-Fi que cet ordinateur.</li>
+  </ol>
+</div>
+{% endif %}

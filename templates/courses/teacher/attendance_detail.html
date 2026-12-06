@@ -1,0 +1,147 @@
+{% extends "layouts/teacher.html" %}
+{% block title %}{{ session.title }} — Présence{% endblock %}
+{% block page_title %}{{ session.title }}{% endblock %}
+{% block page_sub %}{{ session.get_kind_display }}{% if session.room %} · salle {{ session.room }}{% endif %} · {{ session.created_at|date:"d/m/Y H:i" }}{% endblock %}
+{% block studio_actions %}
+<a href="?format=pdf" class="btn btn-secondary btn-sm">📄 Télécharger le PDF</a>
+<a href="{% url 'courses:back_attendance' %}" class="btn btn-ghost btn-sm">← Séances</a>
+{% endblock %}
+
+{% block content %}
+<section class="ts-att-head reveal" data-state-url="{% url 'courses:back_attendance_state' session.pk %}" data-count="{{ records|length }}" data-open="{% if session.is_open %}1{% else %}0{% endif %}">
+  <div class="ts-att-counter">
+    <strong id="att-count">{{ records|length }}</strong>
+    <span>présent{{ records|length|pluralize }}{% if total %} sur {{ total }} étudiant{{ total|pluralize }} ({{ rate }} %){% endif %}</span>
+  </div>
+  <div class="ts-att-status">
+    {% if session.is_open %}
+      <span class="badge badge-published">● Séance ouverte</span>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="close"><button type="submit" class="btn btn-sm btn-secondary">Clôturer la séance</button></form>
+    {% else %}
+      <span class="badge badge-archived">{% if session.closed_at %}Clôturée le {{ session.closed_at|date:"d/m/Y H:i" }}{% else %}Clôturée automatiquement{% endif %}</span>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reopen"><button type="submit" class="btn btn-sm btn-ghost">Rouvrir</button></form>
+    {% endif %}
+  </div>
+</section>
+
+{% if session.is_open %}
+<div class="ts-att-grid">
+  <section class="form-card reveal">
+    <h3 class="mod-section-title" style="margin-top:0;">🪪 Vérifier une carte</h3>
+    <p class="help" style="margin-top:-.3rem;">📱 Le plus simple : scannez le QR de la carte avec <strong>votre téléphone</strong> (connecté à UniSphere). Cette page se met à jour toute seule.</p>
+    <div class="ts-scanner" id="ts-scanner" hidden>
+      <video id="ts-video" playsinline muted aria-label="Caméra"></video>
+      <p id="ts-scan-msg" class="help" aria-live="polite">Visez le QR code de la carte…</p>
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm" id="ts-scan-btn" hidden>📷 Scanner avec la caméra de cet appareil</button>
+    <form method="post" class="ts-inline" id="ts-card-form">
+      {% csrf_token %}<input type="hidden" name="action" value="card">
+      <input name="token" id="ts-token" class="form-control" placeholder="…ou collez le lien de la carte" aria-label="Lien de la carte étudiant" required>
+      <button type="submit" class="btn btn-primary btn-sm">Vérifier</button>
+    </form>
+  </section>
+  <section class="form-card reveal">
+    <h3 class="mod-section-title" style="margin-top:0;">✍️ Ajout manuel</h3>
+    <p class="help" style="margin-top:-.3rem;">Si l’étudiant n’a pas son téléphone (vérifiez son identité).</p>
+    <form method="post" class="ts-inline">
+      {% csrf_token %}<input type="hidden" name="action" value="add">
+      <select name="student" class="form-control" required aria-label="Étudiant">
+        <option value="">Choisir un étudiant…</option>
+        {% for c in candidates %}<option value="{{ c.pk }}">{{ c.get_full_name|default:c.username }} — {{ c.profile.get_academic_level_display }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-secondary btn-sm">Ajouter</button>
+    </form>
+  </section>
+</div>
+{% endif %}
+
+<h3 class="mod-section-title">✅ Présents</h3>
+{% if records %}
+<div class="table-wrap reveal">
+  <table class="data-table">
+    <thead><tr><th>#</th><th>Étudiant</th><th>Parcours</th><th>Heure</th><th>Méthode</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+      {% for r in records %}
+      <tr>
+        <td>{{ forloop.counter }}</td>
+        <td><strong>{{ r.student.get_full_name|default:r.student.username }}</strong> <small class="us-muted">@{{ r.student.username }}</small></td>
+        <td>{{ r.student.profile.get_academic_level_display }}</td>
+        <td>{{ r.checked_at|date:"H:i:s" }}</td>
+        <td>{% if r.method == "card" %}🪪{% else %}✍️{% endif %} {{ r.get_method_display }}</td>
+        <td>
+          <form method="post" data-confirm="Retirer cet étudiant de la feuille ?">
+            {% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="record" value="{{ r.pk }}">
+            <button type="submit" class="btn btn-sm btn-ghost" aria-label="Retirer {{ r.student.get_full_name|default:r.student.username }}">Retirer</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state reveal"><div class="icon">🪪</div><p><strong>Personne pour le moment.</strong></p><p>Vérifiez les cartes étudiant pour remplir la feuille.</p></div>
+{% endif %}
+{% endblock %}
+
+{% block teacher_js %}
+<script>
+(function () {
+  const head = document.querySelector(".ts-att-head");
+  if (!head || head.dataset.open !== "1") return;
+
+  // 1) Mise à jour automatique quand une carte est vérifiée depuis un téléphone
+  let known = parseInt(head.dataset.count, 10);
+  setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const r = await fetch(head.dataset.stateUrl, { headers: { "X-Requested-With": "fetch" } });
+      const d = await r.json();
+      if (d.count !== known || !d.open) location.reload();
+    } catch (e) { /* hors ligne : on réessaie */ }
+  }, 4000);
+
+  // 2) Scanner intégré (navigateurs qui gèrent BarcodeDetector : Chrome Android, Edge…)
+  if (!("BarcodeDetector" in window) || !navigator.mediaDevices) return;
+  const btn = document.getElementById("ts-scan-btn");
+  const box = document.getElementById("ts-scanner");
+  const video = document.getElementById("ts-video");
+  const msg = document.getElementById("ts-scan-msg");
+  btn.hidden = false;
+  btn.addEventListener("click", async () => {
+    let detector;
+    try {
+      detector = new BarcodeDetector({ formats: ["qr_code"] });
+      video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    } catch (e) {
+      msg.textContent = "Caméra indisponible : autorisez l’accès ou collez le lien.";
+      box.hidden = false;
+      return;
+    }
+    box.hidden = false;
+    btn.hidden = true;
+    await video.play();
+    const tick = async () => {
+      try {
+        const codes = await detector.detect(video);
+        const hit = codes.find((c) => c.rawValue.includes("/carte/verifier/"));
+        if (hit) {
+          msg.textContent = "✅ QR détecté, vérification…";
+          video.srcObject.getTracks().forEach((t) => t.stop());
+          sessionStorage.setItem("ts-autoscan", "1"); // relance le scanner pour l'étudiant suivant
+          document.getElementById("ts-token").value = hit.rawValue;
+          document.getElementById("ts-card-form").submit();
+          return;
+        }
+      } catch (e) { /* image pas prête */ }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  if (sessionStorage.getItem("ts-autoscan") === "1") {
+    sessionStorage.removeItem("ts-autoscan");
+    btn.click();
+  }
+})();
+</script>
+{% endblock %}

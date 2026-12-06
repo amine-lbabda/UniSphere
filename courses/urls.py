@@ -1,6 +1,19 @@
 from django.urls import path
 
-from . import admin_views, analytics_views, builder_views, library_views, views
+from . import (
+    admin_center,
+    admin_views,
+    auth_views,
+    analytics_views,
+    builder_views,
+    library_views,
+    pair_views,
+    security_views,
+    settings_views,
+    teacher_views,
+    users_views,
+    views,
+)
 
 app_name = "courses"
 
@@ -10,6 +23,12 @@ urlpatterns = [
     path("inscription/", views.signup, name="signup"),
     path("profil/", views.profile_view, name="profile"),
     path("profil/modifier/", views.profile_edit, name="profile_edit"),
+    path("parametres/", settings_views.settings_page, name="settings"),
+    path("parametres/deconnecter-autres/", settings_views.settings_logout_others, name="settings_logout_others"),
+    path("parametres/deconnecter-appareil/", settings_views.settings_logout_device, name="settings_logout_device"),
+    path("parametres/mes-donnees/", settings_views.settings_export, name="settings_export"),
+    path("profil/visage/", auth_views.face_enroll, name="face_enroll"),
+    path("profil/visage/desactiver/", auth_views.face_disable, name="face_disable"),
     path("espace/", views.role_home, name="role_home"),
     path("catalogue/", views.front_catalog, name="front_catalog"),
     path("modules/<slug:slug>/", views.front_detail, name="front_detail"),
@@ -37,6 +56,52 @@ urlpatterns = [
     path("etudiant/ressources/", views.student_resources, name="student_resources"),
     path("etudiant/quiz/", views.student_quizzes, name="student_quizzes"),
     path("etudiant/resultats/", views.student_results, name="student_results"),
+    path("etudiant/matching/", users_views.student_matching, name="student_matching"),
+    path("etudiant/carte/", security_views.student_card, name="student_card"),
+    path("etudiant/carte/qr/", security_views.student_card_qr, name="student_card_qr"),
+    path("etudiant/binomes/", pair_views.pair_list, name="pair_list"),
+    path("etudiant/binomes/inviter/<int:user_pk>/", pair_views.pair_invite, name="pair_invite"),
+    path("etudiant/binomes/<int:pk>/", pair_views.pair_space, name="pair_space"),
+    path("etudiant/binomes/<int:pk>/repondre/", pair_views.pair_respond, name="pair_respond"),
+    path("etudiant/binomes/<int:pk>/terminer/", pair_views.pair_end, name="pair_end"),
+    path("etudiant/binomes/<int:pk>/meet/", pair_views.pair_meet, name="pair_meet"),
+    path("etudiant/binomes/<int:pk>/chat/", pair_views.pair_chat, name="pair_chat"),
+    path("etudiant/binomes/<int:pk>/notes/", pair_views.pair_notes, name="pair_notes"),
+    path("etudiant/binomes/<int:pk>/taches/", pair_views.pair_task_add, name="pair_task_add"),
+    path(
+        "etudiant/binomes/<int:pk>/taches/<int:task_pk>/",
+        pair_views.pair_task_action,
+        name="pair_task_action",
+    ),
+    path("etudiant/binomes/<int:pk>/seances/", pair_views.pair_session_add, name="pair_session_add"),
+    path(
+        "etudiant/binomes/<int:pk>/seances/<int:session_pk>/supprimer/",
+        pair_views.pair_session_delete,
+        name="pair_session_delete",
+    ),
+    path("etudiant/binomes/<int:pk>/liens/", pair_views.pair_link_add, name="pair_link_add"),
+    path(
+        "etudiant/binomes/<int:pk>/liens/<int:link_pk>/supprimer/",
+        pair_views.pair_link_delete,
+        name="pair_link_delete",
+    ),
+    path(
+        "etudiant/matching/<int:pk>/inviter/",
+        users_views.student_match_contact,
+        name="student_match_contact",
+    ),
+    # Assistant (tous rôles)
+    path("assistant/", users_views.assistant_ask, name="assistant_ask"),
+    path(
+        "assistant/onboarding/",
+        users_views.assistant_onboarding_done,
+        name="assistant_onboarding_done",
+    ),
+    path(
+        "accompagnement/<int:pk>/contacter/",
+        users_views.support_contact,
+        name="support_contact",
+    ),
     # Enseignant
     path("back/", views.back_dashboard, name="back_dashboard"),
     path("back/modules/", views.back_course_list, name="back_course_list"),
@@ -179,8 +244,34 @@ urlpatterns = [
         views.back_question_delete,
         name="back_question_delete",
     ),
-    path("back/etudiants/", views.back_students, name="back_students"),
+    # Espace enseignant — gestion des étudiants
+    path("back/etudiants/", teacher_views.students, name="back_students"),
+    path("back/etudiants/<int:pk>/", teacher_views.student_detail, name="back_student_detail"),
+    path("back/etudiants/<int:pk>/suivi/", teacher_views.quick_status, name="back_student_status"),
+    path("back/presence/", teacher_views.attendance_list, name="back_attendance"),
+    path("back/presence/<int:pk>/", teacher_views.attendance_detail, name="back_attendance_detail"),
+    path("back/presence/<int:pk>/etat/", teacher_views.attendance_state, name="back_attendance_state"),
+    path("back/annonces/", teacher_views.announcements, name="back_announcements"),
+    path("back/statistiques/", teacher_views.stats, name="back_stats"),
+    path(
+        "back/accompagnement/",
+        users_views.back_support,
+        name="back_support",
+    ),
     # Console admin UniSphere
+    path("console/utilisateurs/importer/", admin_center.users_import, name="admin_users_import"),
+    path("console/utilisateurs/importer/modele/", admin_center.users_import_template, name="admin_users_import_template"),
+    path("console/utilisateurs/actions/", admin_center.users_bulk, name="admin_users_bulk"),
+    path("console/utilisateurs/<int:pk>/en-tant-que/", admin_center.impersonate_start, name="impersonate_start"),
+    path("console/en-tant-que/fin/", admin_center.impersonate_stop, name="impersonate_stop"),
+    path("console/journal/", admin_center.audit_log, name="admin_audit"),
+    path("console/securite/", admin_center.security_center, name="admin_security"),
+    path("console/groupes/", admin_center.groups, name="admin_groups"),
+    path("console/groupes/<int:pk>/", admin_center.group_detail, name="admin_group_detail"),
+    path("console/absences/", admin_center.absences, name="admin_absences"),
+    path("console/enseignants/", admin_center.teachers_overview, name="admin_teachers"),
+    path("console/donnees-personnelles/", admin_center.privacy, name="admin_privacy"),
+    path("parametres/suppression-compte/", admin_center.account_deletion_request, name="account_deletion_request"),
     path("console/", admin_views.admin_dashboard, name="admin_dashboard"),
     path("console/utilisateurs/", admin_views.admin_users, name="admin_users"),
     path(
@@ -204,9 +295,29 @@ urlpatterns = [
         name="admin_user_delete",
     ),
     path(
+        "console/utilisateurs/<int:pk>/inviter/",
+        admin_views.admin_user_resend_invite,
+        name="admin_user_resend_invite",
+    ),
+    path(
         "console/utilisateurs/<int:pk>/statut/",
         admin_views.admin_user_toggle_active,
         name="admin_user_toggle_active",
+    ),
+    path(
+        "console/connexions/",
+        users_views.admin_login_history,
+        name="admin_login_history",
+    ),
+    path(
+        "console/permissions/",
+        users_views.admin_permissions,
+        name="admin_permissions",
+    ),
+    path(
+        "console/inactifs/",
+        users_views.admin_inactive_users,
+        name="admin_inactive_users",
     ),
     path("console/modules/", admin_views.admin_courses, name="admin_courses"),
     path(

@@ -1,0 +1,97 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Données personnelles — Centre de contrôle{% endblock %}
+{% block page_title %}Données personnelles{% endblock %}
+{% block page_sub %}Demandes de suppression et anonymisation des comptes inactifs{% endblock %}
+
+{% block content %}
+<section class="studio-kpi-row" aria-label="Indicateurs">
+  <article class="studio-kpi reveal" data-accent="quizzes"><span class="studio-kpi-label">Demandes en attente</span><span class="studio-kpi-value">{{ pending }}</span><span class="studio-kpi-hint">Suppression demandée par la personne</span></article>
+  <article class="studio-kpi reveal" data-accent="students"><span class="studio-kpi-label">Inactifs depuis {{ months }} mois</span><span class="studio-kpi-value">{{ inactive_count }}</span><span class="studio-kpi-hint">Candidats à l’anonymisation</span></article>
+  <article class="studio-kpi reveal" data-accent="resources"><span class="studio-kpi-label">Comptes anonymisés</span><span class="studio-kpi-value">{{ anonymized }}</span><span class="studio-kpi-hint">Statistiques conservées, identité effacée</span></article>
+</section>
+
+<div class="form-card reveal ac-explain">
+  <strong>🧹 Que fait l’anonymisation ?</strong>
+  Nom, email, identifiant, téléphone, photo, matricule, compétences, bio, signature faciale, adresses IP et notes de suivi sont <strong>effacés</strong>. Le compte est désactivé.
+  Les statistiques (inscriptions, résultats de quiz, présences) restent, mais ne sont plus reliées à une personne. <strong>Action irréversible.</strong>
+</div>
+
+<h3 class="mod-section-title">🗑️ Demandes de suppression de compte</h3>
+{% if requests %}
+<div class="table-wrap reveal">
+  <table class="data-table">
+    <thead><tr><th>Date</th><th>Personne</th><th>Motif</th><th>Statut</th><th>Décision</th></tr></thead>
+    <tbody>
+      {% for r in requests %}
+      <tr>
+        <td>{{ r.created_at|date:"d/m/Y H:i" }}</td>
+        <td>{% if r.user and r.status == "pending" %}<a href="{% url 'courses:admin_user_detail' r.user.pk %}">{{ r.user_label }}</a>{% else %}{{ r.user_label }}{% endif %}</td>
+        <td>{{ r.reason|default:"—"|linebreaksbr }}</td>
+        <td>{% if r.status == "pending" %}<span class="badge badge-draft">{{ r.get_status_display }}</span>{% elif r.status == "approved" %}<span class="badge badge-published">{{ r.get_status_display }}</span>{% else %}<span class="badge badge-archived">{{ r.get_status_display }}</span>{% endif %}
+          {% if r.processed_by %}<br><small class="us-muted">par {{ r.processed_by.get_full_name|default:r.processed_by.username }} le {{ r.processed_at|date:"d/m/Y" }}</small>{% endif %}</td>
+        <td>
+          {% if r.status == "pending" %}
+          <form method="post" class="ac-decision">
+            {% csrf_token %}<input type="hidden" name="request" value="{{ r.pk }}">
+            <input name="note" class="form-control" maxlength="300" placeholder="Réponse (facultatif)" aria-label="Réponse à la personne">
+            <button type="submit" name="action" value="approve" class="btn btn-sm btn-danger" onclick="return confirm('Anonymiser définitivement ce compte ?')">Accepter (anonymiser)</button>
+            <button type="submit" name="action" value="reject" class="btn btn-sm btn-secondary">Refuser</button>
+          </form>
+          {% elif r.admin_note %}<small>« {{ r.admin_note }} »</small>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state reveal"><div class="icon">📭</div><p><strong>Aucune demande.</strong></p><p>Les utilisateurs peuvent demander la suppression depuis Paramètres → Mes données.</p></div>
+{% endif %}
+
+<h3 class="mod-section-title">💤 Comptes inactifs depuis longtemps</h3>
+<form method="get" class="user-toolbar">
+  <label for="pv-months" style="font-weight:600;">Aucune connexion depuis</label>
+  <select id="pv-months" name="months" class="form-control" style="width:auto;" onchange="this.form.submit()">
+    <option value="6" {% if months == 6 %}selected{% endif %}>6 mois</option>
+    <option value="12" {% if months == 12 %}selected{% endif %}>12 mois</option>
+    <option value="24" {% if months == 24 %}selected{% endif %}>24 mois</option>
+    <option value="36" {% if months == 36 %}selected{% endif %}>36 mois</option>
+  </select>
+</form>
+{% if inactive %}
+<form method="post" id="pv-form">
+  {% csrf_token %}<input type="hidden" name="action" value="anonymize">
+  <div class="table-wrap reveal">
+    <table class="data-table">
+      <thead><tr><th><input type="checkbox" id="pv-all" aria-label="Tout sélectionner"></th><th>Compte</th><th>Rôle</th><th>Inscrit le</th><th>Dernière connexion</th><th>Statut</th></tr></thead>
+      <tbody>
+        {% for u in inactive %}
+        <tr>
+          <td><input type="checkbox" name="ids" value="{{ u.pk }}" class="pv-check" aria-label="Sélectionner {{ u.username }}"></td>
+          <td><a href="{% url 'courses:admin_user_detail' u.pk %}">{{ u.get_full_name|default:u.username }}</a> <small class="us-muted">@{{ u.username }}</small></td>
+          <td>{{ u.profile.get_role_display }}</td>
+          <td>{{ u.date_joined|date:"d/m/Y" }}</td>
+          <td>{{ u.last_login|date:"d/m/Y"|default:"Jamais" }}</td>
+          <td>{% if u.is_active %}<span class="badge badge-published">Actif</span>{% else %}<span class="badge badge-archived">Désactivé</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="ac-inline" style="margin-top:.75rem;">
+    <input name="confirm" class="form-control" placeholder="Tapez ANONYMISER pour confirmer" aria-label="Confirmation" autocomplete="off" required style="max-width:280px;">
+    <button type="submit" class="btn btn-danger btn-sm">🧹 Anonymiser la sélection</button>
+  </div>
+</form>
+{% else %}
+<div class="empty-state reveal"><div class="icon">✨</div><p><strong>Aucun compte inactif depuis {{ months }} mois.</strong></p></div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}{{ block.super }}
+<script>
+  document.getElementById("pv-all")?.addEventListener("change", (e) => {
+    document.querySelectorAll(".pv-check").forEach((c) => { c.checked = e.target.checked; });
+  });
+</script>
+{% endblock %}

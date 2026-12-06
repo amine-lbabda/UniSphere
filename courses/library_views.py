@@ -86,7 +86,7 @@ def back_resource_library(request):
 def back_resource_create_standalone(request):
     courses = Course.objects.filter(instructor=request.user).order_by("code")
     if not courses.exists():
-        messages.warning(request, "Create a course before adding resources.")
+        messages.warning(request, "Créez un module avant d’ajouter des ressources.")
         return redirect("courses:back_course_create")
 
     if request.method == "POST":
@@ -123,7 +123,7 @@ def back_resource_create_standalone(request):
             "course": getattr(form.fields.get("course"), "initial", None)
             and courses.filter(pk=form.fields["course"].initial).first(),
             "courses": courses,
-            "title": "Add resource",
+            "title": "Ajouter une ressource",
             "mode": "create",
             "standalone": True,
             "unread_notifications": _unread_count(request.user),
@@ -139,8 +139,8 @@ def _notify_resource(resource):
         if sp and sp.academic_level == target:
             _notify(
                 enr.student,
-                f"New resource — {course.code}",
-                f"« {resource.title} » is now available.",
+                f"Nouvelle ressource — {course.code}",
+                f"« {resource.title} » est maintenant disponible.",
                 level=Notification.Level.INFO,
                 link=course.get_absolute_url(),
                 course=course,
@@ -175,10 +175,10 @@ def back_resource_set_visibility(request, pk):
         except ValueError:
             if _wants_json(request):
                 return JsonResponse(
-                    {"ok": False, "message": "Invalid schedule datetime."},
+                    {"ok": False, "message": "Date de programmation invalide."},
                     status=400,
                 )
-            messages.error(request, "Invalid schedule datetime.")
+            messages.error(request, "Date de programmation invalide.")
             return redirect("courses:back_resource_library")
     else:
         # toggle fallback

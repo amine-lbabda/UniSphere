@@ -1,5 +1,16 @@
 {% extends "layouts/admin.html" %}
 {% block title %}{{ title }} — Console{% endblock %}
+{% block extra_js %}{{ block.super }}
+<script>
+  (function () {
+    const box = document.getElementById("{{ form.send_invitation.id_for_label }}");
+    const pw = document.getElementById("manual-password");
+    if (!box || !pw) return;
+    const sync = () => { pw.hidden = box.checked; };
+    box.addEventListener("change", sync); sync();
+  })();
+</script>
+{% endblock %}
 {% block page_title %}{{ title }}{% endblock %}
 {% block page_sub %}Gestion des utilisateurs · CRUD{% endblock %}
 {% block top_actions %}
@@ -65,7 +76,14 @@
   </div>
 
   {% if mode == "create" %}
-  <div class="form-row">
+  <div class="form-group invite-box" style="display:flex;gap:.6rem;align-items:flex-start;background:#ecfeff;border:1px solid #a5f3fc;border-radius:12px;padding:.75rem .9rem;">
+    {{ form.send_invitation }}
+    <label for="{{ form.send_invitation.id_for_label }}" style="margin:0;">
+      <strong>📧 {{ form.send_invitation.label }}</strong><br>
+      <small class="help" style="margin:0;">{{ form.send_invitation.help_text }} Lien valable 7 jours.</small>
+    </label>
+  </div>
+  <div class="form-row" id="manual-password">
     <div class="form-group">
       <label for="{{ form.password.id_for_label }}">Mot de passe *</label>
       {{ form.password }}

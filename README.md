@@ -40,6 +40,25 @@ Après connexion, redirection automatique selon le rôle (`/espace/`).
 | Utilisateurs (admin) | http://127.0.0.1:8000/console/utilisateurs/ |
 | Modules globaux (admin) | http://127.0.0.1:8000/console/modules/ |
 | Django Admin | http://127.0.0.1:8000/admin/ |
+| Permissions par rôle (admin) | http://127.0.0.1:8000/console/permissions/ |
+| Historique des connexions (admin) | http://127.0.0.1:8000/console/connexions/ |
+| Suivi d’activité (admin) | http://127.0.0.1:8000/console/activite/ |
+| Comptes inactifs (admin) | http://127.0.0.1:8000/console/inactifs/ |
+| Étudiants à accompagner (admin) | http://127.0.0.1:8000/console/accompagnement/ |
+| Étudiants à accompagner (enseignant) | http://127.0.0.1:8000/back/accompagnement/ |
+| Profil de compétences (étudiant) | http://127.0.0.1:8000/etudiant/competences/ |
+| Recommandations (étudiant) | http://127.0.0.1:8000/etudiant/recommandations/ |
+| Matching entre étudiants | http://127.0.0.1:8000/etudiant/matching/ |
+
+### Gestion des utilisateurs — fonctionnalités avancées
+
+- **Gestion des permissions** : matrice rôle × fonctionnalité modifiable (`courses/permissions.py`).
+- **Historique des connexions** : connexions, échecs (dont comptes désactivés) et déconnexions, avec IP et navigateur ; alerte sur les tentatives répétées.
+- **Suivi de l’activité** : middleware qui journalise pages consultées et actions (`courses/middleware.py`).
+- **Détection des comptes inactifs** : sans connexion depuis N jours, relance ou désactivation groupée.
+- **Profil de compétences automatique**, **analyse du comportement d’apprentissage**, **détection des étudiants à accompagner**, **recommandations personnalisées** et **matching intelligent** : moteur à règles explicables dans `courses/intelligence.py`.
+- **Assistant** : bulle d’aide (💬) sur toutes les pages, réponses selon le rôle (`courses/assistant.py`).
+- **Recherche et filtrage** des utilisateurs : statut, parcours, compétences, tri.
 
 ---
 

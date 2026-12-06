@@ -1,13 +1,13 @@
 {% extends "layouts/admin.html" %}
-{% block title %}Enrollments — Control Center{% endblock %}
-{% block page_title %}Enrollments{% endblock %}
-{% block page_sub %}Student ↔ course assignments{% endblock %}
+{% block title %}Inscriptions — Centre de contrôle{% endblock %}
+{% block page_title %}Inscriptions{% endblock %}
+{% block page_sub %}Affectations étudiant ↔ module{% endblock %}
 
 {% block content %}
 {% if enrollments %}
 <div class="table-wrap reveal">
   <table class="data-table">
-    <thead><tr><th>Student</th><th>Course</th><th>Teacher</th><th>Date</th><th></th></tr></thead>
+    <thead><tr><th>Étudiant</th><th>Module</th><th>Enseignant</th><th>Date</th><th></th></tr></thead>
     <tbody>
       {% for e in enrollments %}
       <tr>
@@ -16,9 +16,9 @@
         <td>{{ e.course.instructor.get_full_name|default:e.course.instructor.username }}</td>
         <td>{{ e.enrolled_at|date:"d/m/Y" }}</td>
         <td>
-          <form method="post" action="{% url 'courses:admin_enrollment_delete' e.pk %}" data-confirm="Remove this enrollment?">
+          <form method="post" action="{% url 'courses:admin_enrollment_delete' e.pk %}" data-confirm="Retirer cette inscription ?">
             {% csrf_token %}
-            <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+            <button class="btn btn-sm btn-danger" type="submit">Retirer</button>
           </form>
         </td>
       </tr>
@@ -29,8 +29,8 @@
 {% else %}
 <div class="empty-state reveal">
   <div class="icon">🔗</div>
-  <p><strong>No enrollments yet.</strong></p>
-  <p>When students join courses, they will appear here.</p>
+  <p><strong>Aucune inscription pour le moment.</strong></p>
+  <p>Les étudiants apparaîtront ici dès qu’ils rejoindront des modules.</p>
 </div>
 {% endif %}
 {% endblock %}

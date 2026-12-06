@@ -33,41 +33,55 @@
 {% block sidebar %}
 <a href="{% url 'courses:student_dashboard' %}" class="{% if request.resolver_match.url_name == 'student_dashboard' %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z"/></svg></span>
-  Home
+  Accueil
 </a>
 <a href="{% url 'courses:student_charts' %}" class="{% if request.resolver_match.url_name == 'student_charts' %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15v-4"/><path d="M12 15V7"/><path d="M16 15v-6"/></svg></span>
-  Dashboard
+  Tableau de bord
 </a>
 <a href="{% url 'courses:front_catalog' %}" class="{% if request.resolver_match.url_name == 'front_catalog' %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></span>
-  Courses
+  Modules
 </a>
 <a href="{% url 'courses:student_resources' %}" class="{% if request.resolver_match.url_name == 'student_resources' %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h18M3 12h18M3 17h18"/></svg></span>
-  Resources
+  Ressources
 </a>
 <a href="{% url 'courses:student_quizzes' %}" class="{% if request.resolver_match.url_name == 'student_quizzes' or request.resolver_match.url_name == 'front_quiz_take' or request.resolver_match.url_name == 'front_quiz_result' %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6"/><path d="m9 14 2 2 4-4"/></svg></span>
-  Quizzes
+  Quiz
 </a>
 <a href="{% url 'courses:student_results' %}" class="{% if request.resolver_match.url_name == 'student_results' %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 16v-5"/><path d="M12 16V8"/><path d="M16 16v-3"/></svg></span>
-  Progress
+  Progression
 </a>
+{% if 'use_matching' in user_perms %}
+<a href="{% url 'courses:student_matching' %}" class="{% if request.resolver_match.url_name == 'student_matching' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M15 19a4.5 4.5 0 0 1 6.5-4"/></svg></span>
+  Binômes d’étude
+</a>
+<a href="{% url 'courses:student_card' %}" class="{% if 'student_card' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M6 16c.6-1.4 1.6-2 2.5-2s1.9.6 2.5 2M14 10h4M14 13h3"/></svg></span>
+  Ma carte étudiant
+</a>
+<a href="{% url 'courses:pair_list' %}" class="{% if 'pair_' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg></span>
+  Mes binômes
+</a>
+{% endif %}
 <a href="{% url 'courses:front_notifications' %}" class="{% if 'notification' in request.resolver_match.url_name %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9a6 6 0 1 1 12 0c0 7 3 7 3 7H3s3 0 3-7"/><path d="M10 19a2 2 0 0 0 4 0"/></svg></span>
-  Alerts
+  Alertes
   {% if unread_notifications %}<span class="side-badge">{{ unread_notifications }}</span>{% endif %}
 </a>
 <div class="side-divider" aria-hidden="true"></div>
-<a href="{% url 'courses:profile_edit' %}" class="{% if request.resolver_match.url_name == 'profile_edit' %}active{% endif %}">
+<a href="{% url 'courses:settings' %}" class="{% if request.resolver_match.url_name == 'settings' %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></span>
-  Settings
+  Paramètres
 </a>
 <a href="{% url 'courses:profile' %}" class="{% if request.resolver_match.url_name == 'profile' %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 19a7 7 0 0 1 14 0"/></svg></span>
-  Profile
+  Profil
 </a>
 {% endblock %}
 
@@ -76,16 +90,16 @@
   <input type="search" name="q" placeholder="Rechercher un module…" aria-label="Rechercher">
 </form>
 <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
-  <span aria-hidden="true">🌙</span> Study Mode
+  <span aria-hidden="true">🌙</span> Mode étude
 </button>
-<a href="{% url 'courses:student_quizzes' %}" class="app-icon-btn desk-top-link" title="Quizzes">Quiz</a>
+<a href="{% url 'courses:student_quizzes' %}" class="app-icon-btn desk-top-link" title="Quiz">Quiz</a>
 <a href="{% url 'courses:profile' %}" class="desk-avatar-link" title="Profil">
   <span class="desk-avatar">{{ user.username|slice:":1"|upper }}</span>
 </a>
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/theme.js' %}"></script>
+<script src="{% static 'js/theme.js' %}?v=3"></script>
 <script src="{% static 'js/desk.js' %}"></script>
 <script src="{% static 'js/transitions.js' %}"></script>
 <script src="{% static 'js/academic-desk.js' %}"></script>

@@ -542,3 +542,73 @@
   .auth-card-top h2 { font-size: 1.55rem; }
   .auth-role-switch--3 .role-pill { font-size: 0.72rem; padding: 0.65rem 0.2rem; }
 }
+
+/* ─── Connexion par caméra ─────────────────────────────── */
+.face-stage {
+  position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 18px;
+  overflow: hidden; background: #071624; margin-bottom: 0.9rem;
+}
+.face-stage video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.face-stage .face-frame {
+  position: absolute; inset: 14% 24%; border: 3px dashed rgba(34, 184, 207, 0.85);
+  border-radius: 50%; pointer-events: none;
+}
+.face-stage.ok .face-frame { border-style: solid; border-color: #10b981; }
+.face-stage .face-placeholder {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: #94a3b8; font-size: 0.9rem; text-align: center; padding: 1rem;
+}
+.face-status { min-height: 1.4rem; font-size: 0.9rem; color: #0b4f6c; margin-bottom: 0.6rem; text-align: center; }
+.auth-btn.secondary {
+  display: flex; align-items: center; justify-content: center; gap: 0.55rem;
+  width: 100%; box-sizing: border-box; margin-top: 0;
+  background: #ffffff; color: #0b4f6c; text-decoration: none;
+  border: 1.5px solid rgba(11, 79, 108, 0.22);
+  box-shadow: 0 6px 16px rgba(11, 79, 108, 0.08);
+}
+.auth-btn.secondary::after { display: none; }
+.auth-btn.secondary:hover { background: #f0f9fb; border-color: #1494a8; transform: translateY(-1px); box-shadow: 0 10px 22px rgba(20, 148, 168, 0.15); }
+.auth-btn.secondary svg { flex-shrink: 0; }
+.auth-btn:disabled { opacity: 0.6; cursor: wait; }
+.auth-actions { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.4rem; }
+.auth-actions .auth-btn { margin-top: 0; }
+.auth-actions-hint { margin: -0.25rem 0 0; text-align: center; font-size: 0.78rem; color: #94a3b8; }
+.auth-divider { display: flex; align-items: center; gap: 0.75rem; color: #94a3b8; font-size: 0.8rem; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: rgba(148, 163, 184, 0.35); }
+.auth-forgot-row { display: flex; justify-content: flex-end; margin: -0.35rem 0 0.6rem; }
+.auth-forgot { font-size: 0.84rem; color: #0b4f6c; font-weight: 600; text-decoration: none; }
+.auth-forgot:hover { text-decoration: underline; }
+
+/* Sexe (inscription) */
+.auth-gender { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.auth-gender label { position: relative; cursor: pointer; }
+.auth-gender input { position: absolute; opacity: 0; }
+.auth-gender span {
+  display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+  padding: 0.7rem; border-radius: 12px; border: 1.5px solid rgba(11, 79, 108, 0.18);
+  background: #fff; font-weight: 600; color: #475569; transition: all 0.2s;
+}
+.auth-gender input:checked + span { border-color: #1494a8; background: rgba(20, 148, 168, 0.08); color: #0b4f6c; }
+.auth-gender input:focus-visible + span { outline: 2px solid #1494a8; outline-offset: 2px; }
+
+/* Face ID à l'inscription */
+.face-signup { border: 1.5px dashed rgba(20, 148, 168, 0.4); border-radius: 16px; padding: 1rem; margin: 0.4rem 0 1rem; }
+.face-signup.done { border-style: solid; border-color: #10b981; background: rgba(16, 185, 129, 0.05); }
+.face-signup h3 { margin: 0 0 0.3rem; font-size: 1rem; color: #0b1f2a; }
+.face-signup .face-stage { max-width: 320px; margin: 0.6rem auto; }
+.face-signup .face-done-msg { color: #047857; font-weight: 600; text-align: center; margin: 0.4rem 0; }
+.face-signup .errorlist { margin-top: 0.4rem; }
+.face-optional { font-size: .8em; font-weight: 500; color: #64748b; }
+
+/* 2FA / alertes */
+.qr-device { display: flex; gap: .75rem; align-items: center; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: .8rem 1rem; margin: .75rem 0; }
+.qr-device > span { font-size: 1.8rem; }
+.qr-device small { display: block; color: #64748b; }
+.auth-btn.danger { background: #dc2626; }
+.auth-btn.danger:hover { background: #b91c1c; }
+.cv-result { text-align: center; padding: 1.25rem; border-radius: 16px; margin-bottom: .75rem; }
+.cv-result.ok { background: #dcfce7; color: #166534; }
+.cv-result.ko { background: #fee2e2; color: #991b1b; }
+.cv-result h2 { margin: .25rem 0; }
+.cv-result p { margin: 0; }
+.cv-icon { font-size: 3rem; }

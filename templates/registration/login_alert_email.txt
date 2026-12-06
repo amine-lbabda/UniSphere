@@ -1,0 +1,15 @@
+Bonjour {{ user.first_name|default:user.username }},
+
+Une connexion inhabituelle à votre compte UniSphere ({{ user.username }}) vient d'avoir lieu :
+
+  Appareil : {{ device }}
+  Adresse IP : {{ ip }}
+  Date : {{ when|date:"d/m/Y à H:i" }}
+{% for r in reasons %}  - {{ r }}
+{% endfor %}
+Si c'était vous, vous pouvez ignorer cet email ou le confirmer ici.
+Si ce n'était PAS vous, sécurisez immédiatement votre compte :
+
+{{ review_url }}
+
+— La sécurité UniSphere

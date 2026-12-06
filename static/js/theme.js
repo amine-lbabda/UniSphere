@@ -13,12 +13,21 @@
     if (btn) {
       btn.setAttribute("aria-pressed", on ? "true" : "false");
       btn.innerHTML = on
-        ? "<span aria-hidden='true'>☀️</span> Light"
-        : "<span aria-hidden='true'>🌙</span> Study Mode";
+        ? "<span aria-hidden='true'>☀️</span> Mode clair"
+        : "<span aria-hidden='true'>🌙</span> Mode étude";
     }
   }
 
-  apply(localStorage.getItem(KEY) === "1");
+  // Thème choisi dans Paramètres : clair, étude, ou automatique (sombre 19 h–7 h).
+  // Le bouton « Mode étude » reste un raccourci (préférence locale prioritaire).
+  if (new URLSearchParams(location.search).get("theme_saved") === "1") {
+    localStorage.removeItem(KEY);
+  }
+  const pref = body.dataset.themePref || "light";
+  const hour = new Date().getHours();
+  const fromPref = pref === "study" || (pref === "auto" && (hour >= 19 || hour < 7));
+  const override = localStorage.getItem(KEY);
+  apply(override === null ? fromPref : override === "1");
 
   document.getElementById("theme-toggle")?.addEventListener("click", () => {
     const next = !body.classList.contains("theme-study");

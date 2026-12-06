@@ -34,8 +34,20 @@ from .models import (
     make_course_available_to_program,
     sync_program_enrollments,
 )
+from .admin_tools import audit, can_impersonate, user_snapshot
+from .admin_tools import diff as audit_diff
+from .auth_views import invitation_pending
+from .models import AccountLock, AuditLog, StudentGroup
+from .programs import PROGRAM_CHOICES
+from .models import UserPreferences
 from .programs import PROGRAM_GROUPS, dept_levels_by_category_id
 from .roles import admin_required
+
+
+def _querystring_without_page(request):
+    params = request.GET.copy()
+    params.pop("page", None)
+    return params.urlencode()
 
 
 def _chart(payload):
@@ -101,8 +113,8 @@ def admin_dashboard(request):
     if drafts:
         attention_items.append(
             {
-                "title": f"{drafts} draft course{'s' if drafts != 1 else ''}",
-                "detail": "Review and publish when ready",
+                "title": f"{drafts} module{'s' if drafts != 1 else ''} en brouillon",
+                "detail": "À vérifier puis publier quand ils sont prêts",
                 "url": reverse("courses:admin_courses"),
                 "icon": "📝",
                 "tone": "warn",
@@ -114,8 +126,8 @@ def admin_dashboard(request):
     if empty_quizzes:
         attention_items.append(
             {
-                "title": f"{empty_quizzes} quiz{'zes' if empty_quizzes != 1 else ''} with no questions",
-                "detail": "Students cannot take empty quizzes",
+                "title": f"{empty_quizzes} quiz sans question",
+                "detail": "Les étudiants ne peuvent pas passer un quiz vide",
                 "url": reverse("courses:admin_quizzes"),
                 "icon": "❓",
                 "tone": "warn",
@@ -125,15 +137,52 @@ def admin_dashboard(request):
     if inactive:
         attention_items.append(
             {
-                "title": f"{inactive} inactive account{'s' if inactive != 1 else ''}",
-                "detail": "Review deactivated users",
+                "title": f"{inactive} compte{'s' if inactive != 1 else ''} désactivé{'s' if inactive != 1 else ''}",
+                "detail": "Vérifier les comptes désactivés",
                 "url": reverse("courses:admin_users"),
                 "icon": "👤",
                 "tone": "info",
             }
         )
 
+    from .intelligence import inactive_accounts
+    from .models import LoginHistory
+
+    dormant = len(inactive_accounts(days=30))
+    if dormant:
+        attention_items.append(
+            {
+                "title": f"{dormant} compte{'s' if dormant != 1 else ''} sans connexion depuis plus de 30 jours",
+                "detail": "Détection des comptes inactifs",
+                "url": reverse("courses:admin_inactive_users"),
+                "icon": "💤",
+                "tone": "info",
+            }
+        )
+    failed_logins = LoginHistory.objects.filter(
+        event=LoginHistory.Event.FAILED,
+        created_at__gte=timezone.now() - timedelta(days=1),
+    ).count()
+    if failed_logins >= 5:
+        attention_items.append(
+            {
+                "title": f"{failed_logins} connexions échouées en 24 h",
+                "detail": "Consultez l’historique des connexions",
+                "url": reverse("courses:admin_login_history") + "?event=failed",
+                "icon": "🔐",
+                "tone": "warn",
+            }
+        )
+    login_counts = [
+        LoginHistory.objects.filter(
+            event=LoginHistory.Event.LOGIN,
+            created_at__date=timezone.localdate() - timedelta(days=i),
+        ).count()
+        for i in range(13, -1, -1)
+    ]
+
     context = {
+        "chart_logins": _chart({"labels": days, "data": login_counts}),
         "greeting": greeting,
         "attention_items": attention_items,
         "kpi": {
@@ -146,6 +195,10 @@ def admin_dashboard(request):
             "attempts": attempts.count(),
             "resources": Resource.objects.count(),
             "avg_score": round(avg_score, 1),
+            "logins_today": login_counts[-1],
+            "active_7d": User.objects.filter(
+                last_login__gte=timezone.now() - timedelta(days=7)
+            ).count(),
         },
         "chart_roles": _chart({
             "labels": ["Étudiants", "Enseignants", "Admins"],
@@ -180,17 +233,52 @@ def admin_users(request):
     users = User.objects.select_related("profile").order_by("-date_joined")
     q = (request.GET.get("q") or "").strip()
     role = (request.GET.get("role") or "").strip()
-    if q:
+    status = (request.GET.get("status") or "").strip()
+    level = (request.GET.get("level") or "").strip()
+    sort = (request.GET.get("sort") or "").strip()
+    # Chaque mot doit apparaître dans au moins un champ : « Omar Sassi »,
+    # « sassi omar », « 1GC omar » ou « 241JFT » fonctionnent.
+    for term in q.split():
         users = users.filter(
-            Q(username__icontains=q)
-            | Q(first_name__icontains=q)
-            | Q(last_name__icontains=q)
-            | Q(email__icontains=q)
-            | Q(profile__phone__icontains=q)
+            Q(username__icontains=term)
+            | Q(first_name__icontains=term)
+            | Q(last_name__icontains=term)
+            | Q(email__icontains=term)
+            | Q(profile__phone__icontains=term)
+            | Q(profile__student_id__icontains=term)
+            | Q(profile__academic_level__icontains=term)
+            | Q(profile__skills__icontains=term)
         )
+    users = users.distinct()
     if role in dict(UserProfile.Role.choices):
         users = users.filter(profile__role=role)
-    paginator = Paginator(users, 12)
+    if status == "active":
+        users = users.filter(is_active=True)
+    elif status == "inactive":
+        users = users.filter(is_active=False)
+    elif status == "never":
+        users = users.filter(last_login__isnull=True)
+    if level:
+        users = users.filter(profile__academic_level=level)
+    sort_map = {
+        "name": ("last_name", "first_name", "username"),
+        "last_login": ("-last_login",),
+        "oldest": ("date_joined",),
+    }
+    if sort in sort_map:
+        users = users.order_by(*sort_map[sort])
+    group = (request.GET.get("group") or "").strip()
+    if group.isdigit():
+        users = users.filter(student_groups=group)
+    fmt = request.GET.get("format")
+    if fmt in ("xlsx", "pdf"):
+        from .admin_center import _export_users
+
+        parts = [f"« {q} »" if q else "", dict(UserProfile.Role.choices).get(role, ""),
+                 {"active": "actifs", "inactive": "désactivés", "never": "jamais connectés"}.get(status, ""), level]
+        return _export_users(request, users, fmt, ", ".join(p for p in parts if p) or "tous les utilisateurs")
+    per_page = UserPreferences.for_user(request.user).admin_users_per_page
+    paginator = Paginator(users, per_page if per_page in UserPreferences.PER_PAGE_CHOICES else 12)
     page = paginator.get_page(request.GET.get("page"))
     return render(
         request,
@@ -200,7 +288,17 @@ def admin_users(request):
             "users": page.object_list,
             "q": q,
             "role": role,
+            "status": status,
+            "level": level,
+            "sort": sort,
             "roles": UserProfile.Role.choices,
+            "levels": PROGRAM_GROUPS,
+            "filter_qs": _querystring_without_page(request),
+            "absent_ids": UserPreferences.absent_user_ids(),
+            "group": group,
+            "all_groups": StudentGroup.objects.filter(academic_year=StudentGroup.current_year()),
+            "program_choices": PROGRAM_CHOICES,
+            "locked_ids": set(AccountLock.objects.filter(locked_until__gt=timezone.now()).values_list("user_id", flat=True)),
         },
     )
 
@@ -213,13 +311,27 @@ def admin_user_create(request):
         form = AdminUserCreateForm(request.POST, request.FILES)
         if form.is_valid():
             user = form.save()
-            messages.success(
-                request,
-                f"Utilisateur « {user.get_full_name() or user.username} » créé.",
-            )
+            name = user.get_full_name() or user.username
+            audit(request, AuditLog.Action.USER_CREATE, f"Création du compte @{user.username} ({user.profile.get_role_display()})",
+                  target=user, changes={k: [None, v] for k, v in user_snapshot(user).items() if v})
+            if form.cleaned_data.get("send_invitation"):
+                from .auth_views import send_account_invitation
+
+                if send_account_invitation(request, user, invited_by=request.user):
+                    messages.success(request, f"Utilisateur « {name} » créé — invitation envoyée à {user.email} 📧")
+                else:
+                    messages.warning(
+                        request,
+                        f"Utilisateur « {name} » créé, mais l’email n’a pas pu être envoyé. "
+                        "Utilisez « Renvoyer l’invitation » depuis sa fiche.",
+                    )
+            else:
+                messages.success(request, f"Utilisateur « {name} » créé.")
             return redirect("courses:admin_user_detail", pk=user.pk)
     else:
-        form = AdminUserCreateForm()
+        form = AdminUserCreateForm(
+            initial={"send_invitation": UserPreferences.for_user(request.user).admin_invite_by_default}
+        )
     return render(
         request,
         "courses/admin/user_form.html",
@@ -234,11 +346,40 @@ def admin_user_detail(request, pk):
     User = get_user_model()
     user = get_object_or_404(User.objects.select_related("profile"), pk=pk)
     profile, _ = UserProfile.objects.get_or_create(user=user)
+    from .users_views import user_insights_context
+
     return render(
         request,
         "courses/admin/user_detail.html",
-        {"edit_user": user, "profile": profile},
+        {
+            "edit_user": user,
+            "profile": profile,
+            "user_prefs": UserPreferences.objects.filter(user=user).first(),
+            "invitation_pending": invitation_pending(user),
+            "can_impersonate": can_impersonate(request.user, user),
+            "user_groups": user.student_groups.all() if profile.role == UserProfile.Role.STUDENT else user.taught_groups.all(),
+            "user_lock": AccountLock.objects.filter(user=user, locked_until__gt=timezone.now()).first(),
+            "recent_audit": AuditLog.objects.filter(target=user)[:6],
+            **user_insights_context(user),
+        },
     )
+
+
+@login_required
+@admin_required
+@require_POST
+def admin_user_resend_invite(request, pk):
+    from .auth_views import send_account_invitation
+
+    user = get_object_or_404(get_user_model(), pk=pk)
+    if not invitation_pending(user):
+        messages.info(request, "Ce compte est déjà activé.")
+    elif send_account_invitation(request, user, invited_by=request.user):
+        audit(request, AuditLog.Action.INVITE, f"Invitation renvoyée à @{user.username}", target=user)
+        messages.success(request, f"Invitation renvoyée à {user.email} 📧")
+    else:
+        messages.error(request, "L’email n’a pas pu être envoyé : vérifiez la configuration email.")
+    return redirect("courses:admin_user_detail", pk=user.pk)
 
 
 @login_required
@@ -261,7 +402,14 @@ def admin_user_edit(request, pk):
     if request.method == "POST":
         form = AdminUserUpdateForm(request.POST, request.FILES, user=user)
         if form.is_valid():
+            before = user_snapshot(user)
             form.save()
+            changes = audit_diff(before, user_snapshot(user))
+            if form.cleaned_data.get("password"):
+                changes["Mot de passe"] = ["••••", "modifié"]
+            action = AuditLog.Action.ROLE_CHANGE if "Rôle" in changes else AuditLog.Action.USER_UPDATE
+            audit(request, action, f"Modification du compte @{user.username}"
+                  + (f" ({', '.join(changes)})" if changes else " (aucun changement)"), target=user, changes=changes)
             messages.success(request, "Utilisateur mis à jour.")
             return redirect("courses:admin_user_detail", pk=user.pk)
     else:
@@ -290,6 +438,7 @@ def admin_user_delete(request, pk):
         messages.error(request, "Vous ne pouvez pas supprimer votre propre compte.")
         return redirect("courses:admin_users")
     label = user.get_full_name() or user.username
+    audit(request, AuditLog.Action.USER_DELETE, f"Suppression du compte @{user.username}", changes=user_snapshot(user))
     user.delete()
     messages.success(request, f"Utilisateur « {label} » supprimé.")
     return redirect("courses:admin_users")
@@ -308,6 +457,8 @@ def admin_user_toggle_active(request, pk):
     user.is_active = not user.is_active
     user.save(update_fields=["is_active"])
     state = "activé" if user.is_active else "désactivé"
+    audit(request, AuditLog.Action.USER_ACTIVATE if user.is_active else AuditLog.Action.USER_DEACTIVATE,
+          f"Compte @{user.username} {state}", target=user)
     messages.success(
         request,
         f"Compte « {user.get_full_name() or user.username} » {state}.",

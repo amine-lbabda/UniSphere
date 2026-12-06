@@ -1,7 +1,11 @@
 {% extends "layouts/teacher.html" %}
-{% block title %}Students — Academic Studio{% endblock %}
-{% block page_title %}Students{% endblock %}
-{% block page_sub %}Learners enrolled in your courses{% endblock %}
+{% block title %}Étudiants — Studio académique{% endblock %}
+{% block page_title %}Étudiants{% endblock %}
+{% block page_sub %}Étudiants inscrits à vos modules{% endblock %}
+
+{% block studio_actions %}
+<a href="{% url 'courses:back_support' %}" class="btn btn-primary btn-sm">🆘 Support follow-up{% if at_risk_count %} ({{ at_risk_count }}){% endif %}</a>
+{% endblock %}
 
 {% block content %}
 {% if enrollments %}
@@ -9,10 +13,11 @@
   <table class="data-table">
     <thead>
       <tr>
-        <th>Student</th>
-        <th>Level</th>
-        <th>Course</th>
-        <th>Enrolled</th>
+        <th>Étudiant</th>
+        <th>Niveau</th>
+        <th>Module</th>
+        <th>Inscrits</th>
+        <th>Accompagnement</th>
       </tr>
     </thead>
     <tbody>
@@ -22,6 +27,7 @@
         <td>{% if e.student.profile %}{{ e.student.profile.get_academic_level_display }}{% else %}—{% endif %}</td>
         <td><span class="chip">{{ e.course.code }}</span> {{ e.course.title }}</td>
         <td>{{ e.enrolled_at|date:"d/m/Y" }}</td>
+        <td><span class="risk-pill risk-{{ e.support.tone }}" title="{{ e.support.reasons|join:' · ' }}">{{ e.support.level }} · {{ e.support.score }}</span></td>
       </tr>
       {% endfor %}
     </tbody>
@@ -30,9 +36,9 @@
 {% else %}
 <div class="empty-state reveal">
   <div class="icon">👨‍🎓</div>
-  <p><strong>No students enrolled yet.</strong></p>
-  <p>When learners join your published courses, they will appear here.</p>
-  <a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary" style="margin-top:1rem;">View courses</a>
+  <p><strong>Aucun étudiant inscrit pour le moment.</strong></p>
+  <p>Les étudiants apparaîtront ici dès qu’ils rejoindront vos modules publiés.</p>
+  <a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary" style="margin-top:1rem;">Voir les modules</a>
 </div>
 {% endif %}
 {% endblock %}

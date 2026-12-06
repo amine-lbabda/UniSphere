@@ -1,10 +1,10 @@
 {% extends "layouts/teacher.html" %}
 {% load static %}
-{% block title %}Resource Library — Academic Studio{% endblock %}
-{% block page_title %}Resource Library{% endblock %}
-{% block page_sub %}Search, filter, publish and schedule academic materials{% endblock %}
+{% block title %}Bibliothèque de ressources — Studio académique{% endblock %}
+{% block page_title %}Bibliothèque de ressources{% endblock %}
+{% block page_sub %}Recherchez, filtrez, publiez et planifiez vos supports pédagogiques{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_resource_create_standalone' %}" class="btn btn-primary btn-sm btn-glow">+ Add resource</a>
+<a href="{% url 'courses:back_resource_create_standalone' %}" class="btn btn-primary btn-sm btn-glow">+ Ajouter une ressource</a>
 {% endblock %}
 
 {% block teacher_css %}
@@ -13,10 +13,10 @@
 
 {% block content %}
 {% csrf_token %}
-<section class="reslib-stats" aria-label="Resource statistics">
+<section class="reslib-stats" aria-label="Statistiques des ressources">
   <div class="reslib-stat"><span>Total</span><strong data-count="{{ stats.total }}">0</strong></div>
   <div class="reslib-stat"><span>Visible</span><strong data-count="{{ stats.visible }}">0</strong></div>
-  <div class="reslib-stat"><span>Hidden</span><strong data-count="{{ stats.hidden }}">0</strong></div>
+  <div class="reslib-stat"><span>Masqué</span><strong data-count="{{ stats.hidden }}">0</strong></div>
   <div class="reslib-stat"><span>Scheduled</span><strong data-count="{{ stats.scheduled }}">0</strong></div>
 </section>
 
@@ -26,23 +26,23 @@
     name="q"
     value="{{ q }}"
     class="form-control"
-    placeholder="Search resources…"
-    aria-label="Search resources"
+    placeholder="Rechercher une ressource…"
+    aria-label="Rechercher des ressources"
   >
   <div class="reslib-chips" role="group" aria-label="Type filters">
-    <a class="reslib-chip {% if not type_filter %}is-on{% endif %}" href="?q={{ q }}&visibility={{ visibility }}&course={{ course_id }}">All</a>
+    <a class="reslib-chip {% if not type_filter %}is-on{% endif %}" href="?q={{ q }}&visibility={{ visibility }}&course={{ course_id }}">Tous</a>
     {% for value, label in type_choices %}
     <a class="reslib-chip {% if type_filter == value %}is-on{% endif %}" href="?q={{ q }}&type={{ value }}&visibility={{ visibility }}&course={{ course_id }}">{{ label }}</a>
     {% endfor %}
   </div>
   <div class="reslib-chips" role="group" aria-label="Visibility filters">
-    <a class="reslib-chip {% if not visibility %}is-on{% endif %}" href="?q={{ q }}&type={{ type_filter }}&course={{ course_id }}">Any status</a>
+    <a class="reslib-chip {% if not visibility %}is-on{% endif %}" href="?q={{ q }}&type={{ type_filter }}&course={{ course_id }}">Tous les statuts</a>
     <a class="reslib-chip {% if visibility == 'visible' %}is-on{% endif %}" href="?q={{ q }}&type={{ type_filter }}&visibility=visible&course={{ course_id }}">Visible</a>
-    <a class="reslib-chip {% if visibility == 'hidden' %}is-on{% endif %}" href="?q={{ q }}&type={{ type_filter }}&visibility=hidden&course={{ course_id }}">Hidden</a>
+    <a class="reslib-chip {% if visibility == 'hidden' %}is-on{% endif %}" href="?q={{ q }}&type={{ type_filter }}&visibility=hidden&course={{ course_id }}">Masqué</a>
     <a class="reslib-chip {% if visibility == 'scheduled' %}is-on{% endif %}" href="?q={{ q }}&type={{ type_filter }}&visibility=scheduled&course={{ course_id }}">Scheduled</a>
   </div>
-  <select name="course" class="form-control" onchange="this.form.submit()" aria-label="Filter by course">
-    <option value="">All courses</option>
+  <select name="course" class="form-control" onchange="this.form.submit()" aria-label="Filtrer par module">
+    <option value="">Tous les modules</option>
     {% for c in courses %}
     <option value="{{ c.pk }}" {% if course_id == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.code }} — {{ c.title }}</option>
     {% endfor %}
@@ -53,14 +53,14 @@
 <div class="reslib-grid">
   {% for r in resources %}
   <article class="reslib-card reveal" data-res-id="{{ r.pk }}">
-    <a href="{% url 'courses:back_resource_edit' r.pk %}" class="reslib-card-face" data-type="{{ r.resource_type }}" aria-label="Open {{ r.title }}">
+    <a href="{% url 'courses:back_resource_edit' r.pk %}" class="reslib-card-face" data-type="{{ r.resource_type }}" aria-label="Ouvrir {{ r.title }}">
       <span class="reslib-card-ico" aria-hidden="true">{{ r.type_icon }}</span>
     </a>
     <div class="reslib-card-body">
       <h3><a href="{% url 'courses:back_resource_edit' r.pk %}" style="color:inherit;text-decoration:none;">{{ r.title }}</a></h3>
       <div class="reslib-card-meta">
         {{ r.get_resource_type_display }} · {{ r.course.code }}
-        <br>Teacher: {{ r.course.instructor.get_full_name|default:r.course.instructor.username }}
+        <br>Enseignant : {{ r.course.instructor.get_full_name|default:r.course.instructor.username }}
       </div>
       <div class="reslib-card-foot">
         <span class="studio-state" data-state="{{ r.studio_state }}">
@@ -77,19 +77,19 @@
           type="button"
           class="vis-toggle btn btn-sm btn-ghost"
           data-toggle-visibility="{% url 'courses:back_resource_toggle_visibility' r.pk %}"
-          aria-label="Toggle visibility"
+          aria-label="Afficher / masquer"
         >
           <span class="vis-pill {% if r.is_available_to_students %}on{% else %}off{% endif %}">
             <span class="vis-text">{{ r.visibility_label }}</span>
           </span>
         </button>
-        <a href="{% url 'courses:back_resource_edit' r.pk %}" class="btn btn-sm btn-secondary">Edit</a>
-        <a href="{% url 'courses:back_resource_preview' r.pk %}" class="btn btn-sm btn-ghost">Preview</a>
-        <a href="{% url 'courses:back_course_detail' r.course_id %}" class="btn btn-sm btn-ghost">Course</a>
-        <form method="post" action="{% url 'courses:back_resource_delete' r.pk %}" data-confirm="Delete « {{ r.title }} » ?">
+        <a href="{% url 'courses:back_resource_edit' r.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
+        <a href="{% url 'courses:back_resource_preview' r.pk %}" class="btn btn-sm btn-ghost">Aperçu</a>
+        <a href="{% url 'courses:back_course_detail' r.course_id %}" class="btn btn-sm btn-ghost">Module</a>
+        <form method="post" action="{% url 'courses:back_resource_delete' r.pk %}" data-confirm="Supprimer « {{ r.title }} » ?">
           {% csrf_token %}
           <input type="hidden" name="next" value="{% url 'courses:back_resource_library' %}">
-          <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+          <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
         </form>
       </div>
       <div class="reslib-card-meta">
@@ -103,9 +103,9 @@
 {% else %}
 <div class="empty-state">
   <div class="icon">📁</div>
-  <p><strong>No resources yet.</strong></p>
-  <p>Upload PDFs, videos, presentations or links for your courses.</p>
-  <a href="{% url 'courses:back_resource_create_standalone' %}" class="btn btn-primary" style="margin-top:1rem;">+ Add resource</a>
+  <p><strong>Aucune ressource pour le moment.</strong></p>
+  <p>Ajoutez des PDF, vidéos, présentations ou liens pour vos modules.</p>
+  <a href="{% url 'courses:back_resource_create_standalone' %}" class="btn btn-primary" style="margin-top:1rem;">+ Ajouter une ressource</a>
 </div>
 {% endif %}
 {% endblock %}

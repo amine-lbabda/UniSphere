@@ -1,0 +1,71 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Comptes inactifs — Centre de contrôle{% endblock %}
+{% block page_title %}Détection des comptes inactifs{% endblock %}
+{% block page_sub %}Comptes actifs sans connexion depuis {{ days }} jours ou plus{% endblock %}
+
+{% block content %}
+<div class="us-grid">
+  <div class="us-card us-span-4 us-stat"><span class="l">Comptes inactifs détectés</span><span class="v">{{ rows|length }}</span></div>
+  <div class="us-card us-span-4 us-stat"><span class="l">Jamais connectés</span><span class="v">{{ never_count }}</span></div>
+  <div class="us-card us-span-4 us-stat"><span class="l">Déjà désactivés</span><span class="v">{{ deactivated_count }}</span>
+    <a class="us-muted" href="{% url 'courses:admin_users' %}?status=inactive">Voir la liste →</a></div>
+</div>
+
+<form method="get" class="us-toolbar">
+  <label for="days" class="us-muted">Sans connexion depuis</label>
+  <select id="days" name="days" class="form-control">
+    <option value="7" {% if days == 7 %}selected{% endif %}>7 jours</option>
+    <option value="14" {% if days == 14 %}selected{% endif %}>14 jours</option>
+    <option value="30" {% if days == 30 %}selected{% endif %}>30 jours</option>
+    <option value="60" {% if days == 60 %}selected{% endif %}>60 jours</option>
+    <option value="90" {% if days == 90 %}selected{% endif %}>90 jours</option>
+    <option value="180" {% if days == 180 %}selected{% endif %}>180 jours</option>
+  </select>
+  <select name="role" class="form-control" aria-label="Rôle">
+    <option value="">Tous les rôles</option>
+    {% for val, label in roles %}<option value="{{ val }}" {% if role == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn btn-secondary btn-sm">Analyser</button>
+</form>
+
+{% if rows %}
+<form method="post">
+  {% csrf_token %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr>
+        <th><input type="checkbox" id="check-all" aria-label="Tout sélectionner"></th>
+        <th>Utilisateur</th><th>Rôle</th><th>Dernière connexion</th><th>Inactif depuis</th><th>Inscrit le</th><th></th>
+      </tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td>{% if r.user.pk != request.user.pk %}<input type="checkbox" name="users" value="{{ r.user.pk }}" class="row-check" aria-label="Sélectionner {{ r.user.username }}">{% endif %}</td>
+          <td><strong>{{ r.user.get_full_name|default:r.user.username }}</strong><br><small class="us-muted">{{ r.user.email|default:r.user.username }}</small></td>
+          <td>{% if r.user.profile %}<span class="chip">{{ r.user.profile.get_role_display }}</span>{% endif %}</td>
+          <td>{% if r.never %}<span class="tone-pill tone-neutral">Jamais</span>{% else %}{{ r.user.last_login|date:"d/m/Y H:i" }}{% endif %}</td>
+          <td><span class="risk-pill {% if r.days >= 90 %}risk-danger{% elif r.days >= 30 %}risk-warn{% else %}risk-info{% endif %}">{{ r.days }} jours</span></td>
+          <td>{{ r.user.date_joined|date:"d/m/Y" }}</td>
+          <td><a href="{% url 'courses:admin_user_detail' r.user.pk %}" class="btn btn-sm btn-ghost">Fiche</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="form-actions" style="margin-top:1rem;">
+    <button type="submit" name="action" value="remind" class="btn btn-secondary">📩 Envoyer une relance</button>
+    <button type="submit" name="action" value="deactivate" class="btn btn-danger" data-confirm="Désactiver les comptes sélectionnés ?">Désactiver la sélection</button>
+  </div>
+</form>
+<script>
+document.getElementById("check-all").addEventListener("change", (e) => {
+  document.querySelectorAll(".row-check").forEach((c) => (c.checked = e.target.checked));
+});
+</script>
+{% else %}
+<div class="empty-state">
+  <div class="icon">✅</div>
+  <p><strong>Aucun compte inactif depuis {{ days }} jours.</strong></p>
+</div>
+{% endif %}
+{% endblock %}

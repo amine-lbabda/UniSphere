@@ -1,14 +1,14 @@
 {% extends "layouts/app_shell.html" %}
 {% load static %}
 {% block body_class %}space-admin{% endblock %}
-{% block space_label %}Control Center{% endblock %}
+{% block space_label %}Centre de contrôle{% endblock %}
 {% block brand_url %}{% url 'courses:admin_dashboard' %}{% endblock %}
 
 {% block pre_shell %}
 <div class="living-bg" aria-hidden="true">
   <span class="b1"></span><span class="b2"></span><span class="b3"></span>
 </div>
-<button type="button" class="studio-nav-backdrop" id="studio-nav-backdrop" aria-label="Close menu"></button>
+<button type="button" class="studio-nav-backdrop" id="studio-nav-backdrop" aria-label="Fermer le menu"></button>
 {% endblock %}
 
 {% block extra_css %}
@@ -24,7 +24,7 @@
 {% endblock %}
 
 {% block nav_toggle %}
-<button type="button" class="studio-nav-toggle" id="studio-nav-toggle" aria-controls="app-sidebar" aria-expanded="false" aria-label="Open menu">
+<button type="button" class="studio-nav-toggle" id="studio-nav-toggle" aria-controls="app-sidebar" aria-expanded="false" aria-label="Ouvrir le menu">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
     <path d="M4 7h16M4 12h16M4 17h16"/>
   </svg>
@@ -32,38 +32,77 @@
 {% endblock %}
 
 {% block sidebar %}
-<p class="nav-section-label">Control Center</p>
+<p class="nav-section-label">Centre de contrôle</p>
 <a href="{% url 'courses:admin_dashboard' %}" class="{% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">📊</span> Dashboard
-</a>
-<a href="{% url 'courses:admin_users' %}" class="{% if 'admin_user' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">👥</span> Users
-</a>
-<a href="{% url 'courses:admin_courses' %}" class="{% if 'admin_course' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">📚</span> Courses
-</a>
-<a href="{% url 'courses:admin_resources' %}" class="{% if 'admin_resource' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">📁</span> Resources
-</a>
-<a href="{% url 'courses:admin_quizzes' %}" class="{% if 'admin_quiz' in request.resolver_match.url_name or 'admin_question' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">📝</span> Quizzes
-</a>
-<a href="{% url 'courses:admin_enrollments' %}" class="{% if request.resolver_match.url_name == 'admin_enrollments' %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">🔗</span> Enrollments
-</a>
-<a href="{% url 'courses:admin_categories' %}" class="{% if 'admin_categor' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">🏷️</span> Departments
-</a>
-<a href="{% url 'courses:admin_notifications' %}" class="{% if request.resolver_match.url_name == 'admin_notifications' %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">📣</span> Broadcast
+  <span class="nav-ico" aria-hidden="true">📊</span> Tableau de bord
 </a>
 <div class="side-divider" aria-hidden="true"></div>
-<p class="nav-section-label">Account</p>
+<p class="nav-section-label">Utilisateurs</p>
+<a href="{% url 'courses:admin_users' %}" class="{% if 'admin_user' in request.resolver_match.url_name and request.resolver_match.url_name != 'admin_users_import' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">👥</span> Utilisateurs
+</a>
+<a href="{% url 'courses:admin_users_import' %}" class="{% if request.resolver_match.url_name == 'admin_users_import' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">⬆️</span> Import en masse
+</a>
+<a href="{% url 'courses:admin_groups' %}" class="{% if 'admin_group' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🏫</span> Groupes / classes
+</a>
+<a href="{% url 'courses:admin_teachers' %}" class="{% if request.resolver_match.url_name == 'admin_teachers' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">👩‍🏫</span> Enseignants
+</a>
+<a href="{% url 'courses:admin_absences' %}" class="{% if request.resolver_match.url_name == 'admin_absences' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🏖️</span> Absences
+</a>
+<a href="{% url 'courses:admin_inactive_users' %}" class="{% if request.resolver_match.url_name == 'admin_inactive_users' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">💤</span> Comptes inactifs
+</a>
+<div class="side-divider" aria-hidden="true"></div>
+<p class="nav-section-label">Sécurité</p>
+<a href="{% url 'courses:admin_security' %}" class="{% if request.resolver_match.url_name == 'admin_security' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🛡️</span> Centre de sécurité
+</a>
+<a href="{% url 'courses:admin_audit' %}" class="{% if request.resolver_match.url_name == 'admin_audit' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🧾</span> Journal d’audit
+</a>
+<a href="{% url 'courses:admin_login_history' %}" class="{% if request.resolver_match.url_name == 'admin_login_history' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🔐</span> Historique des connexions
+</a>
+<a href="{% url 'courses:admin_permissions' %}" class="{% if request.resolver_match.url_name == 'admin_permissions' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🔑</span> Permissions
+</a>
+<a href="{% url 'courses:admin_privacy' %}" class="{% if request.resolver_match.url_name == 'admin_privacy' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🧹</span> Données personnelles
+</a>
+<div class="side-divider" aria-hidden="true"></div>
+<p class="nav-section-label">Pédagogie</p>
+<a href="{% url 'courses:admin_courses' %}" class="{% if 'admin_course' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📚</span> Modules
+</a>
+<a href="{% url 'courses:admin_resources' %}" class="{% if 'admin_resource' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📁</span> Ressources
+</a>
+<a href="{% url 'courses:admin_quizzes' %}" class="{% if 'admin_quiz' in request.resolver_match.url_name or 'admin_question' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📝</span> Quiz
+</a>
+<a href="{% url 'courses:admin_enrollments' %}" class="{% if request.resolver_match.url_name == 'admin_enrollments' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🔗</span> Inscriptions
+</a>
+<a href="{% url 'courses:admin_categories' %}" class="{% if 'admin_categor' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🏷️</span> Départements
+</a>
+<a href="{% url 'courses:admin_notifications' %}" class="{% if request.resolver_match.url_name == 'admin_notifications' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📣</span> Diffusion
+</a>
+<div class="side-divider" aria-hidden="true"></div>
+<p class="nav-section-label">Compte</p>
 <a href="{% url 'courses:profile' %}" class="{% if 'profile' in request.resolver_match.url_name %}active{% endif %}">
-  <span class="nav-ico" aria-hidden="true">👤</span> Profile
+  <span class="nav-ico" aria-hidden="true">👤</span> Profil
+</a>
+<a href="{% url 'courses:settings' %}" class="{% if request.resolver_match.url_name == 'settings' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">⚙️</span> Paramètres
 </a>
 <a href="{% url 'courses:back_dashboard' %}">
-  <span class="nav-ico" aria-hidden="true">🎓</span> Academic Studio
+  <span class="nav-ico" aria-hidden="true">🎓</span> Studio académique
 </a>
 <a href="/admin/" target="_blank" rel="noopener">
   <span class="nav-ico" aria-hidden="true">⚙️</span> Django Admin
@@ -73,13 +112,13 @@
 {% block top_actions %}
 {% block admin_actions %}{% endblock %}
 <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
-  <span aria-hidden="true">🌙</span> Study Mode
+  <span aria-hidden="true">🌙</span> Mode étude
 </button>
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/theme.js' %}"></script>
+<script src="{% static 'js/theme.js' %}?v=3"></script>
 <script src="{% static 'js/academic-studio.js' %}"></script>
-<script src="{% static 'js/teacher-lms.js' %}"></script>
+<script src="{% static 'js/teacher-lms.js' %}?v=2"></script>
 {% block admin_js %}{% endblock %}
 {% endblock %}

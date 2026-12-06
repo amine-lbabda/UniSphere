@@ -109,7 +109,7 @@ def back_course_builder(request, pk):
 @require_POST
 def back_chapter_create(request, course_pk):
     course = _owned_course(request, course_pk)
-    title = (request.POST.get("title") or "").strip() or f"Chapter {course.chapters.count() + 1}"
+    title = (request.POST.get("title") or "").strip() or f"Chapitre {course.chapters.count() + 1}"
     next_order = (
         course.chapters.order_by("-order").values_list("order", flat=True).first() or 0
     ) + 1
@@ -140,14 +140,14 @@ def back_chapter_rename(request, pk):
     title = (request.POST.get("title") or "").strip()
     if not title:
         if _wants_json(request):
-            return JsonResponse({"ok": False, "message": "Title required."}, status=400)
-        messages.error(request, "Title required.")
+            return JsonResponse({"ok": False, "message": "Le titre est obligatoire."}, status=400)
+        messages.error(request, "Le titre est obligatoire.")
         return redirect("courses:back_course_builder", pk=chapter.course_id)
     chapter.title = title[:200]
     chapter.save(update_fields=["title"])
     payload = {
         "ok": True,
-        "message": "Chapter renamed.",
+        "message": "Chapitre renommé.",
         "chapter": {"id": chapter.pk, "title": chapter.title},
     }
     if _wants_json(request):
@@ -188,7 +188,7 @@ def back_course_builder_reorder(request, pk):
         else:
             data = json.loads(request.POST.get("payload") or "{}")
     except json.JSONDecodeError:
-        return JsonResponse({"ok": False, "message": "Invalid payload."}, status=400)
+        return JsonResponse({"ok": False, "message": "Données invalides."}, status=400)
 
     chapters_payload = data.get("chapters") or []
     unassigned_payload = data.get("unassigned") or []
@@ -263,7 +263,7 @@ def back_course_builder_reorder(request, pk):
     return JsonResponse(
         {
             "ok": True,
-            "message": "Course structure saved.",
+            "message": "Structure du module enregistrée.",
             "chapters": chapters,
             "unassigned": unassigned,
         }

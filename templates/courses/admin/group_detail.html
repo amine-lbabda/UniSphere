@@ -1,0 +1,71 @@
+{% extends "layouts/admin.html" %}
+{% block title %}{{ group.name }} — Groupes{% endblock %}
+{% block page_title %}Groupe {{ group.name }}{% endblock %}
+{% block page_sub %}{{ group.get_program_display }} · {{ group.academic_year }} · {{ members|length }} étudiant{{ members|length|pluralize }}{% endblock %}
+{% block admin_actions %}
+<a href="{% url 'courses:admin_users' %}?group={{ group.pk }}&format=xlsx" class="btn btn-secondary btn-sm">📊 Liste Excel</a>
+<a href="{% url 'courses:admin_groups' %}?year={{ group.academic_year }}" class="btn btn-ghost btn-sm">← Groupes</a>
+{% endblock %}
+
+{% block content %}
+<div class="ac-grid-2">
+  <form method="post" class="form-card reveal">
+    {% csrf_token %}<input type="hidden" name="action" value="teachers">
+    <h3 class="mod-section-title" style="margin-top:0;">👩‍🏫 Enseignants référents</h3>
+    <p class="help" style="margin-top:-.3rem;">Ils retrouvent ces étudiants dans « Mes étudiants » (fiche, suivi, présence, annonces).</p>
+    <div class="ac-checklist">
+      {% for t in teachers %}
+      <label><input type="checkbox" name="teachers" value="{{ t.pk }}" {% if t.pk in group_teachers %}checked{% endif %}> {{ t.get_full_name|default:t.username }}{% if t.profile.department %} <small class="us-muted">· {{ t.profile.get_department_display }}</small>{% endif %}</label>
+      {% empty %}<p class="us-muted">Aucun enseignant actif.</p>{% endfor %}
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Enregistrer</button>
+  </form>
+
+  <form method="post" class="form-card reveal">
+    {% csrf_token %}<input type="hidden" name="action" value="add_students">
+    <h3 class="mod-section-title" style="margin-top:0;">➕ Ajouter des étudiants</h3>
+    <label for="g-add" class="help">Ctrl / Cmd + clic pour en choisir plusieurs</label>
+    <select id="g-add" name="students" multiple size="9" class="form-control">
+      {% if candidates %}<optgroup label="{{ group.get_program_display }} — sans groupe">{% for c in candidates %}<option value="{{ c.pk }}">{{ c.get_full_name|default:c.username }} (@{{ c.username }})</option>{% endfor %}</optgroup>{% endif %}
+      {% if others %}<optgroup label="Autres parcours">{% for c in others %}<option value="{{ c.pk }}">{{ c.get_full_name|default:c.username }} — {{ c.profile.academic_level }}</option>{% endfor %}</optgroup>{% endif %}
+    </select>
+    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:.6rem;">Ajouter</button>
+  </form>
+</div>
+
+<h3 class="mod-section-title">🎓 Étudiants du groupe</h3>
+{% if members %}
+<div class="table-wrap reveal">
+  <table class="data-table">
+    <thead><tr><th>#</th><th>Étudiant</th><th>Parcours</th><th>Statut</th><th>Dernière connexion</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+      {% for m in members %}
+      <tr>
+        <td>{{ forloop.counter }}</td>
+        <td><a href="{% url 'courses:admin_user_detail' m.pk %}"><strong>{{ m.get_full_name|default:m.username }}</strong></a> <small class="us-muted">@{{ m.username }}</small></td>
+        <td>{{ m.profile.academic_level }}{% if m.profile.academic_level != group.program %} <span class="badge badge-draft" title="Parcours différent du groupe">≠</span>{% endif %}</td>
+        <td>{% if m.pk in absent_ids %}🏖️ {% endif %}{% if m.is_active %}<span class="badge badge-published">Actif</span>{% else %}<span class="badge badge-archived">Désactivé</span>{% endif %}</td>
+        <td>{{ m.last_login|date:"d/m/Y H:i"|default:"Jamais" }}</td>
+        <td><form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove_student"><input type="hidden" name="user" value="{{ m.pk }}"><button type="submit" class="btn btn-sm btn-ghost" aria-label="Retirer {{ m.get_full_name|default:m.username }} du groupe">Retirer</button></form></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state reveal"><div class="icon">🎓</div><p><strong>Aucun étudiant dans ce groupe.</strong></p></div>
+{% endif %}
+
+<details class="form-card reveal" style="margin-top:1rem;">
+  <summary><strong>⚙️ Renommer ou supprimer le groupe</strong></summary>
+  <form method="post" class="ac-inline" style="margin-top:.75rem;">
+    {% csrf_token %}<input type="hidden" name="action" value="rename">
+    <input name="name" value="{{ group.name }}" class="form-control" maxlength="40" aria-label="Nouveau nom">
+    <button type="submit" class="btn btn-secondary btn-sm">Renommer</button>
+  </form>
+  <form method="post" data-confirm="Supprimer le groupe {{ group.name }} ? Les comptes des étudiants ne sont pas supprimés." style="margin-top:.75rem;">
+    {% csrf_token %}<input type="hidden" name="action" value="delete">
+    <button type="submit" class="btn btn-danger btn-sm">Supprimer le groupe</button>
+  </form>
+</details>
+{% endblock %}

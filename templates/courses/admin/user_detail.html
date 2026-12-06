@@ -3,6 +3,11 @@
 {% block page_title %}Fiche utilisateur{% endblock %}
 {% block page_sub %}#{{ edit_user.pk }} · {{ profile.get_role_display }}{% endblock %}
 {% block top_actions %}
+{% if can_impersonate %}
+<form method="post" action="{% url 'courses:impersonate_start' edit_user.pk %}" style="display:inline;" data-confirm="Voir UniSphere exactement comme {{ edit_user.get_full_name|default:edit_user.username }} ? Cette action est inscrite au journal d’audit.">
+  {% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">🕵️ Se connecter en tant que…</button>
+</form>
+{% endif %}
 <a href="{% url 'courses:admin_user_edit' edit_user.pk %}" class="btn btn-primary btn-sm">Modifier</a>
 <a href="{% url 'courses:admin_users' %}" class="btn btn-secondary btn-sm">Retour à la liste</a>
 {% endblock %}
@@ -30,9 +35,33 @@
     <div class="info-row"><span>Email</span><strong>{{ edit_user.email|default:"—" }}</strong></div>
     <div class="info-row"><span>Téléphone</span><strong>{{ profile.phone|default:"—" }}</strong></div>
     <div class="info-row"><span>Type d’utilisateur</span><strong>{{ profile.get_role_display }}</strong></div>
+    {% if profile.role == "teacher" %}
+    <div class="info-row"><span>Département</span><strong>{{ profile.get_department_display|default:"—" }}</strong></div>
+    <div class="info-row"><span>Grade</span><strong>{{ profile.get_grade_display|default:"—" }}</strong></div>
+    <div class="info-row"><span>Spécialités</span><strong><span class="us-tags">{% for t in profile.specialty_list %}<span class="us-tag">{{ t }}</span>{% empty %}—{% endfor %}</span></strong></div>
+    <div class="info-row"><span>Bureau · permanences</span><strong>{{ profile.office|default:"—" }} · {{ profile.office_hours|default:"—" }}</strong></div>
+    {% else %}
     <div class="info-row"><span>Matricule</span><strong>{{ profile.student_id|default:"—" }}</strong></div>
     <div class="info-row"><span>Parcours</span><strong>{{ profile.get_academic_level_display }}</strong></div>
+    {% endif %}
     <div class="info-row"><span>Date de création</span><strong>{{ edit_user.date_joined|date:"d/m/Y H:i" }}</strong></div>
+    <div class="info-row"><span>Dernière connexion</span><strong>{{ edit_user.last_login|date:"d/m/Y H:i"|default:"Jamais" }}</strong></div>
+    <div class="info-row"><span>Dernière activité</span><strong>{% if last_seen %}il y a {{ last_seen|timesince }}{% else %}—{% endif %}</strong></div>
+    {% if profile.skill_list or profile.interest_list %}
+    <div class="info-row"><span>Compétences / intérêts</span><strong><span class="us-tags">{% for t in profile.skill_list %}<span class="us-tag">{{ t }}</span>{% endfor %}{% for t in profile.interest_list %}<span class="us-tag alt">{{ t }}</span>{% endfor %}</span></strong></div>
+    {% endif %}
+    {% if user_prefs.absence_active %}<div class="info-row"><span>Absence</span><strong>🏖️ {{ user_prefs.get_absence_reason_display }} — retour le {{ user_prefs.absence_until|date:"d/m/Y" }}</strong></div>{% endif %}
+    <div class="info-row"><span>Sécurité</span><strong>{% if profile.face_login_enabled %}📷 Face ID activé{% else %}Mot de passe uniquement{% endif %}</strong></div>
+    {% if user_groups %}<div class="info-row"><span>Groupe{{ user_groups|length|pluralize }}</span><strong>{% for g in user_groups %}<a href="{% url 'courses:admin_group_detail' g.pk %}" class="chip">{{ g.name }}</a> {% endfor %}</strong></div>{% endif %}
+    {% if user_lock %}
+    <div class="info-row"><span>Sécurité</span><strong><span class="badge" style="background:#fee2e2;color:#991b1b;">🔒 Verrouillé jusqu’à {{ user_lock.locked_until|date:"H:i" }}</span>
+      <form method="post" action="{% url 'courses:admin_security' %}" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="unlock"><input type="hidden" name="lock" value="{{ user_lock.pk }}"><button type="submit" class="btn btn-sm btn-ghost">Déverrouiller</button></form></strong></div>
+    {% endif %}
+    {% if invitation_pending %}
+    <div class="info-row"><span>Activation</span><strong><span class="badge badge-draft">📧 Invitation en attente</span>
+      <form method="post" action="{% url 'courses:admin_user_resend_invite' edit_user.pk %}" style="display:inline;">{% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-ghost">Renvoyer l’invitation</button></form></strong></div>
+    {% endif %}
     <div class="info-row"><span>Statut du compte</span><strong>{% if edit_user.is_active %}<span class="badge badge-published">Actif</span>{% else %}<span class="badge badge-archived">Désactivé</span>{% endif %}</strong></div>
 
     <div class="form-actions" style="margin-top:1.25rem;">
@@ -52,4 +81,58 @@
     </div>
   </section>
 </div>
+
+{% if behavior %}
+<div class="us-grid" style="margin-top:1.25rem;">
+  <section class="us-card us-span-6">
+    <h3>🆘 Besoin d’accompagnement</h3>
+    <p><span class="risk-pill risk-{{ support.tone }}">Risque {{ support.level }} · {{ support.score }}/100</span></p>
+    <div class="us-bar {{ support.tone }}" style="margin:.5rem 0 .75rem;"><span style="width:{{ support.score }}%"></span></div>
+    {% if support.reasons %}<ul class="us-list">{% for r in support.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+    <p class="us-muted" style="margin-top:.5rem;"><strong>Actions :</strong> {{ support.actions|join:" · " }}</p>
+    <form method="post" action="{% url 'courses:support_contact' edit_user.pk %}">
+      {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="btn btn-sm btn-primary" type="submit">📩 Envoyer un message d’accompagnement</button>
+    </form>
+  </section>
+  <section class="us-card us-span-6">
+    <h3>📚 Comportement d’apprentissage</h3>
+    <p><span class="tone-pill tone-{{ behavior.learner_tone }}">{{ behavior.learner_type }}</span></p>
+    <div class="info-row"><span>Quiz tentés</span><strong>{{ behavior.attempts }}</strong></div>
+    <div class="info-row"><span>Moyenne</span><strong>{{ behavior.avg_score|default_if_none:"—" }}{% if behavior.avg_score is not None %}%{% endif %}</strong></div>
+    <div class="info-row"><span>Taux de réussite</span><strong>{{ behavior.pass_rate|default_if_none:"—" }}{% if behavior.pass_rate is not None %}%{% endif %}</strong></div>
+    <div class="info-row"><span>Jours actifs (30 j)</span><strong>{{ behavior.active_days }}</strong></div>
+    <ul class="us-list">{% for i in behavior.insights %}<li>{{ i }}</li>{% endfor %}</ul>
+  </section>
+</div>
+{% endif %}
+
+<div class="us-grid" style="{% if not behavior %}margin-top:1.25rem;{% endif %}">
+  <section class="us-card us-span-6">
+    <h3>🔐 Historique des connexions <small class="us-muted">({{ login_count }} connexions · {{ failed_count }} échecs)</small></h3>
+    <ul class="us-list">
+      {% for l in logins %}
+      <li><span class="us-event-{{ l.event }}">{{ l.get_event_display }}</span> — {{ l.created_at|date:"d/m/Y H:i" }} <small class="us-muted">{{ l.ip_address|default:"" }} · {{ l.browser_label }}</small></li>
+      {% empty %}<li class="us-muted">Aucune connexion enregistrée.</li>{% endfor %}
+    </ul>
+    <a href="{% url 'courses:admin_login_history' %}?q={{ edit_user.username|urlencode }}" class="btn btn-sm btn-ghost">Tout l’historique →</a>
+  </section>
+  <section class="us-card us-span-6">
+    <h3>📈 Activité récente</h3>
+    <ul class="us-list">
+      {% for a in activities %}
+      <li>{{ a.label }} <small class="us-muted">— {{ a.created_at|date:"d/m/Y H:i" }}</small></li>
+      {% empty %}<li class="us-muted">Aucune activité enregistrée.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% if recent_audit %}
+<section class="form-card" style="margin-top:1.25rem;">
+  <h3 class="mod-section-title" style="margin-top:0;">🧾 Historique d’administration de ce compte</h3>
+  <ul class="ac-list">
+    {% for log in recent_audit %}<li><div><strong>{{ log.summary }}</strong><small class="us-muted">{{ log.created_at|date:"d/m/Y H:i" }} · par {{ log.actor_label|default:"Système" }}</small></div></li>{% endfor %}
+  </ul>
+  <a href="{% url 'courses:admin_audit' %}?q={{ edit_user.username }}" class="btn btn-sm btn-ghost" style="margin-top:.5rem;">Tout voir dans le journal →</a>
+</section>
+{% endif %}
 {% endblock %}

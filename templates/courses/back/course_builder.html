@@ -1,12 +1,12 @@
 {% extends "layouts/teacher.html" %}
 {% load static %}
 {% block title %}Course Builder — {{ course.title }}{% endblock %}
-{% block page_title %}Course Builder{% endblock %}
+{% block page_title %}Constructeur de module{% endblock %}
 {% block page_sub %}Organize {{ course.code }} as an academic book{% endblock %}
 {% block studio_actions %}
-<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Course</a>
-<a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-secondary btn-sm">Preview as student</a>
-<button type="button" class="btn btn-primary btn-sm" id="builder-save-now">Save structure</button>
+<a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">← Module</a>
+<a href="{% url 'courses:back_course_preview' course.pk %}" class="btn btn-secondary btn-sm">Aperçu étudiant</a>
+<button type="button" class="btn btn-primary btn-sm" id="builder-save-now">Enregistrer la structure</button>
 {% endblock %}
 
 {% block teacher_css %}
@@ -27,13 +27,13 @@
     <div>
       <p class="builder-eyebrow">Academic Studio · Organize</p>
       <h2>📘 {{ course.title }}</h2>
-      <p>Drag chapters and items to shape the student journey. Order is saved to the database.</p>
+      <p>Faites glisser chapitres et éléments pour construire le parcours de l’étudiant. L’ordre est enregistré.</p>
       <p class="builder-save-status" id="builder-save-status" aria-live="polite"></p>
     </div>
     <div class="builder-hero-actions">
-      <a href="{% url 'courses:back_resource_create' course.pk %}" class="btn btn-secondary btn-sm">+ Resource</a>
+      <a href="{% url 'courses:back_resource_create' course.pk %}" class="btn btn-secondary btn-sm">+ Ressource</a>
       <a href="{% url 'courses:back_quiz_create' course.pk %}" class="btn btn-secondary btn-sm">+ Quiz</a>
-      <a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">Manage course</a>
+      <a href="{% url 'courses:back_course_detail' course.pk %}" class="btn btn-ghost btn-sm">Gérer le module</a>
     </div>
   </header>
 
@@ -41,7 +41,7 @@
     <div class="builder-cover-strip" aria-hidden="true">
       <div>
         <strong>{{ course.code }} — {{ course.title }}</strong>
-        <div><span>Cover → Chapters → Resources → Quizzes</span></div>
+        <div><span>Couverture → Chapitres → Ressources → Quiz</span></div>
       </div>
     </div>
 
@@ -55,15 +55,15 @@
       >
         <div class="builder-chapter-head">
           <span class="builder-chapter-handle" aria-hidden="true">☰</span>
-          <span class="builder-chapter-label">Chapter {{ ch.index }}</span>
+          <span class="builder-chapter-label">Chapitre {{ ch.index }}</span>
           <input
             class="builder-chapter-title"
             type="text"
             value="{{ ch.title }}"
-            aria-label="Chapter title"
+            aria-label="Titre du chapitre"
           >
           <div class="builder-chapter-actions">
-            <button type="button" class="btn btn-ghost btn-sm" data-delete-chapter>Remove</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-delete-chapter>Retirer</button>
           </div>
         </div>
         <ul class="builder-item-list" data-list="chapter">
@@ -78,15 +78,15 @@
             <span class="builder-item-ico" aria-hidden="true">{{ item.icon }}</span>
             <div class="builder-item-body">
               <strong>{{ item.title }}</strong>
-              <small>{{ item.meta }}{% if not item.visible %} · hidden{% endif %}</small>
+              <small>{{ item.meta }}{% if not item.visible %} · masqué{% endif %}</small>
             </div>
-            <a class="builder-item-link" href="{{ item.edit_url }}">Open</a>
+            <a class="builder-item-link" href="{{ item.edit_url }}">Ouvrir</a>
           </li>
           {% empty %}
-          <li class="builder-empty-hint">Drop resources or quizzes here</li>
+          <li class="builder-empty-hint">Déposez des ressources ou des quiz ici</li>
           {% endfor %}
           {% if ch.items %}
-          <li class="builder-empty-hint" hidden>Drop resources or quizzes here</li>
+          <li class="builder-empty-hint" hidden>Déposez des ressources ou des quiz ici</li>
           {% endif %}
         </ul>
       </section>
@@ -95,13 +95,13 @@
     </div>
 
     <form class="builder-add-row" id="builder-add-chapter">
-      <input class="form-control" type="text" name="title" placeholder="New chapter title…" aria-label="New chapter title">
-      <button type="submit" class="btn btn-primary btn-sm">+ Add chapter</button>
+      <input class="form-control" type="text" name="title" placeholder="Titre du nouveau chapitre…" aria-label="Titre du nouveau chapitre">
+      <button type="submit" class="btn btn-primary btn-sm">+ Ajouter un chapitre</button>
     </form>
 
-    <section class="builder-unassigned" aria-label="Unassigned items">
+    <section class="builder-unassigned" aria-label="Éléments non classés">
       <h3>Unassigned</h3>
-      <p class="help" style="margin:0 0 0.55rem;">Resources and quizzes not yet placed in a chapter. Drag them into a chapter.</p>
+      <p class="help" style="margin:0 0 0.55rem;">Ressources et quiz pas encore placés dans un chapitre. Faites-les glisser dans un chapitre.</p>
       <ul class="builder-item-list" id="builder-unassigned-list" data-list="unassigned">
         {% for item in unassigned %}
         <li
@@ -114,15 +114,15 @@
           <span class="builder-item-ico" aria-hidden="true">{{ item.icon }}</span>
           <div class="builder-item-body">
             <strong>{{ item.title }}</strong>
-            <small>{{ item.meta }}{% if not item.visible %} · hidden{% endif %}</small>
+            <small>{{ item.meta }}{% if not item.visible %} · masqué{% endif %}</small>
           </div>
-          <a class="builder-item-link" href="{{ item.edit_url }}">Open</a>
+          <a class="builder-item-link" href="{{ item.edit_url }}">Ouvrir</a>
         </li>
         {% empty %}
-        <li class="builder-empty-hint">All items are organized in chapters.</li>
+        <li class="builder-empty-hint">Tous les éléments sont classés dans des chapitres.</li>
         {% endfor %}
         {% if unassigned %}
-        <li class="builder-empty-hint" hidden>All items are organized in chapters.</li>
+        <li class="builder-empty-hint" hidden>Tous les éléments sont classés dans des chapitres.</li>
         {% endif %}
       </ul>
     </section>
@@ -131,5 +131,5 @@
 {% endblock %}
 
 {% block teacher_js %}
-<script src="{% static 'js/course-builder.js' %}"></script>
+<script src="{% static 'js/course-builder.js' %}?v=2"></script>
 {% endblock %}

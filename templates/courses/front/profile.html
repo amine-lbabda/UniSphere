@@ -19,6 +19,7 @@
     <h2>{{ user.get_full_name|default:user.username }}</h2>
     <p class="profile-role"><span class="chip">{{ profile.get_role_display }}</span></p>
     <p class="profile-muted">@{{ user.username }}</p>
+    {% if profile.role == "teacher" and profile.grade %}<p class="profile-muted">{{ profile.get_grade_display }}{% if profile.department %} · {{ profile.get_department_display }}{% endif %}</p>{% endif %}
   </aside>
 
   <section class="profile-details form-card">
@@ -29,14 +30,49 @@
     <div class="info-row"><span>Téléphone</span><strong>{{ profile.phone|default:"—" }}</strong></div>
     <div class="info-row"><span>Type d’utilisateur</span><strong>{{ profile.get_role_display }}</strong></div>
     {% if profile.is_student %}
-    <div class="info-row"><span>Matricule</span><strong>{{ profile.student_id|default:"—" }}</strong></div>
     <div class="info-row"><span>Parcours</span><strong>{{ profile.get_academic_level_display }}</strong></div>
     {% endif %}
     <div class="info-row"><span>Membre depuis</span><strong>{{ user.date_joined|date:"d/m/Y" }}</strong></div>
+    <div class="info-row"><span>Dernière connexion</span><strong>{{ user.last_login|date:"d/m/Y H:i"|default:"—" }}</strong></div>
+    {% if profile.role == "teacher" %}
+    <div class="info-row"><span>Département</span><strong>{{ profile.get_department_display|default:"—" }}</strong></div>
+    <div class="info-row"><span>Grade</span><strong>{{ profile.get_grade_display|default:"—" }}</strong></div>
+    <div class="info-row"><span>Spécialités</span><strong><span class="us-tags">{% for t in profile.specialty_list %}<span class="us-tag">{{ t }}</span>{% empty %}—{% endfor %}</span></strong></div>
+    <div class="info-row"><span>Bureau</span><strong>{{ profile.office|default:"—" }}</strong></div>
+    <div class="info-row"><span>Permanences</span><strong>{{ profile.office_hours|default:"—" }}</strong></div>
+    {% if not profile.department or not profile.specialties or not profile.office_hours %}
+    <p class="help" style="margin:.75rem 0 0;">💡 Complétez votre profil professionnel pour que vos étudiants sachent quand vous trouver. <a href="{% url 'courses:profile_edit' %}">Compléter</a></p>
+    {% endif %}
+    {% else %}
+    <div class="info-row"><span>Compétences</span><strong><span class="us-tags">{% for t in profile.skill_list %}<span class="us-tag">{{ t }}</span>{% empty %}—{% endfor %}</span></strong></div>
+    <div class="info-row"><span>Centres d’intérêt</span><strong><span class="us-tags">{% for t in profile.interest_list %}<span class="us-tag alt">{{ t }}</span>{% empty %}—{% endfor %}</span></strong></div>
+    {% endif %}
+    {% if profile.bio %}<div class="info-row"><span>Bio</span><strong>{{ profile.bio|linebreaksbr }}</strong></div>{% endif %}
 
     <div class="form-actions" style="margin-top:1.25rem;">
       <a href="{% url 'courses:profile_edit' %}" class="btn btn-primary">Modifier</a>
+      
     </div>
   </section>
 </div>
+
+{% if profile.can_use_face_login %}
+<section class="form-card" style="margin-top:1.25rem;">
+  <h3 class="mod-section-title" style="margin-top:0;">📷 Connexion par caméra (reconnaissance faciale)</h3>
+  {% if profile.face_login_enabled %}
+  <p><span class="badge badge-published">Activée</span> depuis le {{ profile.face_enabled_at|date:"d/m/Y à H:i" }}.
+     Vous pouvez vous connecter depuis la page de connexion avec « Se connecter avec la caméra ».</p>
+  <div class="form-actions">
+    <a href="{% url 'courses:face_enroll' %}" class="btn btn-secondary">Réenregistrer mon visage</a>
+    <form method="post" action="{% url 'courses:face_disable' %}" data-confirm="Désactiver la connexion par caméra et supprimer votre signature faciale ?">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-danger">Désactiver</button>
+    </form>
+  </div>
+  {% else %}
+  <p>Connectez-vous sans mot de passe grâce à votre visage. Aucune photo n’est stockée : seule une signature numérique est enregistrée, et vous pouvez la supprimer à tout moment.</p>
+  <div class="form-actions"><a href="{% url 'courses:face_enroll' %}" class="btn btn-primary">Activer la connexion par caméra</a></div>
+  {% endif %}
+</section>
+{% endif %}
 {% endblock %}

@@ -34,7 +34,9 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.querySelectorAll("[data-confirm]").forEach((el) => {
-    el.addEventListener("submit", (e) => {
+    // Formulaire : confirmation à la soumission ; bouton : au clic.
+    const evt = el.tagName === "FORM" ? "submit" : "click";
+    el.addEventListener(evt, (e) => {
       if (!confirm(el.dataset.confirm)) e.preventDefault();
     });
   });

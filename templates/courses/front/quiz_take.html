@@ -9,24 +9,24 @@
     {% if is_preview and not student_sees %}
     <div class="preview-unavailable reveal" style="margin-bottom:1.25rem;">
       <div class="icon" aria-hidden="true">🔒</div>
-      <h2>Students cannot take this quiz yet</h2>
+      <h2>Les étudiants ne peuvent pas encore passer ce quiz</h2>
       <p>
-        {% if not quiz.is_published %}Quiz is unpublished.{% endif %}
-        {% if not quiz.course.is_student_accessible %} Course is hidden from students.{% endif %}
+        {% if not quiz.is_published %}Le quiz n’est pas publié.{% endif %}
+        {% if not quiz.course.is_student_accessible %} Le module est masqué aux étudiants.{% endif %}
         Below is the question layout for authoring review.
       </p>
     </div>
     {% elif is_preview %}
     <p class="reveal" style="color:var(--desk-muted);margin-bottom:1rem;">
-      Read-only student preview — answers are not submitted.
+      Aperçu étudiant en lecture seule — les réponses ne sont pas envoyées.
     </p>
     {% endif %}
 
     <div class="quiz-topbar glass-panel reveal">
       <div>
-        <h2 style="margin:0;font-size:1.1rem;">{% if is_preview %}Preview timer{% else %}Minuteur{% endif %}</h2>
+        <h2 style="margin:0;font-size:1.1rem;">{% if is_preview %}Minuteur (aperçu){% else %}Minuteur{% endif %}</h2>
         <p style="margin:0.35rem 0 0;color:var(--slate);font-size:0.85rem;">
-          {% if is_preview %}Shown to students during the attempt{% else %}Soumission auto à 0:00{% endif %}
+          {% if is_preview %}Affiché aux étudiants pendant la tentative{% else %}Soumission auto à 0:00{% endif %}
         </p>
       </div>
       <div class="quiz-timer" id="quiz-timer" data-minutes="{{ quiz.duration_minutes }}" {% if is_preview %}data-preview="1"{% endif %}>
@@ -65,7 +65,7 @@
       {% if questions and not is_preview %}
       <button type="submit" class="btn btn-primary btn-glow">Soumettre mes réponses</button>
       {% elif is_preview %}
-      <a href="{{ preview_back_url }}" class="btn btn-primary">← Back to Academic Studio</a>
+      <a href="{{ preview_back_url }}" class="btn btn-primary">← Retour au studio académique</a>
       {% endif %}
     </form>
   </div>

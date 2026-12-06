@@ -1,0 +1,63 @@
+{% extends "layouts/teacher.html" %}
+{% block title %}Présence — Studio académique{% endblock %}
+{% block page_title %}Feuilles de présence{% endblock %}
+{% block page_sub %}Relevez la présence en vérifiant la carte étudiant numérique{% endblock %}
+
+{% block content %}
+<div class="ts-att-grid">
+  <section class="form-card reveal">
+    <h3 class="mod-section-title" style="margin-top:0;">➕ Ouvrir une séance</h3>
+    <form method="post" class="ts-stack">
+      {% csrf_token %}
+      <label for="att-title">Intitulé *</label>
+      <input id="att-title" name="title" class="form-control" maxlength="150" required placeholder="Ex. Examen Bases de données — 3A">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="att-kind">Type</label>
+          <select id="att-kind" name="kind" class="form-control">{% for v, l in kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+        </div>
+        <div class="form-group">
+          <label for="att-room">Salle</label>
+          <input id="att-room" name="room" class="form-control" maxlength="40" placeholder="A-12">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">Ouvrir la séance</button>
+      {% if open_session %}<p class="help">La séance ouverte « {{ open_session.title }} » sera clôturée automatiquement.</p>{% endif %}
+    </form>
+  </section>
+
+  <section class="form-card reveal ts-howto">
+    <h3 class="mod-section-title" style="margin-top:0;">📱 Comment ça marche ?</h3>
+    <ol>
+      <li>Ouvrez une séance (examen, TP, cours…).</li>
+      <li>Chaque étudiant affiche <strong>« Ma carte étudiant »</strong> sur son téléphone.</li>
+      <li>Scannez son QR code avec <strong>votre</strong> téléphone (connecté à UniSphere) : la carte est vérifiée et l’étudiant est ajouté automatiquement à la feuille.</li>
+      <li>Ou collez le lien de la carte / ajoutez l’étudiant à la main.</li>
+      <li>Clôturez la séance (sinon elle se ferme seule après la durée choisie dans <a href="{% url 'courses:settings' %}#teaching">Paramètres</a>) et téléchargez la feuille en <strong>PDF</strong>.</li>
+    </ol>
+  </section>
+</div>
+
+<h3 class="mod-section-title">🗂️ Mes séances</h3>
+{% if sessions %}
+<div class="table-wrap reveal">
+  <table class="data-table">
+    <thead><tr><th>Séance</th><th>Type</th><th>Date</th><th>Présents</th><th>État</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+      {% for s in sessions %}
+      <tr>
+        <td><strong>{{ s.title }}</strong>{% if s.room %}<br><small class="us-muted">Salle {{ s.room }}</small>{% endif %}</td>
+        <td>{{ s.get_kind_display }}</td>
+        <td>{{ s.created_at|date:"d/m/Y H:i" }}</td>
+        <td><strong>{{ s.n }}</strong></td>
+        <td>{% if s.is_open %}<span class="badge badge-published">● Ouverte</span>{% elif s.auto_closed %}<span class="badge badge-archived" title="Durée réglée dans Paramètres → Enseignement">Clôturée (auto)</span>{% else %}<span class="badge badge-archived">Clôturée</span>{% endif %}</td>
+        <td><a href="{% url 'courses:back_attendance_detail' s.pk %}" class="btn btn-sm btn-ghost">Ouvrir →</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state reveal"><div class="icon">📋</div><p><strong>Aucune séance pour le moment.</strong></p></div>
+{% endif %}
+{% endblock %}

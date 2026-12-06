@@ -41,23 +41,63 @@
     {{ form.email.errors }}
   </div>
 
-  <div class="form-row">
-    <div class="form-group">
-      <label for="{{ form.phone.id_for_label }}">Téléphone</label>
-      {{ form.phone }}
-      {{ form.phone.errors }}
-    </div>
-    <div class="form-group">
-      <label for="{{ form.student_id.id_for_label }}">Matricule</label>
-      {{ form.student_id }}
-      {{ form.student_id.errors }}
-    </div>
+  <div class="form-group">
+    <label for="{{ form.phone.id_for_label }}">Téléphone</label>
+    {{ form.phone }}
+    {{ form.phone.errors }}
   </div>
 
   <div class="form-group">
     <label for="{{ form.photo.id_for_label }}">Photo de profil</label>
     {{ form.photo }}
     {{ form.photo.errors }}
+  </div>
+
+  {% if form.department %}
+  <h3 class="mod-section-title">🎓 Profil professionnel</h3>
+  <p class="help" style="margin-top:-.4rem;">Visible par vos étudiants : ils savent qui vous êtes et quand vous trouver.</p>
+  <div class="form-row">
+    <div class="form-group">
+      <label for="{{ form.department.id_for_label }}">{{ form.department.label }}</label>
+      {{ form.department }}
+    </div>
+    <div class="form-group">
+      <label for="{{ form.grade.id_for_label }}">{{ form.grade.label }}</label>
+      {{ form.grade }}
+    </div>
+  </div>
+  <div class="form-group">
+    <label for="{{ form.specialties.id_for_label }}">{{ form.specialties.label }}</label>
+    {{ form.specialties }}
+    <p class="help">{{ form.specialties.help_text }}</p>
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label for="{{ form.office.id_for_label }}">{{ form.office.label }}</label>
+      {{ form.office }}
+    </div>
+    <div class="form-group">
+      <label for="{{ form.office_hours.id_for_label }}">{{ form.office_hours.label }}</label>
+      {{ form.office_hours }}
+    </div>
+  </div>
+  {% else %}
+  <div class="form-group">
+    <label for="{{ form.skills.id_for_label }}">{{ form.skills.label }}</label>
+    {{ form.skills }}
+    <p class="help">{{ form.skills.help_text }}</p>
+    {{ form.skills.errors }}
+  </div>
+  <div class="form-group">
+    <label for="{{ form.interests.id_for_label }}">{{ form.interests.label }}</label>
+    {{ form.interests }}
+    {{ form.interests.errors }}
+  </div>
+  {% endif %}
+  <div class="form-group">
+    <label for="{{ form.bio.id_for_label }}">{{ form.bio.label }}</label>
+    {{ form.bio }}
+    {{ form.bio.errors }}
   </div>
 
   <div class="form-actions">

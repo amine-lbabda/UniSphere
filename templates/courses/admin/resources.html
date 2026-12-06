@@ -1,14 +1,14 @@
 {% extends "layouts/admin.html" %}
-{% block title %}Resources — Control Center{% endblock %}
-{% block page_title %}Resources{% endblock %}
+{% block title %}Ressources — Centre de contrôle{% endblock %}
+{% block page_title %}Ressources{% endblock %}
 {% block page_sub %}All materials across every course{% endblock %}
 {% block admin_actions %}
-<a href="{% url 'courses:admin_resource_create' %}" class="btn btn-primary btn-sm btn-glow">+ New resource</a>
+<a href="{% url 'courses:admin_resource_create' %}" class="btn btn-primary btn-sm btn-glow">+ Nouvelle ressource</a>
 {% endblock %}
 
 {% block content %}
 {% if resources %}
-<section class="reslib-stats" aria-label="Resource counts">
+<section class="reslib-stats" aria-label="Nombre de ressources">
   <div class="reslib-stat"><span>Total</span><strong data-count="{{ resources|length }}">0</strong></div>
 </section>
 
@@ -17,8 +17,8 @@
     type="search"
     id="res-live-q"
     class="form-control"
-    placeholder="Search resources…"
-    aria-label="Search resources"
+    placeholder="Rechercher une ressource…"
+    aria-label="Rechercher des ressources"
   >
 </form>
 
@@ -32,30 +32,30 @@
       <h3><a href="{% url 'courses:admin_resource_edit' r.pk %}" style="color:inherit;text-decoration:none;">{{ r.title }}</a></h3>
       <div class="reslib-card-meta">
         {{ r.get_resource_type_display }} · {{ r.course.code }}
-        <br>Teacher: {{ r.course.instructor.get_full_name|default:r.course.instructor.username }}
+        <br>Enseignant : {{ r.course.instructor.get_full_name|default:r.course.instructor.username }}
       </div>
       <div class="reslib-card-foot">
         <span class="studio-state" data-state="{{ r.studio_state }}">{{ r.studio_state_label }}</span>
         {% if r.is_required %}<span class="chip">Required</span>{% endif %}
       </div>
       <div class="reslib-card-actions">
-        <a href="{% url 'courses:admin_resource_edit' r.pk %}" class="btn btn-sm btn-secondary">Edit</a>
-        <form method="post" action="{% url 'courses:admin_resource_delete' r.pk %}" data-confirm="Delete « {{ r.title }} » ?">
+        <a href="{% url 'courses:admin_resource_edit' r.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
+        <form method="post" action="{% url 'courses:admin_resource_delete' r.pk %}" data-confirm="Supprimer « {{ r.title }} » ?">
           {% csrf_token %}
-          <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+          <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
         </form>
       </div>
     </div>
   </article>
   {% endfor %}
 </div>
-<p id="res-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">No resources match your search.</p>
+<p id="res-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucune ressource ne correspond à votre recherche.</p>
 {% else %}
 <div class="empty-state reveal">
   <div class="icon">📁</div>
-  <p><strong>No resources yet.</strong></p>
-  <p>Upload materials for any course on the platform.</p>
-  <a href="{% url 'courses:admin_resource_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ New resource</a>
+  <p><strong>Aucune ressource pour le moment.</strong></p>
+  <p>Ajoutez des supports pour n’importe quel module de la plateforme.</p>
+  <a href="{% url 'courses:admin_resource_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Nouvelle ressource</a>
 </div>
 {% endif %}
 {% endblock %}

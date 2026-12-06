@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -26,6 +27,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "courses.middleware.ActivityTrackingMiddleware",
+    "courses.middleware.ImpersonationGuardMiddleware",
 ]
 
 ROOT_URLCONF = "edu_platform.urls"
@@ -42,6 +45,9 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "django.template.context_processors.media",
                 "courses.context_processors.notifications",
+                "courses.context_processors.assistant",
+                "courses.context_processors.ui_preferences",
+                "courses.context_processors.impersonation",
             ],
         },
     },
@@ -83,3 +89,57 @@ LOGOUT_REDIRECT_URL = "courses:front_home"
 AUTHENTICATION_BACKENDS = [
     "courses.backends.UniSphereBackend",
 ]
+
+
+# ─── Fichier .env (identifiants email — jamais commité, voir .env.example) ──
+_env_file = BASE_DIR / ".env"
+if _env_file.exists():
+    for _line in _env_file.read_text(encoding="utf-8").splitlines():
+        _line = _line.strip()
+        if _line and not _line.startswith("#") and "=" in _line:
+            _key, _value = _line.split("=", 1)
+            os.environ.setdefault(_key.strip(), _value.strip().strip('"').strip("'"))
+
+# ─── Emails (mot de passe oublié) ─────────────────────────
+# Par défaut, les emails s'affichent dans le terminal (développement).
+# Pour un envoi réel via Gmail, définir les variables d'environnement :
+#   EMAIL_HOST_USER=adresse@gmail.com
+#   EMAIL_HOST_PASSWORD=<mot de passe d'application Gmail>
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+# Les valeurs d'exemple de .env.example ne comptent pas comme une configuration.
+EMAIL_PLACEHOLDERS = {"votre.adresse@gmail.com", "xxxxxxxxxxxxxxxx", "identifiant_smtp@smtp-brevo.com", "cle_smtp_brevo"}
+if EMAIL_HOST_USER in EMAIL_PLACEHOLDERS or EMAIL_HOST_PASSWORD in EMAIL_PLACEHOLDERS:
+    EMAIL_HOST_USER = EMAIL_HOST_PASSWORD = ""
+if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+    EMAIL_USE_TLS = True
+    # Adresse affichée comme expéditeur (doit être autorisée par le fournisseur).
+    DEFAULT_FROM_EMAIL = f"UniSphere <{os.environ.get('EMAIL_FROM') or EMAIL_HOST_USER}>"
+    EMAIL_TIMEOUT = 20
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    DEFAULT_FROM_EMAIL = "UniSphere <no-reply@unisphere.local>"
+
+PASSWORD_RESET_TIMEOUT = 60 * 60  # lien valable 1 heure
+
+# ─── Connexion par reconnaissance faciale ────────────────
+FACE_MATCH_THRESHOLD = 0.55  # distance euclidienne max (plus bas = plus strict)
+FACE_MAX_FAILURES = 5  # tentatives échouées avant blocage temporaire
+FACE_LOCK_MINUTES = 15
+FACE_REQUIRED_AT_SIGNUP = False  # Face ID facultatif à l'inscription (activable ensuite depuis le profil)
+
+
+# Journal des envois d'emails dans le terminal du serveur.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"unisphere.mail": {"handlers": ["console"], "level": "INFO"}},
+}
+
+# Adresse publique du site utilisée dans les liens des emails (ex. https://unisphere.example.com).
+# Vide = adresse du navigateur, avec 127.0.0.1 remplacé par localhost.
+SITE_URL = os.environ.get("SITE_URL", "")

@@ -1,7 +1,7 @@
 {% extends "layouts/student.html" %}
 {% load static %}
-{% block title %}Home — Digital Student Desk{% endblock %}
-{% block page_title %}Home{% endblock %}
+{% block title %}Accueil — Bureau numérique étudiant{% endblock %}
+{% block page_title %}Accueil{% endblock %}
 {% block page_sub %}{{ profile.get_academic_level_display }} · {{ profile.filiere_display }}{% endblock %}
 
 {% block content %}
@@ -24,7 +24,7 @@
         </svg>
         <div class="progress-ring-label">
           <strong>{{ avg_progress }}%</strong>
-          <span>Progress</span>
+          <span>Progression</span>
         </div>
       </div>
     </div>
@@ -104,7 +104,7 @@
           <div class="book-cover" role="button" tabindex="0" aria-label="Ouvrir le livre">
             <span class="book-cover-badge">Academic Journal</span>
             <div>
-              <h2>My Digital<br>Academic Desk</h2>
+              <h2>Mon bureau<br>Academic Desk</h2>
               <p>{{ profile.get_academic_level_display }}</p>
             </div>
             <span class="book-cover-cta">Ouvrir →</span>
@@ -123,7 +123,7 @@
                 </div>
               </div>
               <div class="book-page book-page--right">
-                <p class="book-day-title">Your day</p>
+                <p class="book-day-title">Votre journée</p>
                 <ul class="book-day-list">
                   {% for q in upcoming %}
                   <li>
@@ -145,7 +145,7 @@
 
             <div class="book-spread" data-page="2">
               <div class="book-page book-page--left">
-                <p class="book-day-title">Upcoming deadlines</p>
+                <p class="book-day-title">Échéances à venir</p>
                 <ul class="book-day-list">
                   {% for q in upcoming %}
                   <li>
@@ -158,7 +158,7 @@
                 </ul>
               </div>
               <div class="book-page book-page--right">
-                <p class="book-day-title">Recent resources</p>
+                <p class="book-day-title">Ressources récentes</p>
                 <ul class="book-day-list">
                   {% for item in library_resources|slice:":4" %}
                   <li>
@@ -176,9 +176,9 @@
             </div>
 
             <div class="book-pager">
-              <button type="button" class="book-pager-btn" id="book-prev">‹ Previous</button>
+              <button type="button" class="book-pager-btn" id="book-prev">‹ Précédent</button>
               <span class="book-pager-dots" id="book-dots">1 / 2</span>
-              <button type="button" class="book-pager-btn" id="book-next">Next ›</button>
+              <button type="button" class="book-pager-btn" id="book-next">Suivant ›</button>
             </div>
           </div>
         </div>
@@ -221,7 +221,7 @@
 
     <section class="home-card reveal-up">
       <div class="home-card-head">
-        <h3>Your courses</h3>
+        <h3>Vos modules</h3>
         <a href="{% url 'courses:front_catalog' %}">Voir tout →</a>
       </div>
       <div class="home-course-mini">
@@ -243,7 +243,7 @@
   {% if library_resources %}
   <section class="home-card home-card--full reveal-up">
     <div class="home-card-head">
-      <h3>Recent resources</h3>
+      <h3>Ressources récentes</h3>
       <a href="{% url 'courses:student_resources' %}">Bibliothèque →</a>
     </div>
     <div class="library-grid library-grid--home">

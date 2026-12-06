@@ -137,9 +137,9 @@ def back_course_analytics(request, pk):
             )
         unassigned = [r for r in resources if not r.chapter_id]
         if unassigned:
-            chapter_activity.append(_availability_row("Unassigned", unassigned))
+            chapter_activity.append(_availability_row("Non classées", unassigned))
     elif resources:
-        chapter_activity.append(_availability_row("All resources", resources))
+        chapter_activity.append(_availability_row("Toutes les ressources", resources))
 
     # 14-day attempt activity
     days, day_counts = [], []

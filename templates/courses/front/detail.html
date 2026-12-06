@@ -17,23 +17,22 @@
 {% if is_preview and preview_blocked %}
 <div class="preview-unavailable reveal-up">
   <div class="icon" aria-hidden="true">🔒</div>
-  <h2>Students cannot open this course</h2>
+  <h2>Les étudiants ne peuvent pas ouvrir ce module</h2>
   <p>
-    Status: <strong>{{ course.get_status_display }}</strong>
-    · Visibility: <strong>{{ course.visibility_label }}</strong>.
-    On the Digital Student Desk this course is hidden — the catalogue and direct URL are blocked.
+    Statut : <strong>{{ course.get_status_display }}</strong>
+    · Visibility: <strong>{{ course.visibility_label }}</strong>. Sur le bureau étudiant, ce module est masqué : le catalogue et l’accès direct sont bloqués.
   </p>
-  <p style="margin-bottom:1.25rem;">Publish the course and set visibility to “Visible to students” so learners can see it.</p>
+  <p style="margin-bottom:1.25rem;">Publiez le module et réglez la visibilité sur « Visible par les étudiants » pour qu’ils puissent le voir.</p>
   <div style="display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap;">
-    <a href="{% url 'courses:back_course_detail' course.pk %}" class="desk-btn desk-btn-primary">← Back to Academic Studio</a>
-    <a href="{% url 'courses:back_course_edit' course.pk %}" class="desk-btn desk-btn-ghost">Edit course</a>
+    <a href="{% url 'courses:back_course_detail' course.pk %}" class="desk-btn desk-btn-primary">← Retour au studio académique</a>
+    <a href="{% url 'courses:back_course_edit' course.pk %}" class="desk-btn desk-btn-ghost">Modifier le module</a>
   </div>
 </div>
 {% elif is_student_view %}
 <div class="manual">
   <header class="manual-cover reveal-up" style="background:linear-gradient(135deg, {{ course.category.color|default:'#3730a3' }} 0%, #5b5ce2 48%, #0891b2 100%);">
     <div>
-      <div class="manual-kicker">{% if is_preview %}Student Preview · Academic Manual{% else %}Academic Manual{% endif %}</div>
+      <div class="manual-kicker">{% if is_preview %}Aperçu étudiant · Manuel académique{% else %}Academic Manual{% endif %}</div>
       <h1>{{ course.title }}</h1>
       {% if course.short_description %}<p>{{ course.short_description }}</p>{% endif %}
       <div class="manual-chips">
@@ -53,7 +52,7 @@
   <div class="manual-layout">
     <article class="manual-main">
       <section class="manual-section reveal-up" id="overview">
-        <h2><span class="sec-ico" aria-hidden="true">◎</span> Course Overview</h2>
+        <h2><span class="sec-ico" aria-hidden="true">◎</span> Présentation du module</h2>
         <div class="manual-prose">{{ course.description }}</div>
       </section>
 
@@ -65,11 +64,11 @@
       {% endif %}
 
       <section class="manual-section reveal-up" id="resources">
-        <h2><span class="sec-ico" aria-hidden="true">▣</span> Resources</h2>
+        <h2><span class="sec-ico" aria-hidden="true">▣</span> Ressources</h2>
         {% if resource_groups or unassigned_resources %}
           {% for group in resource_groups %}
           <div class="preview-chapter">
-            <p class="preview-chapter-title">Chapter · {{ group.title }}</p>
+            <p class="preview-chapter-title">Chapitre · {{ group.title }}</p>
             <div class="resource-visual-list">
               {% for r in group.resources %}
               {% include "courses/partials/resource_visual_row.html" with r=r %}
@@ -79,7 +78,7 @@
           {% endfor %}
           {% if unassigned_resources %}
           <div class="preview-chapter">
-            {% if resource_groups %}<p class="preview-chapter-title">More resources</p>{% endif %}
+            {% if resource_groups %}<p class="preview-chapter-title">Plus de ressources</p>{% endif %}
             <div class="resource-visual-list">
               {% for r in unassigned_resources %}
               {% include "courses/partials/resource_visual_row.html" with r=r %}
@@ -99,7 +98,7 @@
       </section>
 
       <section class="manual-section reveal-up" id="quizzes">
-        <h2><span class="sec-ico" aria-hidden="true">✎</span> Quizzes</h2>
+        <h2><span class="sec-ico" aria-hidden="true">✎</span> Quiz</h2>
         {% if quiz_cards %}
           {% for item in quiz_cards %}
           <div class="manual-quiz {% if is_preview %}preview-quiz-locked{% endif %}">
@@ -119,7 +118,7 @@
                 {% endif %}
               </div>
               {% if is_preview %}
-              <a href="{% url 'courses:back_quiz_preview' item.quiz.pk %}" class="desk-btn desk-btn-primary">Preview quiz</a>
+              <a href="{% url 'courses:back_quiz_preview' item.quiz.pk %}" class="desk-btn desk-btn-primary">Aperçu du quiz</a>
               {% else %}
               <a href="{% url 'courses:front_quiz_take' item.quiz.pk %}" class="desk-btn desk-btn-primary">Passer le quiz</a>
               {% endif %}
@@ -142,7 +141,7 @@
               <h3>{{ c.title }}</h3>
               <div class="academic-card-foot">
                 <span>{{ c.code }}</span>
-                <span class="academic-card-cta">Open →</span>
+                <span class="academic-card-cta">Ouvrir →</span>
               </div>
             </div>
           </a>
@@ -160,7 +159,7 @@
       <div class="manual-row"><span>Ressources</span><strong>{{ visible_resources|length }}</strong></div>
       <div class="manual-row"><span>Quiz</span><strong>{{ published_quizzes|length }}</strong></div>
       {% if is_preview %}
-      <p style="margin:1rem 0 0;color:#047857;font-weight:650;font-size:0.9rem;">Preview · enrolled student view</p>
+      <p style="margin:1rem 0 0;color:#047857;font-weight:650;font-size:0.9rem;">Aperçu · vue d’un étudiant inscrit</p>
       {% elif enrolled %}
       <p style="margin:1rem 0 0;color:#047857;font-weight:650;font-size:0.9rem;">Affecté à votre parcours</p>
       {% else %}
@@ -177,8 +176,8 @@
       <small style="color:var(--desk-muted);display:block;margin-top:0.4rem;">{{ module_progress.quizzes_passed }}/{{ module_progress.quiz_count }} quiz réussis</small>
       {% endif %}
       {% if is_preview %}
-      <a href="{% url 'courses:back_course_detail' course.pk %}" class="desk-btn desk-btn-primary" style="width:100%;margin-top:1rem;">← Back to Academic Studio</a>
-      <a href="{% url 'courses:back_course_builder' course.pk %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Course Builder</a>
+      <a href="{% url 'courses:back_course_detail' course.pk %}" class="desk-btn desk-btn-primary" style="width:100%;margin-top:1rem;">← Retour au studio académique</a>
+      <a href="{% url 'courses:back_course_builder' course.pk %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Constructeur de module</a>
       {% else %}
       <a href="{% url 'courses:front_catalog' %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:1rem;">← Modules</a>
       <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost" style="width:100%;margin-top:0.5rem;">Mon bureau</a>

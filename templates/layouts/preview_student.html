@@ -1,25 +1,25 @@
 {% extends "layouts/app_shell.html" %}
 {% load static %}
 {% block body_class %}space-student preview-mode{% endblock %}
-{% block space_label %}Student Preview{% endblock %}
+{% block space_label %}Aperçu étudiant{% endblock %}
 {% block brand_url %}{{ preview_back_url|default:"#" }}{% endblock %}
 
 {% block pre_shell %}
 <div class="living-bg" aria-hidden="true">
   <span class="b1"></span><span class="b2"></span><span class="b3"></span>
 </div>
-<button type="button" class="desk-nav-backdrop" id="desk-nav-backdrop" aria-label="Close menu"></button>
+<button type="button" class="desk-nav-backdrop" id="desk-nav-backdrop" aria-label="Fermer le menu"></button>
 <div class="preview-sticky" role="status">
   <div class="preview-sticky-inner">
     <div>
-      <strong>👁 Preview as Student</strong>
+      <strong>👁 Aperçu étudiant</strong>
       <span>{{ preview_hint|default:"This is exactly what students see on the Digital Student Desk." }}</span>
     </div>
     <div class="preview-sticky-actions">
       {% if preview_edit_url %}
-      <a href="{{ preview_edit_url }}" class="btn btn-secondary btn-sm">Edit</a>
+      <a href="{{ preview_edit_url }}" class="btn btn-secondary btn-sm">Modifier</a>
       {% endif %}
-      <a href="{{ preview_back_url }}" class="btn btn-primary btn-sm">← Back to Academic Studio</a>
+      <a href="{{ preview_back_url }}" class="btn btn-primary btn-sm">← Retour au studio académique</a>
     </div>
   </div>
 </div>
@@ -38,7 +38,7 @@
 {% endblock %}
 
 {% block nav_toggle %}
-<button type="button" class="desk-nav-toggle" id="desk-nav-toggle" aria-controls="app-sidebar" aria-expanded="false" aria-label="Open menu">
+<button type="button" class="desk-nav-toggle" id="desk-nav-toggle" aria-controls="app-sidebar" aria-expanded="false" aria-label="Ouvrir le menu">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
     <path d="M4 7h16M4 12h16M4 17h16"/>
   </svg>
@@ -46,43 +46,43 @@
 {% endblock %}
 
 {% block sidebar %}
-<p class="nav-section-label" style="color:rgba(255,255,255,0.4);font-size:0.65rem;letter-spacing:0.1em;text-transform:uppercase;padding:0.5rem 0.85rem;">Preview</p>
+<p class="nav-section-label" style="color:rgba(255,255,255,0.4);font-size:0.65rem;letter-spacing:0.1em;text-transform:uppercase;padding:0.5rem 0.85rem;">Aperçu</p>
 <a href="{{ preview_back_url }}">
-  <span class="nav-ico" aria-hidden="true">←</span> Academic Studio
+  <span class="nav-ico" aria-hidden="true">←</span> Studio académique
 </a>
 {% if preview_course_url %}
 <a href="{{ preview_course_url }}" class="active">
-  <span class="nav-ico" aria-hidden="true">📘</span> Course preview
+  <span class="nav-ico" aria-hidden="true">📘</span> Aperçu du module
 </a>
 {% endif %}
 {% if preview_builder_url %}
 <a href="{{ preview_builder_url }}">
-  <span class="nav-ico" aria-hidden="true">📖</span> Course Builder
+  <span class="nav-ico" aria-hidden="true">📖</span> Constructeur de module
 </a>
 {% endif %}
 {% if preview_edit_url %}
 <a href="{{ preview_edit_url }}">
-  <span class="nav-ico" aria-hidden="true">✏</span> Edit
+  <span class="nav-ico" aria-hidden="true">✏</span> Modifier
 </a>
 {% endif %}
 <div class="side-divider" aria-hidden="true"></div>
 <a href="{% url 'courses:back_dashboard' %}">
-  <span class="nav-ico" aria-hidden="true">📊</span> Studio dashboard
+  <span class="nav-ico" aria-hidden="true">📊</span> Tableau de bord du studio
 </a>
 <a href="{% url 'courses:back_course_list' %}">
-  <span class="nav-ico" aria-hidden="true">📚</span> Courses
+  <span class="nav-ico" aria-hidden="true">📚</span> Modules
 </a>
 {% endblock %}
 
 {% block top_actions %}
 <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
-  <span aria-hidden="true">🌙</span> Study Mode
+  <span aria-hidden="true">🌙</span> Mode étude
 </button>
-<a href="{{ preview_back_url }}" class="btn btn-primary btn-sm">← Back to Academic Studio</a>
+<a href="{{ preview_back_url }}" class="btn btn-primary btn-sm">← Retour au studio académique</a>
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/theme.js' %}"></script>
+<script src="{% static 'js/theme.js' %}?v=3"></script>
 <script src="{% static 'js/desk.js' %}"></script>
 <script src="{% static 'js/academic-desk.js' %}"></script>
 {% block preview_js %}{% endblock %}

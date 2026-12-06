@@ -1,0 +1,16 @@
+{% extends "registration/auth_base.html" %}
+{% block title %}Renvoyer la vérification — UniSphere{% endblock %}
+{% block auth_card %}
+<div class="auth-card-top">
+  <h2>Renvoyer l’email de vérification</h2>
+  <p>Saisissez l’email ESPRIT utilisé lors de votre inscription.</p>
+</div>
+<form method="post" novalidate>
+  {% csrf_token %}
+  <div class="form-group">
+    <label for="resend-email">Email ESPRIT</label>
+    <input type="email" id="resend-email" name="email" class="form-control auth-input" placeholder="prenom.nom@esprit.tn" required>
+  </div>
+  <button type="submit" class="auth-btn">Renvoyer le lien</button>
+</form>
+{% endblock %}
