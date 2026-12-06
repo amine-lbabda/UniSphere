@@ -17,6 +17,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "courses",
+    "ClubsApp",
+    "EventsApp",
 ]
 
 MIDDLEWARE = [
@@ -75,7 +77,7 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "/static/"
-STATICFILES_DIRS = [BASE_DIR / "static"]
+STATICFILES_DIRS = [BASE_DIR / "static", BASE_DIR / "work_events" / "static"]
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -143,3 +145,7 @@ LOGGING = {
 # Adresse publique du site utilisée dans les liens des emails (ex. https://unisphere.example.com).
 # Vide = adresse du navigateur, avec 127.0.0.1 remplacé par localhost.
 SITE_URL = os.environ.get("SITE_URL", "")
+
+LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "")
+LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "")
+LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "")

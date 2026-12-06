@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Événements — UniSphere{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">{% endblock %}
+{% block content %}
+<section class="section feature-page">
+  <div class="container">
+    <header class="feature-heading">
+      <div>
+        <h1>Événements</h1>
+        <p>Les rendez-vous et activités de la communauté UniSphere.</p>
+      </div>
+      {% if can_create_event %}
+      <a class="btn btn-primary" href="{% url 'events:create' %}">Créer un événement</a>
+      {% endif %}
+    </header>
+
+    <div class="feature-grid">
+      {% for event in events %}
+      <article class="feature-card feature-card-body feature-item">
+        <div class="feature-item-main">
+          <h2>{{ event.title }}</h2>
+          <p>{{ event.description|linebreaksbr }}</p>
+          <div class="feature-meta">
+            <span class="feature-badge">{% if event.club %}{{ event.club.name }}{% else %}Club non attribué{% endif %}</span>
+            <span class="feature-badge">{{ event.get_type_evenement_display }}</span>
+            <span class="feature-badge">{{ event.start_date|date:"d/m/Y" }}{% if event.end_date != event.start_date %} – {{ event.end_date|date:"d/m/Y" }}{% endif %}</span>
+            <span class="feature-badge">{{ event.participants.count }} participant{{ event.participants.count|pluralize }}</span>
+            {% if event.paid_event %}<span class="feature-badge is-warning">Payant · {{ event.price_participation }}</span>{% else %}<span class="feature-badge is-success">Gratuit</span>{% endif %}
+          </div>
+        </div>
+        <div class="feature-actions">
+          {% if event.can_manage %}
+            <a class="btn btn-secondary btn-sm" href="{% url 'events:update' event.pk %}">Modifier</a>
+            <a class="btn btn-secondary btn-sm" href="{% url 'events:delete' event.pk %}">Supprimer</a>
+            <a class="btn btn-ghost btn-sm" href="{% url 'events:discussion' event.pk %}">Discussion</a>
+            {% if event.can_join_meeting and event.type_evenement == "online" and event.room_name %}
+            <a class="btn btn-primary btn-sm" href="{% url 'events:meeting' event.pk %}">Rejoindre la réunion</a>
+            {% endif %}
+          {% elif user.is_authenticated and event.user_is_organizer_board_member %}
+            <span class="feature-badge">Membre du bureau organisateur</span>
+            {% if event.can_join_meeting and event.type_evenement == "online" and event.room_name %}
+            <a class="btn btn-primary btn-sm" href="{% url 'events:meeting' event.pk %}">Rejoindre la réunion</a>
+            {% endif %}
+          {% elif user.is_authenticated and event.user_enrolled %}
+            <a class="btn btn-ghost btn-sm" href="{% url 'events:discussion' event.pk %}">Discussion</a>
+            {% if event.can_join_meeting and event.type_evenement == "online" and event.room_name %}
+            <a class="btn btn-primary btn-sm" href="{% url 'events:meeting' event.pk %}">Rejoindre la réunion</a>
+            {% endif %}
+          {% elif event.paid_event %}
+            <span class="feature-badge is-warning">Inscription payante indisponible</span>
+          {% elif user.is_authenticated %}
+            <form method="post" action="{% url 'events:enroll' event.pk %}">
+              {% csrf_token %}
+              <button class="btn btn-primary btn-sm" type="submit">S’inscrire</button>
+            </form>
+          {% else %}
+            <a class="btn btn-primary btn-sm" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Se connecter pour s’inscrire</a>
+          {% endif %}
+        </div>
+      </article>
+      {% empty %}
+      <div class="feature-card feature-empty">
+        <p>Aucun événement n’est disponible pour le moment.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

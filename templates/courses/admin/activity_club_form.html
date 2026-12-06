@@ -1,0 +1,84 @@
+{% extends "layouts/admin.html" %}
+{% block title %}{{ title }} — Console{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_sub %}Informations du club et composition du bureau{% endblock %}
+
+{% block content %}
+<form method="post" class="form-card reveal">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  {% for field in form.visible_fields %}
+  <div class="form-group">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}
+    {{ field.errors }}
+  </div>
+  {% endfor %}
+
+  <h2>Bureau du club</h2>
+  {{ board_formset.management_form }}
+  {{ board_formset.non_form_errors }}
+  <div id="admin-board-forms" data-prefix="{{ board_formset.prefix }}">
+    {% for board_form in board_formset %}
+    {% for hidden in board_form.hidden_fields %}{{ hidden }}{% endfor %}
+    <div class="form-row admin-board-row">
+      <div class="form-group">
+        <label for="{{ board_form.member.id_for_label }}">Membre</label>
+        {{ board_form.member }}
+        {{ board_form.member.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ board_form.board_role.id_for_label }}">Rôle</label>
+        {{ board_form.board_role }}
+        {{ board_form.board_role.errors }}
+      </div>
+      <div class="form-group">
+        {{ board_form.DELETE.as_hidden }}
+        <button class="btn btn-secondary btn-sm admin-board-remove" type="button">Retirer</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <template id="admin-empty-board-form">
+    {% with board_form=board_formset.empty_form %}
+    <div class="form-row admin-board-row">
+      <div class="form-group"><label for="{{ board_form.member.id_for_label }}">Membre</label>{{ board_form.member }}</div>
+      <div class="form-group"><label for="{{ board_form.board_role.id_for_label }}">Rôle</label>{{ board_form.board_role }}</div>
+      <div class="form-group">{{ board_form.DELETE.as_hidden }}<button class="btn btn-secondary btn-sm admin-board-remove" type="button">Retirer</button></div>
+    </div>
+    {% endwith %}
+  </template>
+  <button class="btn btn-ghost" id="admin-add-board-member" type="button">Ajouter un membre</button>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">Enregistrer</button>
+    <a class="btn btn-secondary" href="{% url 'courses:admin_clubs' %}">Annuler</a>
+  </div>
+</form>
+{% endblock %}
+
+{% block admin_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const container = document.getElementById("admin-board-forms");
+  const addButton = document.getElementById("admin-add-board-member");
+  if (!container || !addButton) return;
+  addButton.addEventListener("click", () => {
+    const total = document.getElementById(`id_${container.dataset.prefix}-TOTAL_FORMS`);
+    const index = Number(total.value);
+    container.insertAdjacentHTML(
+      "beforeend",
+      document.getElementById("admin-empty-board-form").innerHTML.replace(/__prefix__/g, index)
+    );
+    total.value = index + 1;
+  });
+  container.addEventListener("click", (event) => {
+    const button = event.target.closest(".admin-board-remove");
+    if (!button) return;
+    const row = button.closest(".admin-board-row");
+    row.querySelector('input[name$="-DELETE"]').value = "on";
+    row.hidden = true;
+  });
+});
+</script>
+{% endblock %}

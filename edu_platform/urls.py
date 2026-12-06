@@ -71,6 +71,8 @@ urlpatterns = [
         auth_views.LogoutView.as_view(),
         name="logout",
     ),
+    path("clubs/", include("ClubsApp.urls")),
+    path("events/", include("EventsApp.urls")),
     path("", include("courses.urls")),
 ]
 

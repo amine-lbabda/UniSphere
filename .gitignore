@@ -64,3 +64,6 @@ htmlcov/
 *.swo
 .DS_Store
 Thumbs.db
+
+# Local code-quality assessment
+/REPORT.MD

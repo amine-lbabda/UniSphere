@@ -2,12 +2,36 @@ import json
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Avg, Count, Q, Sum
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Avg, Count, Exists, OuterRef, Q, Sum
+from django.db.models.deletion import ProtectedError
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+
+from ClubsApp.forms import (
+    ClubAppealForm,
+    ClubBoardFormSet,
+    ClubForm,
+    save_club_with_board,
+)
+from ClubsApp.models import Clubs, ClubsMembersBoard
+from ClubsApp.querysets import (
+    club_delete_queryset,
+    club_list_queryset,
+    club_update_queryset,
+)
+from EventsApp.forms import (
+    EventParticipantFormSet,
+    EventsForm,
+    save_event_with_participants,
+)
+from EventsApp.models import Evenements
+from EventsApp.querysets import event_list_queryset
+from EventsApp.services import provision_event_room
 
 from .forms import (
     ChoiceFormSet,
@@ -293,6 +317,12 @@ def front_home(request):
         cat_filter &= Q(courses__level=_student_program(request.user))
     context = {
         "featured": featured_qs[:6],
+        "upcoming_events": event_list_queryset(request.user)
+        .filter(end_date__gte=timezone.localdate())
+        .order_by("start_date", "pk")[:3],
+        "clubs": club_list_queryset(request.user)
+        .filter(Active=True, accepted=True, status="accepted")
+        .order_by("name")[:6],
         "categories": Category.objects.annotate(
             course_count=Count("courses", filter=cat_filter)
         ),
@@ -602,9 +632,199 @@ def front_notifications_read_all(request):
 # ─── Espace étudiant ────────────────────────────────────────
 
 
+def _dashboard_section_url(section):
+    return f"{reverse('courses:student_dashboard')}?section={section}"
+
+
+def _student_dashboard_activities(request):
+    section = (
+        request.POST.get("section", "overview")
+        if request.method == "POST"
+        else request.GET.get("section", "overview")
+    )
+    if section not in {"overview", "clubs", "events"}:
+        section = "overview"
+
+    context = {"section": section}
+    action = request.POST.get("dashboard_action") if request.method == "POST" else None
+
+    if section == "clubs":
+        if action == "delete_club":
+            club = get_object_or_404(
+                club_delete_queryset(request.user),
+                pk=request.POST.get("club_id"),
+            )
+            try:
+                club.delete()
+            except ProtectedError:
+                messages.error(
+                    request,
+                    "Ce club ne peut pas être supprimé tant qu’il possède des événements.",
+                )
+            else:
+                messages.success(request, "Le club a été supprimé.")
+            return context, redirect(_dashboard_section_url(section))
+
+        edit_club_id = request.POST.get("edit_club") or request.GET.get("edit_club")
+        edit_club = (
+            get_object_or_404(club_update_queryset(request.user), pk=edit_club_id)
+            if edit_club_id
+            else None
+        )
+
+        if action == "appeal_club":
+            club = get_object_or_404(
+                Clubs.objects.filter(status="rejected").filter(
+                    Exists(
+                        ClubsMembersBoard.objects.filter(
+                            club_id=OuterRef("pk"),
+                            member_id=request.user.pk,
+                            board_role__iexact="chair",
+                        )
+                    )
+                ),
+                pk=request.POST.get("club_id"),
+            )
+            appeal_form = ClubAppealForm(request.POST, instance=club)
+            if appeal_form.is_valid():
+                club = appeal_form.save(commit=False)
+                club.status = "pending"
+                club.accepted = False
+                club.Active = True
+                club.save()
+                messages.success(
+                    request,
+                    f"Votre appel pour le club {club.name} a été transmis pour examen.",
+                )
+                return context, redirect(_dashboard_section_url(section))
+            context.update(
+                appeal_form=appeal_form,
+                appeal_club_id=club.pk,
+            )
+
+        save_club = action == "save_club"
+        club_form = ClubForm(
+            request.POST if save_club else None,
+            instance=edit_club,
+        )
+        board_formset = ClubBoardFormSet(
+            request.POST if save_club else None,
+            instance=edit_club or Clubs(),
+            prefix="board",
+        )
+        if save_club:
+            if not request.user.is_authenticated:
+                raise PermissionDenied
+            if club_form.is_valid() and board_formset.is_valid():
+                club = save_club_with_board(
+                    club_form,
+                    board_formset,
+                    request.user,
+                )
+                messages.success(
+                    request,
+                    f"Le club {club.name} a été enregistré pour examen."
+                    if edit_club is None
+                    else f"Le club {club.name} a été modifié.",
+                )
+                return context, redirect(_dashboard_section_url(section))
+
+        context.update(
+            clubs=club_list_queryset(request.user).order_by("name"),
+            club_form=club_form,
+            club_board_formset=board_formset,
+            edit_club=edit_club,
+            appeal_form=context.get("appeal_form", ClubAppealForm()),
+        )
+
+    elif section == "events":
+        can_create_event = request.user.is_superuser or ClubsMembersBoard.objects.filter(
+            member_id=request.user.pk,
+            board_role__iexact="chair",
+        ).exists()
+
+        if action == "delete_event":
+            event = get_object_or_404(
+                event_list_queryset(request.user).filter(can_manage=True),
+                pk=request.POST.get("event_id"),
+            )
+            event.delete()
+            messages.success(request, "L’événement a été supprimé.")
+            return context, redirect(_dashboard_section_url(section))
+
+        edit_event_id = request.POST.get("edit_event") or request.GET.get("edit_event")
+        edit_event = (
+            get_object_or_404(
+                event_list_queryset(request.user).filter(can_manage=True),
+                pk=edit_event_id,
+            )
+            if edit_event_id
+            else None
+        )
+        if (action == "save_event" or edit_event) and not can_create_event:
+            raise PermissionDenied
+
+        can_save_event = can_create_event
+        save_event = action == "save_event"
+        event_form = (
+            EventsForm(
+                request.POST if save_event else None,
+                instance=edit_event,
+                user=request.user,
+            )
+            if can_save_event
+            else None
+        )
+        participant_initial = (
+            [{"participant": participant.pk} for participant in edit_event.participants.all()]
+            if edit_event
+            else []
+        )
+        participant_formset = (
+            EventParticipantFormSet(
+                request.POST if save_event else None,
+                initial=participant_initial,
+                prefix="participants",
+            )
+            if can_save_event
+            else None
+        )
+        if save_event and event_form and participant_formset:
+            if event_form.is_valid() and participant_formset.is_valid():
+                try:
+                    with transaction.atomic():
+                        event = save_event_with_participants(
+                            event_form,
+                            participant_formset,
+                        )
+                        provision_event_room(event, request)
+                except ValueError as error:
+                    event_form.add_error(None, str(error))
+                else:
+                    messages.success(
+                        request,
+                        f"L’événement {event.title} a été enregistré.",
+                    )
+                    return context, redirect(_dashboard_section_url(section))
+
+        context.update(
+            events=event_list_queryset(request.user).order_by("start_date", "pk"),
+            can_create_event=can_create_event,
+            event_form=event_form,
+            participant_formset=participant_formset,
+            edit_event=edit_event,
+        )
+
+    return context, None
+
+
 @login_required
 @student_required
 def student_dashboard(request):
+    activity_context, activity_response = _student_dashboard_activities(request)
+    if activity_response:
+        return activity_response
+
     profile = get_profile(request.user)
     newly = assign_modules_for_student(request.user)
     for course in newly:
@@ -796,6 +1016,11 @@ def student_dashboard(request):
             "attention_count": attention_count,
             "focus": focus,
             "journey": journey,
+            **activity_context,
+            "student_events_url": _dashboard_section_url("events"),
+            "upcoming_events": event_list_queryset(request.user)
+            .filter(end_date__gte=timezone.localdate())
+            .order_by("start_date", "pk")[:4],
             "chart_progress": json.dumps(
                 {"labels": progress_labels, "data": progress_values}
             ),

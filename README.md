@@ -49,6 +49,8 @@ Après connexion, redirection automatique selon le rôle (`/espace/`).
 | Profil de compétences (étudiant) | http://127.0.0.1:8000/etudiant/competences/ |
 | Recommandations (étudiant) | http://127.0.0.1:8000/etudiant/recommandations/ |
 | Matching entre étudiants | http://127.0.0.1:8000/etudiant/matching/ |
+| Clubs | http://127.0.0.1:8000/clubs/ |
+| Événements | http://127.0.0.1:8000/events/ |
 
 ### Gestion des utilisateurs — fonctionnalités avancées
 
@@ -59,6 +61,12 @@ Après connexion, redirection automatique selon le rôle (`/espace/`).
 - **Profil de compétences automatique**, **analyse du comportement d’apprentissage**, **détection des étudiants à accompagner**, **recommandations personnalisées** et **matching intelligent** : moteur à règles explicables dans `courses/intelligence.py`.
 - **Assistant** : bulle d’aide (💬) sur toutes les pages, réponses selon le rôle (`courses/assistant.py`).
 - **Recherche et filtrage** des utilisateurs : statut, parcours, compétences, tri.
+
+### Clubs et événements
+
+- Les clubs sont accessibles depuis `/clubs/`; les utilisateurs connectés peuvent proposer un club.
+- Les événements sont accessibles depuis `/events/`; leur création et leur gestion sont réservées aux responsables de club.
+- Les événements en ligne nécessitent un serveur LiveKit. Ajoutez `LIVEKIT_URL`, `LIVEKIT_API_KEY` et `LIVEKIT_API_SECRET` à l'environnement du serveur (ou au fichier `.env` placé à côté de `manage.py`). Ces valeurs ne doivent pas être publiées.
 
 ---
 

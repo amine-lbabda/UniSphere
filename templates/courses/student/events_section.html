@@ -1,0 +1,137 @@
+<section class="section feature-page student-activity-page">
+  <div class="container">
+  <header class="feature-heading">
+    <div>
+      <h1>Événements</h1>
+      <p>Consultez les activités du campus et inscrivez-vous.</p>
+    </div>
+    <a class="desk-btn desk-btn-ghost" href="{% url 'courses:student_dashboard' %}">Retour au tableau de bord</a>
+  </header>
+
+  <div class="student-activity-grid">
+    <div class="feature-grid">
+      {% for event in events %}
+      <article class="feature-card feature-card-body feature-item">
+        <div class="feature-item-main">
+          <h2>{{ event.title }}</h2>
+          <p>{{ event.description|linebreaksbr }}</p>
+          <div class="feature-meta">
+            <span class="feature-badge">{% if event.club %}{{ event.club.name }}{% else %}Club non attribué{% endif %}</span>
+            <span class="feature-badge">{{ event.get_type_evenement_display }}</span>
+            <span class="feature-badge">{{ event.start_date|date:"d/m/Y" }}{% if event.end_date != event.start_date %} – {{ event.end_date|date:"d/m/Y" }}{% endif %}</span>
+            <span class="feature-badge">{{ event.participants.count }} participant{{ event.participants.count|pluralize }}</span>
+            {% if event.paid_event %}<span class="feature-badge is-warning">Payant · {{ event.price_participation }}</span>{% else %}<span class="feature-badge is-success">Gratuit</span>{% endif %}
+          </div>
+        </div>
+        <div class="feature-actions">
+          {% if event.can_manage %}
+          <a class="btn btn-secondary btn-sm" href="{% url 'courses:student_dashboard' %}?section=events&edit_event={{ event.pk }}">Modifier</a>
+          <form method="post" action="{% url 'courses:student_dashboard' %}?section=events" onsubmit="return confirm('Supprimer cet événement ?');">
+            {% csrf_token %}
+            <input type="hidden" name="section" value="events">
+            <input type="hidden" name="dashboard_action" value="delete_event">
+            <input type="hidden" name="event_id" value="{{ event.pk }}">
+            <button class="btn btn-secondary btn-sm" type="submit">Supprimer</button>
+          </form>
+          <a class="btn btn-ghost btn-sm" href="{% url 'events:discussion' event.pk %}">Discussion</a>
+          {% elif event.user_enrolled %}
+          <a class="btn btn-ghost btn-sm" href="{% url 'events:discussion' event.pk %}">Discussion</a>
+          {% elif event.user_is_organizer_board_member %}
+          <span class="feature-badge">Membre du bureau organisateur</span>
+          {% elif event.paid_event %}
+          <span class="feature-badge is-warning">Inscription payante indisponible</span>
+          {% else %}
+          <form method="post" action="{% url 'events:enroll' event.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'courses:student_dashboard' %}?section=events">
+            <button class="btn btn-primary btn-sm" type="submit">S’inscrire</button>
+          </form>
+          {% endif %}
+          {% if event.can_join_meeting and event.type_evenement == "online" and event.room_name %}
+          <a class="btn btn-primary btn-sm" href="{% url 'events:meeting' event.pk %}">Rejoindre la réunion</a>
+          {% endif %}
+        </div>
+      </article>
+      {% empty %}
+      <div class="feature-card feature-empty">
+        <p>Aucun événement n’est disponible pour le moment.</p>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% if can_create_event and event_form %}
+    <form method="post" class="feature-card feature-card-body feature-form student-inline-form" action="{% url 'courses:student_dashboard' %}?section=events" novalidate>
+      <header class="feature-heading">
+        <div>
+          <h2>{% if edit_event %}Modifier l’événement{% else %}Créer un événement{% endif %}</h2>
+          <p>Renseignez les informations et choisissez l’emplacement sur la carte.</p>
+        </div>
+      </header>
+      {% csrf_token %}
+      <input type="hidden" name="section" value="events">
+      <input type="hidden" name="dashboard_action" value="save_event">
+      {% if edit_event %}<input type="hidden" name="edit_event" value="{{ edit_event.pk }}">{% endif %}
+      {% if event_form.non_field_errors %}<div class="feature-error" role="alert">{{ event_form.non_field_errors }}</div>{% endif %}
+      {% for field in event_form.visible_fields %}
+        {% if field.field.widget.input_type == "checkbox" %}
+        <div class="feature-field"><label for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+        {% else %}
+        <div class="feature-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+        {% endif %}
+          {% for error in field.errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+      {% for hidden in event_form.hidden_fields %}{{ hidden }}{% endfor %}
+      <label class="feature-field-label" for="event-map">Emplacement de l’événement</label>
+      <p class="feature-help">Cliquez sur la carte pour choisir un emplacement.</p>
+      <div id="event-map" aria-label="Carte pour sélectionner l’emplacement de l’événement"></div>
+
+      <h3>Participants</h3>
+      {{ participant_formset.management_form }}
+      {% for error in participant_formset.non_form_errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+      <div id="event-participant-forms" data-prefix="{{ participant_formset.prefix }}">
+        {% for participant_form in participant_formset %}
+        {% for hidden in participant_form.hidden_fields %}{{ hidden }}{% endfor %}
+        <div class="feature-formset-row is-participant">
+          <div class="feature-field">
+            <label for="{{ participant_form.participant.id_for_label }}">Participant</label>
+            {{ participant_form.participant }}
+            {% for error in participant_form.participant.errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="feature-actions">
+            {{ participant_form.DELETE.as_hidden }}
+            <button class="btn btn-secondary btn-sm participant-remove" type="button">Retirer</button>
+            <button class="btn btn-ghost btn-sm participant-add" type="button">Ajouter un participant</button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <template id="empty-event-participant-form">
+        {% with participant_form=participant_formset.empty_form %}
+        <div class="feature-formset-row is-participant">
+          <div class="feature-field">
+            <label for="{{ participant_form.participant.id_for_label }}">Participant</label>
+            {{ participant_form.participant }}
+          </div>
+          <div class="feature-actions">
+            {{ participant_form.DELETE.as_hidden }}
+            <button class="btn btn-secondary btn-sm participant-remove" type="button">Retirer</button>
+            <button class="btn btn-ghost btn-sm participant-add" type="button">Ajouter un participant</button>
+          </div>
+        </div>
+        {% endwith %}
+      </template>
+      <div class="feature-actions" style="justify-content:flex-start;margin-top:1.5rem;">
+        <button class="btn btn-primary" type="submit">Enregistrer</button>
+        {% if edit_event %}<a class="btn btn-secondary" href="{% url 'courses:student_dashboard' %}?section=events">Annuler</a>{% endif %}
+      </div>
+    </form>
+    {% else %}
+    <aside class="feature-card feature-card-body">
+      <h2>Créer un événement</h2>
+      <p>La création et la gestion des événements sont réservées aux responsables de club.</p>
+    </aside>
+    {% endif %}
+  </div>
+  </div>
+</section>
