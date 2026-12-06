@@ -1,0 +1,43 @@
+/* UniSphere — carte étudiant numérique */
+.sc-page { display: flex; gap: 2rem; flex-wrap: wrap; align-items: flex-start; justify-content: center; padding: 1rem 0; }
+.sc-card {
+  --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 50%;
+  position: relative; width: min(560px, 100%); aspect-ratio: 1.586; border-radius: 22px; overflow: hidden; color: #fff;
+  background: radial-gradient(circle at 15% 10%, #22d3ee55, transparent 45%), linear-gradient(135deg, #1e1b4b 0%, #4338ca 50%, #0e7490 100%);
+  box-shadow: 0 25px 50px rgba(30, 27, 75, .35); padding: 1.3rem 1.5rem; display: flex; flex-direction: column;
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .15s ease-out;
+}
+.sc-shine { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at var(--mx) var(--my), rgba(255,255,255,.25), transparent 40%); mix-blend-mode: overlay; }
+.sc-head { display: flex; align-items: center; gap: .7rem; }
+.sc-logo { width: 42px; height: 42px; border-radius: 12px; background: #fff; padding: 4px; }
+.sc-head strong { display: block; letter-spacing: .04em; }
+.sc-head small { opacity: .8; font-size: .78rem; }
+.sc-chip { margin-left: auto; width: 46px; height: 34px; border-radius: 7px; background: linear-gradient(135deg, #fde68a, #f59e0b 60%, #fcd34d); box-shadow: inset 0 0 0 2px rgba(0,0,0,.12); }
+.sc-body { flex: 1; display: grid; grid-template-columns: auto 1fr auto; gap: 1rem; align-items: center; margin-top: .9rem; }
+.sc-photo { width: 104px; height: 128px; border-radius: 14px; overflow: hidden; border: 3px solid rgba(255,255,255,.8); background: rgba(255,255,255,.15); display: grid; place-items: center; }
+.sc-photo img { width: 100%; height: 100%; object-fit: cover; }
+.sc-photo span { font-size: 2.6rem; font-weight: 800; }
+.sc-info { margin: 0; display: grid; gap: .35rem; }
+.sc-info dt { font-size: .62rem; text-transform: uppercase; letter-spacing: .12em; opacity: .7; }
+.sc-info dd { margin: 0; font-weight: 700; font-size: .98rem; }
+.sc-mono { font-family: ui-monospace, monospace; letter-spacing: .08em; }
+.sc-qr-wrap { display: flex; flex-direction: column; align-items: center; gap: .3rem; }
+.sc-qr { background: #fff; border-radius: 12px; padding: 4px; transition: opacity .3s; }
+.sc-qr svg { width: 118px; height: 118px; display: block; }
+.sc-qr.stale { opacity: .35; }
+.sc-countdown { font-size: .72rem; opacity: .85; font-variant-numeric: tabular-nums; }
+.sc-foot { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; font-size: .75rem; opacity: .9; margin-top: .6rem; border-top: 1px solid rgba(255,255,255,.2); padding-top: .5rem; }
+.sc-card:fullscreen { width: 100vw; height: 100vh; border-radius: 0; aspect-ratio: auto; justify-content: center; padding: 6vh 8vw; }
+.sc-card:fullscreen .sc-qr svg { width: 34vh; height: 34vh; }
+.sc-help { max-width: 360px; background: #fff; border: 1px solid rgba(100,116,139,.18); border-radius: 18px; padding: 1.2rem 1.3rem; }
+.sc-help h3 { margin-top: 0; }
+.sc-help li { margin-bottom: .45rem; }
+@media (max-width: 560px) {
+  .sc-card { aspect-ratio: auto; }
+  .sc-body { grid-template-columns: auto 1fr; }
+  .sc-qr-wrap { grid-column: 1 / -1; }
+}
+
+/* Avertissement : QR inaccessible depuis un téléphone */
+.sc-help .phone-problem { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: .75rem .9rem; margin-bottom: 1rem; line-height: 1.5; }
+.sc-help .phone-problem code { background: #fff; padding: .1rem .3rem; border-radius: 6px; font-size: .8rem; }

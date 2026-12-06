@@ -1,0 +1,72 @@
+{% extends shell %}
+{% block title %}Accompagnement — UniSphere{% endblock %}
+{% block page_title %}Étudiants nécessitant un accompagnement{% endblock %}
+{% block page_sub %}Détection automatique : résultats, tendance, assiduité et quiz en attente{% endblock %}
+
+{% block content %}
+{% if not show_all %}
+<form method="get" class="us-toolbar">
+  <select name="level" class="form-control" aria-label="Niveau de risque">
+    <option value="">Risque modéré et élevé</option>
+    <option value="high" {% if level == "high" %}selected{% endif %}>Risque élevé uniquement</option>
+    <option value="medium" {% if level == "medium" %}selected{% endif %}>Risque modéré uniquement</option>
+  </select>
+  <button type="submit" class="btn btn-secondary btn-sm">Filtrer</button>
+</form>
+{% endif %}
+
+{% if rows %}
+<div class="us-cards">
+  {% for r in rows %}
+  <article class="us-card us-rec">
+    <header>
+      <div>
+        <strong>{{ r.user.get_full_name|default:r.user.username }}</strong><br>
+        <small class="us-muted">{{ r.user.profile.get_academic_level_display }} · {{ r.behavior.learner_type }}</small>
+      </div>
+      <span class="risk-pill risk-{{ r.support.tone }}">{{ r.support.level }} · {{ r.support.score }}</span>
+    </header>
+    {% if teacher_space %}
+    <form method="post" action="{% url 'courses:back_student_status' r.user.pk %}" class="ts-follow-inline">
+      {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <span class="us-muted">Suivi :</span>
+      {% for value, label in followup_choices %}
+      <button type="submit" name="status" value="{{ value }}" class="ts-step ts-{{ value }}{% if r.followup.status == value %} on{% endif %}">{{ label }}</button>
+      {% endfor %}
+    </form>
+    {% endif %}
+    <div class="us-bar {{ r.support.tone }}"><span style="width:{{ r.support.score }}%"></span></div>
+    <div class="us-muted">
+      Moyenne : <strong>{{ r.behavior.avg_score|default_if_none:"—" }}{% if r.behavior.avg_score is not None %}%{% endif %}</strong>
+      · Tentatives : <strong>{{ r.behavior.attempts }}</strong>
+      · Dernière activité : <strong>{% if r.behavior.last_seen %}{{ r.behavior.last_seen|timesince }}{% else %}jamais{% endif %}</strong>
+    </div>
+    {% if r.support.reasons %}
+    <div><small><strong>Signaux détectés</strong></small>
+      <ul>{% for reason in r.support.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    <div><small><strong>Actions conseillées</strong></small>
+      <ul>{% for a in r.support.actions %}<li>{{ a }}</li>{% endfor %}</ul>
+    </div>
+    <footer>
+      {% if not teacher_space %}
+      <form method="post" action="{% url 'courses:support_contact' r.user.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" class="btn btn-sm btn-primary">📩 Contacter</button>
+      </form>
+      {% endif %}
+      {% if teacher_space %}<a href="{% url 'courses:back_student_detail' r.user.pk %}" class="btn btn-sm btn-primary">🗂️ Ouvrir la fiche de suivi</a>
+      {% elif is_admin %}<a href="{% url 'courses:admin_user_detail' r.user.pk %}" class="btn btn-sm btn-ghost">Fiche complète</a>{% endif %}
+    </footer>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+  <div class="icon">🎉</div>
+  <p><strong>Aucun étudiant ne nécessite d’accompagnement pour le moment.</strong></p>
+</div>
+{% endif %}
+{% endblock %}

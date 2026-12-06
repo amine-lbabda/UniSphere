@@ -1,0 +1,81 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Quiz — Centre de contrôle{% endblock %}
+{% block page_title %}Quiz{% endblock %}
+{% block page_sub %}Tous les quiz de tous les modules{% endblock %}
+{% block admin_actions %}
+<a href="{% url 'courses:admin_quiz_create' %}" class="btn btn-primary btn-sm btn-glow">+ Nouveau quiz</a>
+{% endblock %}
+
+{% block content %}
+{% if quizzes %}
+<section class="qz-stats" aria-label="Nombre de quiz">
+  <div class="qz-stat"><span>Total</span><strong data-count="{{ quizzes|length }}">0</strong></div>
+</section>
+
+<form class="qz-toolbar" onsubmit="return false;">
+  <input type="search" id="qz-live-q" class="form-control" placeholder="Rechercher un quiz…" aria-label="Rechercher des quiz">
+</form>
+
+<div class="qz-grid" id="qz-grid">
+  {% for q in quizzes %}
+  <article class="qz-card reveal" data-search="{{ q.title }} {{ q.course.code }} {{ q.course.instructor.get_full_name|default:q.course.instructor.username }}">
+    <div class="qz-card-top">
+      <div>
+        <h3><a href="{% url 'courses:admin_quiz_detail' q.pk %}">🧠 {{ q.title }}</a></h3>
+        <p class="qz-card-meta">
+          {{ q.course.code }} · {{ q.course.title }}
+          <br>Enseignant : {{ q.course.instructor.get_full_name|default:q.course.instructor.username }}
+        </p>
+      </div>
+      <span class="studio-state" data-state="{% if q.is_published %}published{% else %}draft{% endif %}">
+        {% if q.is_published %}Publié{% else %}Brouillon{% endif %}
+      </span>
+    </div>
+    <div class="qz-metrics">
+      <div class="qz-metric"><span>Questions</span><strong>{{ q.question_n }}</strong></div>
+      <div class="qz-metric"><span>Tentatives</span><strong>{{ q.attempt_count }}</strong></div>
+      <div class="qz-metric"><span>Seuil de réussite</span><strong>{{ q.passing_score }}%</strong></div>
+    </div>
+    <div class="qz-card-actions">
+      <a href="{% url 'courses:admin_quiz_detail' q.pk %}" class="btn btn-sm btn-primary">Détail</a>
+      <a href="{% url 'courses:admin_quiz_edit' q.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
+      <form method="post" action="{% url 'courses:admin_quiz_delete' q.pk %}" data-confirm="Supprimer « {{ q.title }} » et ses questions ?">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
+      </form>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+<p id="qz-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucun quiz ne correspond à votre recherche.</p>
+{% else %}
+<div class="empty-state reveal">
+  <div class="icon">📝</div>
+  <p><strong>Aucun quiz pour le moment.</strong></p>
+  <p>Créez un quiz pour n’importe quel module de la plateforme.</p>
+  <a href="{% url 'courses:admin_quiz_create' %}" class="btn btn-primary" style="margin-top:1rem;">+ Nouveau quiz</a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block admin_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const cards = [...document.querySelectorAll("#qz-grid .qz-card")];
+  const qInput = document.getElementById("qz-live-q");
+  const empty = document.getElementById("qz-empty-filter");
+  if (!qInput) return;
+  qInput.addEventListener("input", () => {
+    const q = (qInput.value || "").toLowerCase().trim();
+    let shown = 0;
+    cards.forEach((card) => {
+      const hay = (card.getAttribute("data-search") || "").toLowerCase();
+      const ok = !q || hay.includes(q);
+      card.hidden = !ok;
+      if (ok) shown += 1;
+    });
+    if (empty) empty.hidden = shown > 0 || !cards.length;
+  });
+});
+</script>
+{% endblock %}

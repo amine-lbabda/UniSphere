@@ -1,0 +1,9 @@
+Bonjour {{ user.first_name|default:user.username }},
+
+Bienvenue sur UniSphere ! Pour créer votre compte étudiant ({{ user.username }}), confirmez votre adresse email ESPRIT en ouvrant ce lien (valable {{ hours }} heure{{ hours|pluralize }}) :
+
+{{ link }}
+
+Si vous n'avez pas demandé d'inscription sur UniSphere, ignorez cet email : aucun compte ne sera créé.
+
+— L'équipe UniSphere

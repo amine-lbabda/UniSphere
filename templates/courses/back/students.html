@@ -1,0 +1,44 @@
+{% extends "layouts/teacher.html" %}
+{% block title %}Étudiants — Studio académique{% endblock %}
+{% block page_title %}Étudiants{% endblock %}
+{% block page_sub %}Étudiants inscrits à vos modules{% endblock %}
+
+{% block studio_actions %}
+<a href="{% url 'courses:back_support' %}" class="btn btn-primary btn-sm">🆘 Support follow-up{% if at_risk_count %} ({{ at_risk_count }}){% endif %}</a>
+{% endblock %}
+
+{% block content %}
+{% if enrollments %}
+<div class="table-wrap reveal studio-students-table">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Étudiant</th>
+        <th>Niveau</th>
+        <th>Module</th>
+        <th>Inscrits</th>
+        <th>Accompagnement</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in enrollments %}
+      <tr>
+        <td>{{ e.student.get_full_name|default:e.student.username }}</td>
+        <td>{% if e.student.profile %}{{ e.student.profile.get_academic_level_display }}{% else %}—{% endif %}</td>
+        <td><span class="chip">{{ e.course.code }}</span> {{ e.course.title }}</td>
+        <td>{{ e.enrolled_at|date:"d/m/Y" }}</td>
+        <td><span class="risk-pill risk-{{ e.support.tone }}" title="{{ e.support.reasons|join:' · ' }}">{{ e.support.level }} · {{ e.support.score }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state reveal">
+  <div class="icon">👨‍🎓</div>
+  <p><strong>Aucun étudiant inscrit pour le moment.</strong></p>
+  <p>Les étudiants apparaîtront ici dès qu’ils rejoindront vos modules publiés.</p>
+  <a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary" style="margin-top:1rem;">Voir les modules</a>
+</div>
+{% endif %}
+{% endblock %}

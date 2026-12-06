@@ -1,0 +1,107 @@
+{% extends "layouts/teacher.html" %}
+{% block title %}Mes étudiants — Studio académique{% endblock %}
+{% block page_title %}Mes étudiants{% endblock %}
+{% block page_sub %}{{ total }} étudiant{{ total|pluralize }} inscrit{{ total|pluralize }} à vos modules{% endblock %}
+
+{% block studio_actions %}
+<a href="?{{ querystring }}{% if querystring %}&{% endif %}format=pdf" class="btn btn-secondary btn-sm">📄 Exporter en PDF</a>
+<a href="{% url 'courses:back_support' %}" class="btn btn-primary btn-sm">🆘 Accompagnement{% if at_risk_count %} ({{ at_risk_count }}){% endif %}</a>
+{% endblock %}
+
+{% block content %}
+<form method="get" class="ts-filters reveal" role="search">
+  <input type="search" name="q" value="{{ f.q }}" class="form-control ts-search" placeholder="🔎 Nom, identifiant, email, matricule…" aria-label="Rechercher un étudiant">
+  <select name="filiere" class="form-control" aria-label="Filière">
+    <option value="">Toutes les filières</option>
+    {% for code, label, n in filieres %}<option value="{{ code }}" {% if f.filiere == code %}selected{% endif %}>{{ label }} ({{ n }})</option>{% endfor %}
+  </select>
+  <select name="program" class="form-control" aria-label="Parcours">
+    <option value="">Tous les parcours</option>
+    {% for code, label, n in programs %}<option value="{{ code }}" {% if f.program == code %}selected{% endif %}>{{ label }} ({{ n }})</option>{% endfor %}
+  </select>
+  {% if groups %}
+  <select name="groupe" class="form-control" aria-label="Groupe">
+    <option value="">Tous mes groupes</option>
+    {% for pk, name, n in groups %}<option value="{{ pk }}" {% if f.groupe == pk %}selected{% endif %}>{{ name }} ({{ n }})</option>{% endfor %}
+  </select>
+  {% endif %}
+  <select name="state" class="form-control" aria-label="Statut">
+    <option value="">Tous les statuts</option>
+    <option value="actif" {% if f.state == "actif" %}selected{% endif %}>🟢 Actifs (30 j)</option>
+    <option value="inactif" {% if f.state == "inactif" %}selected{% endif %}>🟡 Inactifs</option>
+    <option value="absent" {% if f.state == "absent" %}selected{% endif %}>🏖️ En absence</option>
+    <option value="desactive" {% if f.state == "desactive" %}selected{% endif %}>⛔ Désactivés</option>
+  </select>
+  <select name="support" class="form-control" aria-label="Accompagnement">
+    <option value="">Accompagnement : tous</option>
+    <option value="besoin" {% if f.support == "besoin" %}selected{% endif %}>🆘 Besoin d’accompagnement</option>
+  </select>
+  <select name="suivi" class="form-control" aria-label="Suivi">
+    <option value="">Suivi : tous</option>
+    <option value="none" {% if f.suivi == "none" %}selected{% endif %}>Sans suivi</option>
+    {% for value, label in followup_choices %}<option value="{{ value }}" {% if f.suivi == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="tri" class="form-control" aria-label="Trier par">
+    <option value="">Tri : nom</option>
+    <option value="risque" {% if f.tri == "risque" %}selected{% endif %}>Tri : risque</option>
+    <option value="activite" {% if f.tri == "activite" %}selected{% endif %}>Tri : activité récente</option>
+  </select>
+  <button type="submit" class="btn btn-primary btn-sm">Filtrer</button>
+  {% if querystring %}<a href="{% url 'courses:back_students' %}" class="btn btn-ghost btn-sm">Réinitialiser</a>{% endif %}
+</form>
+
+<p class="ts-count">{{ rows|length }} résultat{{ rows|length|pluralize }}</p>
+
+{% if rows %}
+<div class="table-wrap reveal">
+  <table class="data-table ts-table">
+    <thead>
+      <tr>
+        <th>Étudiant</th>
+        <th>Parcours</th>
+        <th>Modules</th>
+        <th>Dernière activité</th>
+        <th>Statut</th>
+        <th>Accompagnement</th>
+        <th>Suivi</th>
+        <th><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>
+          <a href="{% url 'courses:back_student_detail' r.user.pk %}" class="ts-person">
+            {% if r.profile.photo %}<img src="{{ r.profile.photo.url }}" alt="" class="ts-avatar">{% else %}<span class="ts-avatar ts-fallback">{{ r.user.first_name|default:r.user.username|slice:":1"|upper }}</span>{% endif %}
+            <span><strong>{{ r.user.get_full_name|default:r.user.username }}</strong><small>@{{ r.user.username }}</small></span>
+          </a>
+        </td>
+        <td>{{ r.profile.get_academic_level_display }}{% for g in r.groups %}<br><span class="chip">{{ g.name }}</span>{% endfor %}</td>
+        <td>{% for c in r.courses %}<span class="chip">{{ c }}</span> {% empty %}—{% endfor %}</td>
+        <td>{% if r.last_seen %}il y a {{ r.last_seen|timesince }}{% else %}<span class="us-muted">jamais</span>{% endif %}</td>
+        <td>
+          <span class="badge badge-{{ r.state.2 }}">{{ r.state.1 }}</span>
+          {% if r.absent %}<span class="badge badge-draft" title="En absence déclarée">🏖️</span>{% endif %}
+        </td>
+        <td><span class="risk-pill risk-{{ r.support.tone }}" title="{{ r.support.reasons|join:' · ' }}">{{ r.support.level }} · {{ r.support.score }}</span></td>
+        <td>{% if r.followup %}<span class="ts-step ts-{{ r.followup.status }} on">{{ r.followup.get_status_display }}</span>{% else %}<span class="us-muted">—</span>{% endif %}</td>
+        <td><a href="{% url 'courses:back_student_detail' r.user.pk %}" class="btn btn-sm btn-ghost" title="Ouvrir la fiche de {{ r.user.get_full_name|default:r.user.username }}">Fiche →</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% elif total %}
+<div class="empty-state reveal">
+  <div class="icon">🔎</div>
+  <p><strong>Aucun étudiant ne correspond à ces filtres.</strong></p>
+  <a href="{% url 'courses:back_students' %}" class="btn btn-secondary" style="margin-top:1rem;">Réinitialiser</a>
+</div>
+{% else %}
+<div class="empty-state reveal">
+  <div class="icon">👨‍🎓</div>
+  <p><strong>Aucun étudiant inscrit pour le moment.</strong></p>
+  <p>Les étudiants apparaîtront ici dès qu’ils rejoindront vos modules publiés.</p>
+</div>
+{% endif %}
+{% endblock %}

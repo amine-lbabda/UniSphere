@@ -1,0 +1,48 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Absences — Centre de contrôle{% endblock %}
+{% block page_title %}Absences en cours{% endblock %}
+{% block page_sub %}Étudiants et enseignants en mode absence{% endblock %}
+
+{% block content %}
+<section class="studio-kpi-row" aria-label="Indicateurs d’absence">
+  <article class="studio-kpi reveal" data-accent="students"><span class="studio-kpi-label">Absents aujourd’hui</span><span class="studio-kpi-value">{{ kpi.total }}</span><span class="studio-kpi-hint">{{ kpi.students }} étudiant{{ kpi.students|pluralize }} · {{ kpi.teachers }} enseignant{{ kpi.teachers|pluralize }}</span></article>
+  <article class="studio-kpi reveal" data-accent="courses"><span class="studio-kpi-label">Retours sous 7 jours</span><span class="studio-kpi-value">{{ kpi.back_week }}</span><span class="studio-kpi-hint">Reprise automatique à la date prévue</span></article>
+  <article class="studio-kpi reveal" data-accent="resources"><span class="studio-kpi-label">Motifs</span>
+    <span class="ac-reasons">{% for label, n in by_reason %}<span class="chip">{{ label }} · {{ n }}</span>{% empty %}<span class="us-muted">—</span>{% endfor %}</span></article>
+</section>
+
+<form method="get" class="user-toolbar reveal">
+  <select name="role" class="form-control" style="width:auto;" aria-label="Rôle">
+    <option value="">Étudiants et enseignants</option>
+    <option value="student" {% if role == "student" %}selected{% endif %}>Étudiants</option>
+    <option value="teacher" {% if role == "teacher" %}selected{% endif %}>Enseignants</option>
+  </select>
+  <select name="reason" class="form-control" style="width:auto;" aria-label="Motif">
+    <option value="">Tous les motifs</option>
+    {% for v, l in reasons %}<option value="{{ v }}" {% if reason == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn btn-secondary btn-sm">Filtrer</button>
+</form>
+
+{% if rows %}
+<div class="table-wrap reveal">
+  <table class="data-table">
+    <thead><tr><th>Personne</th><th>Rôle</th><th>Motif</th><th>Retour prévu</th><th>Message</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+      {% for p in rows %}
+      <tr>
+        <td><a href="{% url 'courses:admin_user_detail' p.user.pk %}"><strong>{{ p.user.get_full_name|default:p.user.username }}</strong></a><br><small class="us-muted">@{{ p.user.username }}{% if p.user.profile.academic_level and p.user.profile.role == "student" %} · {{ p.user.profile.academic_level }}{% endif %}</small></td>
+        <td><span class="chip">{{ p.user.profile.get_role_display }}</span></td>
+        <td>{{ p.get_absence_reason_display }}</td>
+        <td><strong>{{ p.absence_until|date:"d/m/Y" }}</strong><br><small class="us-muted">{% if p.absence_until == today %}aujourd’hui{% else %}dans {{ p.absence_until|timeuntil:today }}{% endif %}</small></td>
+        <td>{% if p.absence_message %}<em>« {{ p.absence_message }} »</em>{% else %}—{% endif %}</td>
+        <td><form method="post" data-confirm="Mettre fin à l’absence de {{ p.user.get_full_name|default:p.user.username }} ? La personne sera prévenue.">{% csrf_token %}<input type="hidden" name="action" value="end"><input type="hidden" name="prefs" value="{{ p.pk }}"><button type="submit" class="btn btn-sm btn-ghost">Mettre fin</button></form></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state reveal"><div class="icon">🏖️</div><p><strong>Personne n’est absent{% if role or reason %} pour ces filtres{% endif %}.</strong></p></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Clubs — UniSphere{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">{% endblock %}
+{% block content %}
+<section class="section feature-page">
+  <div class="container">
+    <header class="feature-heading">
+      <div>
+        <h1>Clubs</h1>
+        <p>Découvrez les associations et leurs activités sur le campus.</p>
+      </div>
+      {% if user.is_authenticated %}<a class="btn btn-primary" href="{% url 'clubs:create' %}">Proposer un club</a>{% endif %}
+    </header>
+    <div class="feature-grid">
+      {% for club in clubs %}
+      <article class="feature-card feature-card-body feature-item">
+        <div class="feature-item-main">
+          <h2>{{ club.name }}</h2>
+          <p>{{ club.description|linebreaksbr }}</p>
+          <div class="feature-meta">
+            {% if club.status == "rejected" %}
+            <span class="feature-badge is-danger">Refusé</span>
+            {% elif club.accepted %}
+            <span class="feature-badge is-success">Accepté</span>
+            {% else %}
+            <span class="feature-badge is-warning">En attente</span>
+            {% endif %}
+            {% if club.field_club and club.field_club != " " %}<span class="feature-badge">{{ club.field_club }}</span>{% endif %}
+            {% if club.free_club %}<span class="feature-badge">Adhésion gratuite</span>{% else %}<span class="feature-badge">Cotisation : {{ club.membership_fee }}</span>{% endif %}
+          </div>
+          {% if club.status == "rejected" %}
+          <p class="feature-error" style="margin-top:0.8rem;"><strong>Motif du refus :</strong> {{ club.reasons_not_accepted }}</p>
+          {% if club.appealing_owner %}<p class="feature-help"><strong>Appel envoyé :</strong> {{ club.appealing_owner }}</p>{% endif %}
+          {% endif %}
+        </div>
+        <div class="feature-actions">
+          {% if club.status == "rejected" %}
+            {% if user.is_superuser or club.can_manage %}
+            <a class="btn btn-secondary btn-sm" href="{% url 'clubs:delete' club.pk %}">Supprimer</a>
+            {% endif %}
+            {% if club.can_manage %}
+            <button class="btn btn-primary btn-sm" type="button" data-appeal-dialog="appeal-dialog-{{ club.pk }}">Faire appel</button>
+            {% endif %}
+          {% elif club.accepted %}
+            {% if user.is_superuser or club.can_manage %}
+            <a class="btn btn-secondary btn-sm" href="{% url 'clubs:update' club.pk %}">Modifier</a>
+            <a class="btn btn-secondary btn-sm" href="{% url 'clubs:delete' club.pk %}">Supprimer</a>
+            {% endif %}
+          {% endif %}
+        </div>
+      </article>
+      {% empty %}
+      <div class="feature-card feature-empty">Aucun club n’est enregistré pour le moment.</div>
+      {% endfor %}
+    </div>
+
+    {% for club in clubs %}
+      {% if club.status == "rejected" and club.can_manage %}
+      <dialog id="appeal-dialog-{{ club.pk }}" class="feature-dialog">
+        <form method="post" action="{% url 'clubs:appeal' club.pk %}">
+          {% csrf_token %}
+          <h2>Faire appel — {{ club.name }}</h2>
+          <p>Expliquez pourquoi vous demandez le réexamen du rejet.</p>
+          <label class="feature-field-label" for="appealing-owner-{{ club.pk }}">Votre message</label>
+          {% if appeal_club_id == club.pk %}
+            {{ appeal_form.appealing_owner }}
+            {% for error in appeal_form.appealing_owner.errors %}<div class="feature-error">{{ error }}</div>{% endfor %}
+          {% else %}
+            <textarea id="appealing-owner-{{ club.pk }}" name="appealing_owner" rows="4" maxlength="5000" required placeholder="Expliquez pourquoi cette décision devrait être réexaminée."></textarea>
+          {% endif %}
+          <div class="feature-actions" style="margin-top:1rem;">
+            <button class="btn btn-secondary" type="button" data-close-appeal>Annuler</button>
+            <button class="btn btn-primary" type="submit">Envoyer l’appel</button>
+          </div>
+        </form>
+      </dialog>
+      {% endif %}
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
+{% block extra_js %}
+<script>
+  document.addEventListener("click", function (event) {
+    const openButton = event.target.closest("[data-appeal-dialog]");
+    if (openButton) {
+      document.getElementById(openButton.dataset.appealDialog).showModal();
+      return;
+    }
+
+    const closeButton = event.target.closest("[data-close-appeal]");
+    if (closeButton) closeButton.closest("dialog").close();
+  });
+
+  {% if appeal_club_id %}
+  document.getElementById("appeal-dialog-{{ appeal_club_id }}").showModal();
+  {% endif %}
+</script>
+{% endblock %}

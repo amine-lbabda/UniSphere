@@ -1,0 +1,14 @@
+Bonjour {{ user.first_name|default:user.username }},
+
+{{ invited_by }} vous a créé un compte {{ role|lower }} sur UniSphere.
+
+Identifiant : {{ user.username }}
+Email : {{ user.email }}
+
+Pour activer votre compte, choisissez votre mot de passe ici :
+{{ link }}
+
+Ce lien est valable {{ days }} jours et ne fonctionne qu'une seule fois.
+Si vous ne vous attendiez pas à cet email, ignorez-le.
+
+— L'équipe UniSphere

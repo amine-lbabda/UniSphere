@@ -1,0 +1,113 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}UniSphere{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{% static 'img/logo-unisphere.png' %}">
+  <link rel="stylesheet" href="{% static 'css/main.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  {% block extra_css %}{% endblock %}
+  <link rel="stylesheet" href="{% static 'css/users-plus.css' %}?v=4">
+  <link rel="stylesheet" href="{% static 'css/preferences.css' %}?v=5">
+</head>
+<body class="app-body {% block body_class %}{% endblock %}"{% if ui_prefs %} data-theme-pref="{{ ui_prefs.theme }}" data-accent="{{ ui_prefs.accent }}" data-text="{{ ui_prefs.text_size }}"{% if ui_prefs.reduce_motion %} data-motion="reduce"{% endif %}{% if ui_prefs.dyslexia_font %} data-dyslexia="1"{% endif %}{% if ui_prefs.high_contrast %} data-contrast="high"{% endif %}{% endif %}>
+  {% if impersonator %}
+  <div class="imp-banner" role="alert">
+    <span>🕵️ Vous êtes connecté(e) <strong>en tant que {{ request.user.get_full_name|default:request.user.username }}</strong> (@{{ request.user.username }}) — mode assistance de {{ impersonator.get_full_name|default:impersonator.username }}. Mot de passe, Face ID et export sont bloqués.</span>
+    <form method="post" action="{% url 'courses:impersonate_stop' %}">{% csrf_token %}<button type="submit">↩ Revenir à mon compte admin</button></form>
+  </div>
+  {% endif %}
+  {% block pre_shell %}{% endblock %}
+  <div class="app-shell" id="app-shell">
+    <aside class="app-sidebar" id="app-sidebar">
+      <a href="{% block brand_url %}{% url 'courses:front_home' %}{% endblock %}" class="app-brand">
+        <img src="{% static 'img/logo-unisphere.png' %}" alt="UniSphere">
+        <div>
+          <strong>UniSphere</strong>
+          <small>{% block space_label %}Espace{% endblock %}</small>
+        </div>
+      </a>
+      <nav class="app-side-nav" aria-label="Navigation principale">
+        {% block sidebar %}{% endblock %}
+      </nav>
+      <div class="app-side-foot">
+        <div class="app-user-chip">
+          <div class="app-avatar">{{ user.username|slice:":1"|upper }}</div>
+          <div>
+            <strong>{{ user.get_full_name|default:user.username }}</strong>
+            <small>{% if user_profile %}{{ user_profile.get_role_display }}{% endif %}</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="app-main">
+      {% if ui_prefs.absence_active %}
+      <div class="absence-banner" role="status">
+        🏖️ Mode absence activé jusqu’au {{ ui_prefs.absence_until|date:"d/m/Y" }} — matching et notifications d’activité en pause.
+        <a href="{% url 'courses:settings' %}#absence">Je suis de retour</a>
+      </div>
+      {% endif %}
+      <header class="app-topbar">
+        <div class="app-topbar-left">
+          {% block nav_toggle %}{% endblock %}
+          <div>
+            <h1 class="app-page-title">{% block page_title %}Tableau de bord{% endblock %}</h1>
+            <p class="app-page-sub">{% block page_sub %}{% endblock %}</p>
+          </div>
+        </div>
+        <div class="app-top-actions">
+          {% block top_actions %}{% endblock %}
+          <a href="{% url 'courses:front_notifications' %}" class="app-icon-btn" title="Notifications" aria-label="Notifications">
+            <span aria-hidden="true">🔔</span>{% if unread_notifications %}<span class="nav-badge">{{ unread_notifications }}</span>{% endif %}
+          </a>
+          <form action="{% url 'logout' %}" method="post">{% csrf_token %}
+            <button type="submit" class="btn btn-secondary btn-sm">Déconnexion</button>
+          </form>
+        </div>
+      </header>
+
+      {% if messages %}
+      <div class="messages app-messages">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="app-content">
+        {% block content %}{% endblock %}
+      </div>
+    </div>
+  </div>
+
+  {% if assistant_enabled %}
+  {{ assistant_tips|json_script:"ua-tips" }}
+  <div id="ua-root"
+       data-url="{% url 'courses:assistant_ask' %}"
+       data-onboarding-url="{% url 'courses:assistant_onboarding_done' %}"
+       data-onboarding="{% if user_profile and not user_profile.onboarding_done %}1{% else %}0{% endif %}">
+    <section class="ua-panel" role="dialog" aria-label="Guide UniSphere">
+      <header class="ua-head">
+        <strong>🧭 Guide UniSphere</strong>
+        <button type="button" class="ua-close" aria-label="Fermer">✕</button>
+      </header>
+      <div class="ua-body" aria-live="polite"></div>
+      <form class="ua-form">
+        <input type="text" maxlength="300" placeholder="Ex. où sont mes quiz ?" aria-label="Votre question">
+        <button type="button" class="ua-mic" hidden aria-pressed="false" aria-label="Poser la question à voix haute" title="Parler (dictée vocale)">🎤</button>
+        <button type="submit">Envoyer</button>
+      </form>
+    </section>
+    <button type="button" class="ua-fab" title="Besoin d’aide ?" aria-label="Ouvrir le guide de la plateforme">💬</button>
+  </div>
+  <script src="{% static 'js/assistant.js' %}?v=3" defer></script>
+  {% endif %}
+  {% if ui_prefs.tts_enabled %}<script src="{% static 'js/tts.js' %}?v=1" defer></script>{% endif %}
+  <script src="{% static 'js/main.js' %}"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

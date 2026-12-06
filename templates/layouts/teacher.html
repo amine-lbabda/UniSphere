@@ -1,0 +1,100 @@
+{% extends "layouts/app_shell.html" %}
+{% load static %}
+{% block body_class %}space-teacher{% endblock %}
+{% block space_label %}Studio académique{% endblock %}
+{% block brand_url %}{% url 'courses:back_dashboard' %}{% endblock %}
+
+{% block pre_shell %}
+<div class="living-bg" aria-hidden="true">
+  <span class="b1"></span><span class="b2"></span><span class="b3"></span>
+</div>
+<button type="button" class="studio-nav-backdrop" id="studio-nav-backdrop" aria-label="Fermer le menu"></button>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/academic-studio.css' %}">
+<link rel="stylesheet" href="{% static 'css/studio-courses.css' %}">
+<link rel="stylesheet" href="{% static 'css/studio-resources.css' %}">
+<link rel="stylesheet" href="{% static 'css/studio-quizzes.css' %}">
+<link rel="stylesheet" href="{% static 'css/studio-analytics.css' %}">
+<link rel="stylesheet" href="{% static 'css/teacher-lms.css' %}">
+<link rel="stylesheet" href="{% static 'css/studio-polish.css' %}">
+<link rel="stylesheet" href="{% static 'css/themes.css' %}">
+<link rel="stylesheet" href="{% static 'css/teacher-space.css' %}?v=1">
+{% block teacher_css %}{% endblock %}
+{% endblock %}
+
+{% block nav_toggle %}
+<button type="button" class="studio-nav-toggle" id="studio-nav-toggle" aria-controls="app-sidebar" aria-expanded="false" aria-label="Ouvrir le menu">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <path d="M4 7h16M4 12h16M4 17h16"/>
+  </svg>
+</button>
+{% endblock %}
+
+{% block sidebar %}
+<p class="nav-section-label">Studio</p>
+<a href="{% url 'courses:back_dashboard' %}" class="{% if request.resolver_match.url_name == 'back_dashboard' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📊</span> Tableau de bord
+</a>
+<a href="{% url 'courses:back_course_list' %}" class="{% if request.resolver_match.url_name == 'back_course_list' or request.resolver_match.url_name == 'back_course_detail' or request.resolver_match.url_name == 'back_course_edit' or request.resolver_match.url_name == 'back_course_preview' or request.resolver_match.url_name == 'back_course_builder' or request.resolver_match.url_name == 'back_course_analytics' or 'chapter' in request.resolver_match.url_name or 'resource' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📚</span> Modules
+</a>
+<a href="{% url 'courses:back_course_create' %}" class="{% if request.resolver_match.url_name == 'back_course_create' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">✨</span> Créer le module
+</a>
+<a href="{% url 'courses:back_resource_library' %}" class="{% if request.resolver_match.url_name == 'back_resource_library' or request.resolver_match.url_name == 'back_resource_create_standalone' or request.resolver_match.url_name == 'back_resource_create' or request.resolver_match.url_name == 'back_resource_edit' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📁</span> Ressources
+</a>
+<a href="{% url 'courses:back_quizzes' %}" class="{% if 'quiz' in request.resolver_match.url_name or 'question' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📝</span> Centre des quiz
+</a>
+<div class="side-divider" aria-hidden="true"></div>
+<p class="nav-section-label">Mes étudiants</p>
+<a href="{% url 'courses:back_students' %}" class="{% if request.resolver_match.url_name == 'back_students' or request.resolver_match.url_name == 'back_student_detail' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">👨‍🎓</span> Étudiants
+</a>
+<a href="{% url 'courses:back_support' %}" class="{% if request.resolver_match.url_name == 'back_support' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🆘</span> Accompagnement
+</a>
+<a href="{% url 'courses:back_attendance' %}" class="{% if 'back_attendance' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📋</span> Présence
+</a>
+<a href="{% url 'courses:back_announcements' %}" class="{% if request.resolver_match.url_name == 'back_announcements' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📢</span> Annonces
+</a>
+<a href="{% url 'courses:back_stats' %}" class="{% if request.resolver_match.url_name == 'back_stats' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">📈</span> Statistiques
+</a>
+<div class="side-divider" aria-hidden="true"></div>
+<p class="nav-section-label">Compte</p>
+<a href="{% url 'courses:front_notifications' %}" class="{% if 'notification' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">🔔</span> Alertes
+  {% if unread_notifications %}<span class="side-badge">{{ unread_notifications }}</span>{% endif %}
+</a>
+<a href="{% url 'courses:profile' %}" class="{% if 'profile' in request.resolver_match.url_name %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">👤</span> Profil
+</a>
+<a href="{% url 'courses:settings' %}" class="{% if request.resolver_match.url_name == 'settings' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">⚙️</span> Paramètres
+</a>
+{% if is_admin %}
+<a href="{% url 'courses:admin_dashboard' %}" class="side-link-accent">
+  <span class="nav-ico" aria-hidden="true">🛡️</span> Centre de contrôle
+</a>
+{% endif %}
+{% endblock %}
+
+{% block top_actions %}
+{% block studio_actions %}{% endblock %}
+<button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
+  <span aria-hidden="true">🌙</span> Mode étude
+</button>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+<script src="{% static 'js/academic-studio.js' %}"></script>
+<script src="{% static 'js/teacher-lms.js' %}?v=2"></script>
+{% block teacher_js %}{% endblock %}
+{% endblock %}

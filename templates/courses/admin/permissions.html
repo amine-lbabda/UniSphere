@@ -1,0 +1,51 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Permissions — Centre de contrôle{% endblock %}
+{% block page_title %}Gestion des permissions{% endblock %}
+{% block page_sub %}Autorisez ou retirez chaque fonctionnalité par rôle{% endblock %}
+
+{% block content %}
+<div class="us-grid">
+  {% for code, label, count in roles %}
+  <div class="us-card us-span-4 us-stat">
+    <span class="l">{{ label }}</span>
+    <span class="v">{{ count }}</span>
+    <span class="us-muted">compte{{ count|pluralize }}</span>
+  </div>
+  {% endfor %}
+</div>
+
+<form method="post" class="us-card">
+  {% csrf_token %}
+  <div class="table-wrap" style="border:0;box-shadow:none;">
+    <table class="data-table perm-table">
+      <thead>
+        <tr>
+          <th>Permission</th>
+          {% for code, label, count in roles %}<th class="perm-cell">{{ label }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for group, perms in groups.items %}
+        <tr class="perm-group-row"><td colspan="{{ roles|length|add:1 }}">{{ group }}</td></tr>
+        {% for p in perms %}
+        <tr>
+          <td>{{ p.label }}<br><small class="us-muted"><code>{{ p.code }}</code></small></td>
+          {% for c in p.cells %}
+          <td class="perm-cell">
+            <input type="checkbox" name="{{ c.role }}__{{ p.code }}" aria-label="{{ p.label }} — {{ c.role }}"
+                   {% if c.allowed %}checked{% endif %} {% if c.locked %}disabled title="Toujours accordé à l’administrateur"{% endif %}>
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="form-actions" style="margin-top:1rem;">
+    <button type="submit" class="btn btn-primary">Enregistrer les permissions</button>
+    <button type="submit" name="reset" value="1" class="btn btn-secondary" data-confirm="Revenir aux permissions par défaut ?">Réinitialiser</button>
+  </div>
+  <p class="us-muted" style="margin-top:.75rem;">Les permissions « Gérer les utilisateurs » et « Gérer les permissions » restent toujours actives pour l’administrateur afin d’éviter un blocage. Les superutilisateurs disposent de toutes les permissions.</p>
+</form>
+{% endblock %}

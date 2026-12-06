@@ -1,0 +1,90 @@
+{% extends "layouts/student.html" %}
+{% load static %}
+{% block title %}Ma carte étudiant — UniSphere{% endblock %}
+{% block page_title %}Ma carte étudiant{% endblock %}
+{% block page_sub %}Carte numérique avec QR code sécurisé{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/student-card.css' %}?v=2">{% endblock %}
+
+{% block content %}
+<div class="sc-page">
+  <article class="sc-card" id="sc-card" aria-label="Carte étudiant de {{ user.get_full_name|default:user.username }}">
+    <div class="sc-shine" aria-hidden="true"></div>
+    <header class="sc-head">
+      <img src="{% static 'img/logo-unisphere.png' %}" alt="" class="sc-logo">
+      <div>
+        <strong>ESPRIT · UniSphere</strong>
+        <small>Carte étudiant {{ academic_year }}</small>
+      </div>
+      <span class="sc-chip" aria-hidden="true"></span>
+    </header>
+    <div class="sc-body">
+      <div class="sc-photo">
+        {% if profile.photo %}<img src="{{ profile.photo.url }}" alt="Photo de {{ user.get_full_name }}">
+        {% else %}<span>{{ user.first_name|default:user.username|slice:":1"|upper }}</span>{% endif %}
+      </div>
+      <dl class="sc-info">
+        <div><dt>Nom</dt><dd>{{ user.last_name|upper|default:"—" }}</dd></div>
+        <div><dt>Prénom</dt><dd>{{ user.first_name|default:"—" }}</dd></div>
+        <div><dt>Identifiant</dt><dd class="sc-mono">{{ user.username }}</dd></div>
+        <div><dt>Parcours</dt><dd>{{ profile.get_academic_level_display|default:"—" }}</dd></div>
+      </dl>
+      <div class="sc-qr-wrap">
+        <div class="sc-qr" id="sc-qr">{{ qr|safe }}</div>
+        <div class="sc-countdown"><span id="sc-left">{{ validity }}</span> s</div>
+      </div>
+    </div>
+    <footer class="sc-foot">
+      <span>{% if user.is_active %}● Compte actif{% else %}● Compte désactivé{% endif %}</span>
+      {% if prefs.absence_active %}<span>🏖️ Absent(e) jusqu’au {{ prefs.absence_until|date:"d/m" }}</span>{% endif %}
+      <span>{{ user.email }}</span>
+    </footer>
+  </article>
+
+  <aside class="sc-help">
+    {% include "registration/_phone_problem.html" %}
+    <h3>🔒 Comment ça marche ?</h3>
+    <ul>
+      <li>Le QR code est <strong>signé numériquement</strong> : impossible à falsifier.</li>
+      <li>Il se <strong>renouvelle automatiquement</strong> : une capture d’écran devient inutilisable après {{ validity }} secondes.</li>
+      <li>Un enseignant ou l’administration le scanne avec son téléphone pour vérifier votre identité (examen, salle, événement).</li>
+      <li>Si votre compte est désactivé, la vérification échoue immédiatement.</li>
+    </ul>
+    <button type="button" class="btn btn-secondary btn-sm" id="sc-full">⛶ Plein écran (pour la présenter)</button>
+  </aside>
+</div>
+<script>
+(function () {
+  const qr = document.getElementById("sc-qr");
+  const left = document.getElementById("sc-left");
+  const card = document.getElementById("sc-card");
+  let t = {{ validity }}, refreshAt = Math.max(10, t - 20);
+  let remaining = refreshAt;
+  async function refresh() {
+    try {
+      const r = await fetch("{% url 'courses:student_card_qr' %}", { headers: { "X-Requested-With": "fetch" } });
+      const d = await r.json();
+      qr.innerHTML = d.qr;
+      qr.classList.remove("stale");
+      remaining = refreshAt;
+    } catch (e) { qr.classList.add("stale"); }
+  }
+  setInterval(() => {
+    remaining -= 1;
+    left.textContent = Math.max(0, remaining);
+    if (remaining <= 0) refresh();
+  }, 1000);
+  left.textContent = remaining;
+  // Effet holographique qui suit la souris
+  card.addEventListener("mousemove", (e) => {
+    const r = card.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    card.style.setProperty("--rx", `${(0.5 - y) * 8}deg`);
+    card.style.setProperty("--ry", `${(x - 0.5) * 10}deg`);
+    card.style.setProperty("--mx", `${x * 100}%`);
+    card.style.setProperty("--my", `${y * 100}%`);
+  });
+  card.addEventListener("mouseleave", () => { card.style.setProperty("--rx", "0deg"); card.style.setProperty("--ry", "0deg"); });
+  document.getElementById("sc-full").addEventListener("click", () => card.requestFullscreen?.());
+})();
+</script>
+{% endblock %}

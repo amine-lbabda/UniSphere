@@ -1,0 +1,65 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Journal d’audit — Centre de contrôle{% endblock %}
+{% block page_title %}Journal d’audit{% endblock %}
+{% block page_sub %}Qui a fait quoi, et quand — {{ today_count }} action{{ today_count|pluralize }} aujourd’hui{% endblock %}
+{% block admin_actions %}
+<a href="?{{ filter_qs }}{% if filter_qs %}&{% endif %}format=xlsx" class="btn btn-secondary btn-sm">📊 Exporter (Excel)</a>
+{% endblock %}
+
+{% block content %}
+<form method="get" class="user-toolbar reveal">
+  <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Rechercher : auteur, compte, action…" style="max-width:280px;" aria-label="Rechercher dans le journal">
+  <select name="action" class="form-control" style="width:auto;" aria-label="Type d’action">
+    <option value="">Toutes les actions</option>
+    {% for v, l in actions %}<option value="{{ v }}" {% if action == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <select name="period" class="form-control" style="width:auto;" aria-label="Période">
+    <option value="">Toute la période</option>
+    <option value="1" {% if period == "1" %}selected{% endif %}>24 heures</option>
+    <option value="7" {% if period == "7" %}selected{% endif %}>7 jours</option>
+    <option value="30" {% if period == "30" %}selected{% endif %}>30 jours</option>
+  </select>
+  <button type="submit" class="btn btn-secondary btn-sm">Filtrer</button>
+  {% if q or action or period %}<a href="{% url 'courses:admin_audit' %}" class="btn btn-ghost btn-sm">Réinitialiser</a>{% endif %}
+</form>
+<p class="help">🔒 Le journal ne peut être ni modifié ni effacé depuis l’application.</p>
+
+{% if page.object_list %}
+<ol class="ac-audit">
+  {% for log in page.object_list %}
+  <li class="ac-audit-item ac-{{ log.action }}">
+    <time datetime="{{ log.created_at|date:'c' }}">{{ log.created_at|date:"d/m/Y" }}<br><strong>{{ log.created_at|date:"H:i:s" }}</strong></time>
+    <div>
+      <div class="ac-audit-top">
+        <span class="chip">{{ log.get_action_display }}</span>
+        <strong>{{ log.summary }}</strong>
+      </div>
+      <small class="us-muted">Par {{ log.actor_label|default:"Système" }}{% if log.target_label %} · compte : {% if log.target %}<a href="{% url 'courses:admin_user_detail' log.target.pk %}">{{ log.target_label }}</a>{% else %}{{ log.target_label }}{% endif %}{% endif %}{% if log.ip_address %} · IP {{ log.ip_address }}{% endif %}</small>
+      {% if log.changes %}
+      <details class="ac-diff">
+        <summary>Voir le détail ({{ log.changes|length }})</summary>
+        <table class="data-table">
+          <thead><tr><th>Champ</th><th>Avant</th><th>Après</th></tr></thead>
+          <tbody>
+          {% for field, values in log.changes.items %}
+            <tr><td>{{ field }}</td><td class="ac-old">{{ values.0|default_if_none:"—" }}</td><td class="ac-new">{{ values.1|default_if_none:"—" }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </details>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ol>
+{% if page.has_other_pages %}
+<nav class="pagination" aria-label="Pages">
+  {% if page.has_previous %}<a href="?{{ filter_qs }}&page={{ page.previous_page_number }}" class="btn btn-sm btn-ghost">← Précédent</a>{% endif %}
+  <span>Page {{ page.number }} / {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?{{ filter_qs }}&page={{ page.next_page_number }}" class="btn btn-sm btn-ghost">Suivant →</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<div class="empty-state reveal"><div class="icon">🧾</div><p><strong>Aucune action enregistrée{% if q or action or period %} pour ces filtres{% endif %}.</strong></p></div>
+{% endif %}
+{% endblock %}

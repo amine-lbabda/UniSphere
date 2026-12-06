@@ -1,0 +1,103 @@
+{% extends "layouts/teacher.html" %}
+{% load static %}
+{% block title %}Statistiques — Studio académique{% endblock %}
+{% block page_title %}Statistiques de mes étudiants{% endblock %}
+{% block page_sub %}Activité, accompagnement et présence — mis à jour en temps réel{% endblock %}
+
+{% block content %}
+<section class="studio-kpi-row" aria-label="Indicateurs clés">
+  <article class="studio-kpi reveal" data-accent="students">
+    <span class="studio-kpi-label">Mes étudiants</span>
+    <span class="studio-kpi-value">{{ kpi.total }}</span>
+    <span class="studio-kpi-hint">{{ kpi.absent }} en absence déclarée</span>
+  </article>
+  <article class="studio-kpi reveal" data-accent="courses">
+    <span class="studio-kpi-label">Actifs (30 jours)</span>
+    <span class="studio-kpi-value">{{ kpi.active_pct }}%</span>
+    <span class="studio-kpi-hint">{{ kpi.active }} actifs · {{ kpi.inactive }} inactifs</span>
+  </article>
+  <article class="studio-kpi reveal" data-accent="quizzes">
+    <span class="studio-kpi-label">Besoin d’accompagnement</span>
+    <span class="studio-kpi-value">{{ kpi.support }}</span>
+    <span class="studio-kpi-hint"><a href="{% url 'courses:back_students' %}?support=besoin">Voir la liste →</a></span>
+  </article>
+  <article class="studio-kpi reveal" data-accent="resources">
+    <span class="studio-kpi-label">Présence moyenne</span>
+    <span class="studio-kpi-value">{% if kpi.avg_rate is not None %}{{ kpi.avg_rate }}%{% else %}—{% endif %}</span>
+    <span class="studio-kpi-hint">{{ kpi.sessions }} séance{{ kpi.sessions|pluralize }} relevée{{ kpi.sessions|pluralize }}</span>
+  </article>
+</section>
+
+<div class="studio-dash">
+  <section class="studio-panel studio-span-4 reveal">
+    <h3>Répartition par filière</h3>
+    <div class="chart-wrap"><canvas id="chFilieres" role="img" aria-label="Répartition des étudiants par filière"></canvas></div>
+    <details class="ts-data"><summary>Voir les données</summary>
+      <table class="data-table"><tbody>{% for label, n in filieres_table %}<tr><td>{{ label }}</td><td>{{ n }}</td></tr>{% endfor %}</tbody></table>
+    </details>
+  </section>
+  <section class="studio-panel studio-span-8 reveal">
+    <h3>Étudiants par parcours</h3>
+    <div class="chart-wrap"><canvas id="chPrograms" role="img" aria-label="Nombre d’étudiants par parcours"></canvas></div>
+    <details class="ts-data"><summary>Voir les données</summary>
+      <table class="data-table"><tbody>{% for label, n in programs_table %}<tr><td>{{ label }}</td><td>{{ n }}</td></tr>{% endfor %}</tbody></table>
+    </details>
+  </section>
+
+  <section class="studio-panel studio-span-8 reveal">
+    <h3>Connexions de mes étudiants (8 semaines)</h3>
+    <div class="chart-wrap"><canvas id="chLogins" role="img" aria-label="Connexions hebdomadaires de mes étudiants"></canvas></div>
+    <details class="ts-data"><summary>Voir les données</summary>
+      <table class="data-table"><thead><tr><th>Semaine du</th><th>Connexions</th></tr></thead><tbody>{% for w, n in weeks_table %}<tr><td>{{ w|date:"d/m/Y" }}</td><td>{{ n }}</td></tr>{% endfor %}</tbody></table>
+    </details>
+  </section>
+  <section class="studio-panel studio-span-4 reveal">
+    <h3>Niveau de risque</h3>
+    <ul class="ts-risk-bars">
+      {% for label, n, tone in risk %}
+      <li>
+        <span class="ts-risk-label"><span class="risk-pill risk-{{ tone }}">{{ label }}</span> <strong>{{ n }}</strong></span>
+        <span class="us-bar {{ tone }}"><span style="width:{% if kpi.total %}{% widthratio n kpi.total 100 %}{% else %}0{% endif %}%"></span></span>
+      </li>
+      {% endfor %}
+    </ul>
+    <h3 style="margin-top:1.2rem;">Mon suivi</h3>
+    <div class="ts-follow-kpis">
+      <a href="{% url 'courses:back_students' %}?suivi=to_contact" class="ts-step ts-to_contact on">À contacter · {{ kpi.to_contact }}</a>
+      <a href="{% url 'courses:back_students' %}?suivi=in_progress" class="ts-step ts-in_progress on">En suivi · {{ kpi.in_progress }}</a>
+      <a href="{% url 'courses:back_students' %}?suivi=resolved" class="ts-step ts-resolved on">Résolu · {{ kpi.resolved }}</a>
+    </div>
+  </section>
+
+  <section class="studio-panel studio-span-12 reveal">
+    <h3>Taux de présence par séance <a href="{% url 'courses:back_attendance' %}" class="btn btn-sm btn-ghost" style="float:right;">Feuilles →</a></h3>
+    {% if sessions_table %}
+    <div class="chart-wrap"><canvas id="chAttendance" role="img" aria-label="Taux de présence par séance"></canvas></div>
+    <details class="ts-data"><summary>Voir les données</summary>
+      <table class="data-table"><thead><tr><th>Séance</th><th>Présents</th><th>Taux</th></tr></thead><tbody>{% for s, rate in sessions_table %}<tr><td>{{ s.title }} ({{ s.created_at|date:"d/m" }})</td><td>{{ s.n }}</td><td>{{ rate }} %</td></tr>{% endfor %}</tbody></table>
+    </details>
+    {% else %}
+    <p class="us-muted">Aucune séance relevée pour le moment. <a href="{% url 'courses:back_attendance' %}">Ouvrir une séance</a></p>
+    {% endif %}
+  </section>
+</div>
+
+{{ chart_filieres|json_script:"raw-filieres" }}
+{{ chart_programs|json_script:"raw-programs" }}
+{{ chart_logins|json_script:"raw-logins" }}
+{{ chart_attendance|json_script:"raw-attendance" }}
+{% endblock %}
+
+{% block teacher_js %}
+<script src="{% static 'js/charts.js' %}"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    if (!window.Chart) return;
+    UniCharts.defaults();
+    UniCharts.doughnut("chFilieres", "raw-filieres");
+    UniCharts.bar("chPrograms", "raw-programs", { label: "Étudiants", color: "rgba(59, 91, 219, 0.8)" });
+    UniCharts.line("chLogins", "raw-logins", { label: "Connexions", color: "#22b8cf", fill: "rgba(34,184,207,0.12)" });
+    UniCharts.bar("chAttendance", "raw-attendance", { label: "Présence (%)", color: "rgba(47, 158, 68, 0.8)", max: 100 });
+  });
+</script>
+{% endblock %}
