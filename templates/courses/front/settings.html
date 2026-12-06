@@ -24,8 +24,11 @@
     <p class="st-lead">Votre score de sécurité et les actions pour l’améliorer.</p>
 
     <div class="st-shield">
-      <div class="st-ring {{ security.tone }}" style="--p:{{ security.score }};" role="img" aria-label="Score de sécurité {{ security.score }} sur 100">
-        <div><div><strong>{{ security.score }}</strong><small>/ 100<br>{{ security.level }}</small></div></div>
+      <div class="u3d st-shield3d" data-u3d="shield" data-score="{{ security.score }}" data-tone="{{ security.tone }}" role="img" aria-label="Score de sécurité {{ security.score }} sur 100 — {{ security.level }}">
+        <div class="u3d-fallback st-ring {{ security.tone }}" style="--p:{{ security.score }};">
+          <div><div><strong>{{ security.score }}</strong><small>/ 100<br>{{ security.level }}</small></div></div>
+        </div>
+        <p class="st-shield3d-score" aria-hidden="true"><strong>{{ security.score }}</strong>/100 · {{ security.level }}</p>
       </div>
       <ul class="st-checks">
         {% for c in security.checks %}
@@ -304,7 +307,6 @@
       <a href="{% url 'courses:admin_users' %}"><strong>{{ admin.users }}</strong><span>comptes</span></a>
       <a href="{% url 'courses:admin_teachers' %}"><strong>{{ admin.invitations }}</strong><span>invitation{{ admin.invitations|pluralize }} en attente</span></a>
       <a href="{% url 'courses:admin_security' %}"><strong>{{ admin.locked }}</strong><span>compte{{ admin.locked|pluralize }} verrouillé{{ admin.locked|pluralize }}</span></a>
-      <a href="{% url 'courses:admin_privacy' %}"><strong>{{ admin.deletions }}</strong><span>demande{{ admin.deletions|pluralize }} de suppression</span></a>
     </div>
     <form method="post">
       {% csrf_token %}
@@ -326,10 +328,6 @@
           <label class="st-switch">
             <span><strong>Comptes verrouillés</strong><small>Notification quand un compte est bloqué après 5 mots de passe incorrects.</small></span>
             <input type="checkbox" name="admin_notify_lockouts" {% if prefs.admin_notify_lockouts %}checked{% endif %}>
-          </label>
-          <label class="st-switch">
-            <span><strong>Demandes de suppression de compte</strong><small>Notification quand un utilisateur demande la suppression de ses données.</small></span>
-            <input type="checkbox" name="admin_notify_deletion" {% if prefs.admin_notify_deletion %}checked{% endif %}>
           </label>
         </div>
       </div>
@@ -437,25 +435,9 @@
     </div>
     <a href="{% url 'courses:settings_export' %}" class="btn btn-secondary">⬇️ Télécharger mes données (PDF)</a>
     <p class="help">Comprend votre compte, votre profil, vos paramètres, votre historique de connexion{% if is_admin %}. Les actions d’administration restent dans le journal d’audit, qui ne peut pas être modifié{% elif is_teacher %} et un résumé de votre activité d’enseignant (sans le contenu de vos notes privées){% elif profile.is_student %} et vos binômes{% endif %}. Votre signature faciale n’est jamais exportée.</p>
-    {% if not profile.role == "admin" and not user.is_superuser %}
-    <details class="st-delete" {% if deletion_request.status == "pending" %}open{% endif %}>
-      <summary>🗑️ Supprimer mon compte</summary>
-      {% if deletion_request.status == "pending" %}
-        <p>⏳ Votre demande du {{ deletion_request.created_at|date:"d/m/Y" }} est <strong>en cours de traitement</strong> par l’administration.</p>
-        <form method="post" action="{% url 'courses:account_deletion_request' %}">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button type="submit" class="btn btn-sm btn-secondary">Annuler ma demande</button></form>
-      {% else %}
-        {% if deletion_request.status == "rejected" %}<p class="help">Votre dernière demande a été refusée{% if deletion_request.admin_note %} : « {{ deletion_request.admin_note }} »{% endif %}.</p>{% endif %}
-        <p class="help">L’administration anonymise votre compte : votre nom, email, photo et informations personnelles sont effacés définitivement. Pensez à télécharger vos données avant.</p>
-        <form method="post" action="{% url 'courses:account_deletion_request' %}" class="st-delete-form" data-confirm="Envoyer la demande de suppression de votre compte ?">
-          {% csrf_token %}
-          <textarea name="reason" rows="2" maxlength="1000" class="form-control" placeholder="Motif (facultatif)" aria-label="Motif de la demande"></textarea>
-          <button type="submit" class="btn btn-sm btn-danger">Demander la suppression</button>
-        </form>
-      {% endif %}
-    </details>
-    {% endif %}
   </section>
 </div>
 <script src="{% static 'js/settings.js' %}?v=3" defer></script>
+<script type="module" src="{% static 'js/3d/shield.js' %}?v=2"></script>
 {% endblock %}
 

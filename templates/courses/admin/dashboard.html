@@ -72,8 +72,11 @@
   </section>
 
   <section class="studio-panel studio-span-4 reveal">
-    <h3>Roles</h3>
-    <div class="chart-wrap"><canvas id="chartRoles" aria-label="Répartition des rôles"></canvas></div>
+    <h3>Rôles</h3>
+    <div class="u3d chart3d" data-u3d="roles" role="img" aria-label="Répartition des rôles">
+      <div class="u3d-fallback chart-wrap"><canvas id="chartRoles" aria-label="Répartition des rôles"></canvas></div>
+    </div>
+    <ul class="u3d-legend"><li><i style="background:#06b6d4"></i> Étudiants</li><li><i style="background:#f59e0b"></i> Enseignants</li><li><i style="background:#a78bfa"></i> Admins</li></ul>
   </section>
   <section class="studio-panel studio-span-4 reveal">
     <h3>Statut des modules</h3>
@@ -90,7 +93,10 @@
   </section>
   <section class="studio-panel studio-span-4 reveal">
     <h3>Connexions (14 jours) <a href="{% url 'courses:admin_login_history' %}" class="btn btn-sm btn-ghost" style="float:right;">Historique →</a></h3>
-    <div class="chart-wrap"><canvas id="chartLogins" aria-label="Connexions par jour"></canvas></div>
+    <div class="u3d chart3d" data-u3d="logins" role="img" aria-label="Connexions par jour sur 14 jours">
+      <div class="u3d-fallback chart-wrap"><canvas id="chartLogins" aria-label="Connexions par jour"></canvas></div>
+    </div>
+    <ul class="u3d-legend"><li><i style="background:#10b981"></i> Connexions du jour</li><li><i style="background:#6366f1"></i> Aujourd’hui</li></ul>
   </section>
   <section class="studio-panel studio-span-12 reveal">
     <h3>Publiés par niveau</h3>
@@ -168,6 +174,7 @@
 
 {% block admin_js %}
 <script src="{% static 'js/charts.js' %}"></script>
+<script type="module" src="{% static 'js/3d/charts3d.js' %}?v=2"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   UniCharts.doughnut("chartRoles", "raw-roles");

@@ -1,4 +1,5 @@
 {% extends "layouts/teacher.html" %}
+{% load static %}
 {% block title %}{{ session.title }} — Présence{% endblock %}
 {% block page_title %}{{ session.title }}{% endblock %}
 {% block page_sub %}{{ session.get_kind_display }}{% if session.room %} · salle {{ session.room }}{% endif %} · {{ session.created_at|date:"d/m/Y H:i" }}{% endblock %}
@@ -55,6 +56,22 @@
 </div>
 {% endif %}
 
+<section class="ts-amphi-wrap reveal" aria-labelledby="amphi-title">
+  <h3 class="mod-section-title" id="amphi-title">🏛️ L’amphithéâtre</h3>
+  <div class="u3d u3d-box ts-amphi" data-u3d="amphi" role="img" aria-label="{{ records|length }} sièges occupés sur {{ amphi.seats }}">
+    <p class="u3d-fallback" style="padding:1rem;">{{ records|length }} présent{{ records|length|pluralize }} sur {{ amphi.seats }}.</p>
+    <span class="u3d-badge">{{ records|length }} / {{ amphi.seats }} sièges occupés</span>
+    <span class="u3d-hint">🖱️ Glisser pour tourner · survol = nom et heure d’arrivée</span>
+  </div>
+  <ul class="u3d-legend">
+    <li><i style="background:#10b981"></i> Siège occupé</li>
+    <li><i style="background:#64748b"></i> Place libre</li>
+    <li><i style="background:var(--pref,#6366f1)"></i> Arrivé(e) avec sa carte</li>
+    <li><i style="background:#f59e0b"></i> Ajout manuel</li>
+  </ul>
+  {{ amphi|json_script:"amphi-data" }}
+</section>
+
 <h3 class="mod-section-title">✅ Présents</h3>
 {% if records %}
 <div class="table-wrap reveal">
@@ -85,6 +102,7 @@
 {% endblock %}
 
 {% block teacher_js %}
+<script type="module" src="{% static 'js/3d/amphi.js' %}?v=1"></script>
 <script>
 (function () {
   const head = document.querySelector(".ts-att-head");
@@ -97,7 +115,12 @@
     try {
       const r = await fetch(head.dataset.stateUrl, { headers: { "X-Requested-With": "fetch" } });
       const d = await r.json();
-      if (d.count !== known || !d.open) location.reload();
+      if (d.count > known && window.uAmphiArrive) {
+        // le siège s'allume dans l'amphi, puis la liste se met à jour
+        for (let i = known; i < d.count; i++) window.uAmphiArrive();
+        known = d.count;
+        setTimeout(() => location.reload(), 1400);
+      } else if (d.count !== known || !d.open) location.reload();
     } catch (e) { /* hors ligne : on réessaie */ }
   }, 4000);
 

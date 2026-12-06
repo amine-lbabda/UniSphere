@@ -1077,7 +1077,7 @@ class AdminCenterTests(TestCase):
         self.assertNotContains(r, 'id="teaching"')
         self.assertNotContains(r, "Supprimer mon compte")
         self.client.post(reverse("courses:settings"), {
-            "section": "admin", "admin_users_per_page": "50", "admin_notify_deletion": "on",
+            "section": "admin", "admin_users_per_page": "50",
         })
         prefs = UserPreferences.for_user(self.admin)
         self.assertEqual(prefs.admin_users_per_page, 50)
@@ -1107,6 +1107,34 @@ class AdminCenterTests(TestCase):
         for _ in range(LOCK_MAX_FAILURES):
             register_failure(self.foreign, "10.0.0.9")
         self.assertTrue(Notification.objects.filter(recipient=self.admin, title__contains="verrouillé").exists())
+
+    def test_3d_views_receive_their_data(self):
+        """Chaque vue 3D reçoit ses données (json_script) et garde un contenu de repli."""
+        import json
+
+        r = self.client.get(reverse("courses:admin_security"))
+        self.assertContains(r, 'data-u3d="globe"')
+        globe = r.context["globe"]
+        self.assertIn("campus", globe)
+        for p in globe["points"]:
+            self.assertIn(p["tone"], ("success", "warn", "danger"))
+        r = self.client.get(reverse("courses:admin_groups"))
+        self.assertContains(r, 'id="org-data"')
+        org = json.loads(json.dumps(r.context["org"]))  # sérialisable
+        self.assertTrue(org["admins"])
+        r = self.client.get(reverse("courses:admin_dashboard"))
+        self.assertContains(r, 'data-u3d="roles"')
+        self.assertContains(r, 'data-u3d="logins"')
+        self.assertContains(self.client.get(reverse("courses:settings")), 'data-u3d="shield"')
+        self.client.force_login(self.teacher)
+        r = self.client.get(reverse("courses:back_students"))
+        self.assertContains(r, 'id="cloud-data"')
+        self.assertEqual(len(r.context["cloud"]), len(r.context["rows"]))
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get(reverse("courses:profile")), 'data-u3d="avatar"')
+        self.assertContains(self.client.get(reverse("courses:student_card")), 'id="sc-flip-btn"')
+        self.client.logout()  # la page de connexion redirige un utilisateur déjà connecté
+        self.assertContains(self.client.get(reverse("login")), 'data-u3d="login"')
 
     def test_removed_admin_pages(self):
         from django.urls import NoReverseMatch
@@ -1291,21 +1319,16 @@ class AdminCenterTests(TestCase):
         self.assertTrue(Notification.objects.filter(recipient=self.teacher, title__contains="profil professionnel").exists())
 
     # ─── 12. Données personnelles ───
-    def test_deletion_request_and_anonymization(self):
-        from .models import AccountDeletionRequest
+    def test_users_cannot_request_account_deletion(self):
+        from django.urls import NoReverseMatch
 
-        self.client.force_login(self.student)
-        self.client.post(reverse("courses:account_deletion_request"), {"reason": "Je quitte l’école"})
-        req = AccountDeletionRequest.objects.get()
-        self.assertEqual(req.status, "pending")
-        self.assertContains(self.client.get(reverse("courses:settings")), "en cours de traitement")
-        self.client.force_login(self.admin)
-        self.client.post(reverse("courses:admin_privacy"), {"action": "approve", "request": req.pk})
-        self.student.refresh_from_db()
-        self.assertTrue(self.student.username.startswith("anonyme-"))
-        self.assertFalse(self.student.is_active)
-        self.assertNotIn("@esprit.tn", self.student.email)
-        self.assertEqual(UserProfile.objects.get(user=self.student).phone, "")
+        with self.assertRaises(NoReverseMatch):
+            reverse("courses:account_deletion_request")
+        for user in (self.student, self.teacher):
+            self.client.force_login(user)
+            r = self.client.get(reverse("courses:settings"))
+            self.assertNotContains(r, "Supprimer mon compte")
+            self.assertEqual(self.client.post("/parametres/suppression-compte/").status_code, 404)
 
     def test_anonymize_inactive_requires_confirmation(self):
         old = get_user_model().objects.create_user("vieux", "vieux@esprit.tn", "x")

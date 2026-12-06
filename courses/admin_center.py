@@ -26,7 +26,6 @@ from . import admin_tools
 from .admin_tools import audit
 from .forms import AdminUserCreateForm
 from .models import (
-    AccountDeletionRequest,
     AccountLock,
     Announcement,
     AttendanceSession,
@@ -479,7 +478,55 @@ def security_center(request):
         },
         "chart_failed": {"labels": [h.strftime("%Hh") for h in series], "data": [hours.get(h, 0) for h in series]},
         "recent_failed": failed.select_related("user")[:15],
+        "globe": _globe_data(now, locks),
     })
+
+
+# Campus ESPRIT (Ariana, Tunis) : où l'on place les connexions du réseau local.
+CAMPUS = {"lat": 36.899, "lng": 10.189, "label": "Réseau local (campus)"}
+
+
+def _globe_data(now, locks):
+    """Connexions des 7 derniers jours, regroupées par adresse IP.
+
+    Pas de géolocalisation externe (les IP ne quittent pas le serveur) :
+    - IP privées / locales → placées sur le campus ;
+    - IP publiques → satellites « non localisées » en orbite autour du globe.
+    """
+    import ipaddress
+
+    locked_ips = {lk.last_ip for lk in locks if lk.last_ip}
+    rows = (
+        LoginHistory.objects.filter(created_at__gte=now - timedelta(days=7))
+        .exclude(ip_address__isnull=True)
+        .values("ip_address")
+        .annotate(
+            total=Count("id"),
+            failed=Count("id", filter=Q(event=LoginHistory.Event.FAILED)),
+            accounts=Count("username", distinct=True),
+        )
+        .order_by("-total")[:60]
+    )
+    points = []
+    for r in rows:
+        ip = r["ip_address"]
+        try:
+            local = ipaddress.ip_address(ip).is_private or ipaddress.ip_address(ip).is_loopback
+        except ValueError:
+            local = False
+        if ip in locked_ips:
+            tone, status = "danger", "Compte verrouillé depuis cette IP"
+        elif r["failed"] >= admin_tools.LOCK_MAX_FAILURES and r["accounts"] > 1:
+            tone, status = "danger", "Attaque probable (plusieurs comptes visés)"
+        elif r["failed"]:
+            tone, status = "warn", "Échecs de connexion"
+        else:
+            tone, status = "success", "Connexions normales"
+        points.append({
+            "ip": ip, "local": local, "total": r["total"], "failed": r["failed"],
+            "accounts": r["accounts"], "tone": tone, "status": status,
+        })
+    return {"campus": CAMPUS, "points": points}
 
 
 # ═══ 6. « Se connecter en tant que » ══════════════════════
@@ -577,7 +624,30 @@ def groups(request):
         "groups": qs, "year": year, "years": years, "programs": PROGRAM_CHOICES,
         "without": [(c, PROGRAM_LABELS.get(c, c), n) for c, n in sorted(without.items()) if c],
         "current_year": StudentGroup.current_year(),
+        "org": _org_data(qs, sum(without.values())),
     })
+
+
+def _org_data(groups, ungrouped):
+    """Organigramme 3D : administration → enseignants → groupes → étudiants."""
+    User = get_user_model()
+    admins = User.objects.filter(Q(is_superuser=True) | Q(profile__role=UserProfile.Role.ADMIN), is_active=True).distinct()
+    teachers = _teachers_qs().filter(is_active=True)
+
+    def node(u):
+        return {"id": u.pk, "name": _name(u), "url": reverse("courses:admin_user_detail", args=[u.pk])}
+
+    return {
+        "admins": [node(u) for u in admins[:8]],
+        "teachers": [node(u) for u in teachers[:40]],
+        "groups": [
+            {"id": g.pk, "name": g.name, "program": g.get_program_display(), "students": g.n,
+             "teachers": [t.pk for t in g.teachers.all()],
+             "url": reverse("courses:admin_group_detail", args=[g.pk])}
+            for g in groups
+        ],
+        "ungrouped": ungrouped,
+    }
 
 
 @login_required
@@ -765,29 +835,6 @@ def privacy(request):
                 audit(request, A.ANONYMIZE, f"Anonymisation du compte inactif @{old}", target=u)
                 done += 1
             messages.success(request, f"🧹 {done} compte(s) anonymisé(s).")
-        elif action in ("approve", "reject"):
-            req = AccountDeletionRequest.objects.filter(pk=request.POST.get("request"), status=AccountDeletionRequest.Status.PENDING).select_related("user").first()
-            if req and req.user:
-                note = (request.POST.get("note") or "").strip()[:300]
-                req.processed_by, req.processed_at, req.admin_note = request.user, timezone.now(), note
-                if action == "approve" and not user_is_admin(req.user):
-                    user = req.user
-                    req.status = AccountDeletionRequest.Status.APPROVED
-                    req.save()
-                    admin_tools.anonymize_user(user)
-                    audit(request, A.DELETION_REQUEST, f"Demande de suppression acceptée : {req.user_label} anonymisé", target=user)
-                    messages.success(request, f"Compte de {req.user_label} anonymisé.")
-                else:
-                    req.status = AccountDeletionRequest.Status.REJECTED
-                    req.save()
-                    Notification.objects.create(
-                        recipient=req.user, title="Demande de suppression de compte refusée",
-                        message=note or "Contactez l’administration pour en savoir plus.",
-                        level=Notification.Level.WARNING, link=reverse("courses:settings") + "#data",
-                    )
-                    audit(request, A.DELETION_REQUEST, f"Demande de suppression refusée : {req.user_label}", target=req.user,
-                          changes={"Réponse": [None, note]})
-                    messages.info(request, "Demande refusée, la personne a été prévenue.")
         return redirect(reverse("courses:admin_privacy") + f"?months={months}")
 
     limit = timezone.now() - timedelta(days=30 * months)
@@ -799,35 +846,5 @@ def privacy(request):
         "months": months,
         "inactive": inactive[:300],
         "inactive_count": inactive.count(),
-        "requests": AccountDeletionRequest.objects.select_related("user", "processed_by")[:50],
-        "pending": AccountDeletionRequest.objects.filter(status=AccountDeletionRequest.Status.PENDING).count(),
         "anonymized": get_user_model().objects.filter(username__startswith="anonyme-").count(),
     })
-
-
-@login_required
-@require_POST
-def account_deletion_request(request):
-    """Côté utilisateur (Paramètres → Mes données) : demander / annuler la suppression."""
-    pending = AccountDeletionRequest.objects.filter(user=request.user, status=AccountDeletionRequest.Status.PENDING).first()
-    if request.POST.get("action") == "cancel":
-        if pending:
-            pending.status = AccountDeletionRequest.Status.CANCELLED
-            pending.save(update_fields=["status"])
-            messages.success(request, "Demande de suppression annulée.")
-    elif user_is_admin(request.user):
-        messages.error(request, "Un compte administrateur ne peut pas être supprimé de cette façon.")
-    elif not pending:
-        AccountDeletionRequest.objects.create(
-            user=request.user, user_label=f"{_name(request.user)} (@{request.user.username})",
-            reason=(request.POST.get("reason") or "").strip()[:1000],
-        )
-        audit(request, A.DELETION_REQUEST, "Demande de suppression de compte envoyée", target=request.user)
-        for admin in get_user_model().objects.filter(Q(is_superuser=True) | Q(profile__role=UserProfile.Role.ADMIN), is_active=True).exclude(preferences__admin_notify_deletion=False).distinct():
-            Notification.objects.create(
-                recipient=admin, title="🗑️ Nouvelle demande de suppression de compte",
-                message=f"{_name(request.user)} (@{request.user.username}) demande la suppression de son compte.",
-                level=Notification.Level.WARNING, link=reverse("courses:admin_privacy"),
-            )
-        messages.success(request, "📨 Demande envoyée à l’administration. Vous serez prévenu(e) de sa décision.")
-    return redirect(reverse("courses:settings") + "#data")

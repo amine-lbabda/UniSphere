@@ -63,8 +63,11 @@ window.UniFace = (function () {
     if (results.length === 0) return { status: "none" };
     if (results.length > 1) return { status: "many" };
     const r = results[0];
-    if (r.detection.score < 0.7) return { status: "weak" };
-    const q = quality(r, video);
+    const q = r.detection.score < 0.7 ? "weak" : quality(r, video);
+    // maillage 3D (face-scan.js) : on publie les 68 points, sans jamais les envoyer au serveur
+    window.dispatchEvent(new CustomEvent("uniface:landmarks", {
+      detail: { positions: r.landmarks.positions.map((p) => ({ x: p.x, y: p.y })), ok: q === "ok" },
+    }));
     if (q !== "ok") return { status: q };
     return { status: "ok", descriptor: Array.from(r.descriptor), landmarks: r.landmarks };
   }

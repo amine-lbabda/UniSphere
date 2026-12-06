@@ -1,4 +1,5 @@
 {% extends shell_layout %}
+{% load static %}
 {% block title %}Mon profil — UniSphere{% endblock %}
 {% block page_title %}Mon profil{% endblock %}
 {% block page_sub %}Consultation de vos informations personnelles{% endblock %}
@@ -9,12 +10,17 @@
 {% block content %}
 <div class="profile-layout">
   <aside class="profile-card">
-    <div class="profile-avatar-wrap">
+    <div class="profile-avatar-wrap u3d u3d-avatar" data-u3d="avatar" data-role="{{ profile.role }}"
+         data-initials="{{ user.first_name|default:user.username|slice:':1'|upper }}{{ user.last_name|slice:':1'|upper }}"
+         {% if profile.photo %}data-photo="{{ profile.photo.url }}"{% endif %}
+         role="img" aria-label="Avatar de {{ user.get_full_name|default:user.username }}">
+      <div class="u3d-fallback">
       {% if profile.photo %}
       <img src="{{ profile.photo.url }}" alt="Photo de profil" class="profile-avatar-img">
       {% else %}
       <div class="profile-avatar-fallback">{{ user.first_name|default:user.username|slice:":1"|upper }}</div>
       {% endif %}
+      </div>
     </div>
     <h2>{{ user.get_full_name|default:user.username }}</h2>
     <p class="profile-role"><span class="chip">{{ profile.get_role_display }}</span></p>
@@ -75,4 +81,8 @@
   {% endif %}
 </section>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}{{ block.super }}
+<script type="module" src="{% static 'js/3d/avatar.js' %}?v=2"></script>
 {% endblock %}

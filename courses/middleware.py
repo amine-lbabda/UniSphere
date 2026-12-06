@@ -95,7 +95,7 @@ class ImpersonationGuardMiddleware:
 
     BLOCKED = {
         "settings_logout_others", "settings_logout_device", "settings_export",
-        "face_enroll", "face_disable", "account_deletion_request",
+        "face_enroll", "face_disable",
     }
 
     def __init__(self, get_response):

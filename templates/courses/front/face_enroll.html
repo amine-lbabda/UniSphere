@@ -18,6 +18,7 @@
   <div class="auth-alert error" id="face-error" hidden></div>
   <div class="face-stage" id="face-stage">
     <video id="face-video" playsinline muted></video>
+    <div class="u3d face-scan" data-u3d="face-scan" aria-hidden="true"></div>
     <div class="face-frame" aria-hidden="true"></div>
     <div class="face-placeholder" id="face-placeholder">📷 Caméra inactive</div>
   </div>
@@ -33,7 +34,8 @@
 {% block extra_js %}
 {{ block.super }}
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
-<script src="{% static 'js/face-auth.js' %}?v=2"></script>
+<script src="{% static 'js/face-auth.js' %}?v=3"></script>
+<script type="module" src="{% static 'js/3d/face-scan.js' %}?v=1"></script>
 <script>
 (function () {
   const btn = document.getElementById("face-start");

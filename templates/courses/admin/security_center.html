@@ -28,6 +28,24 @@
   </article>
 </section>
 
+<section class="form-card reveal sc-globe-wrap" aria-labelledby="globe-title">
+  <h3 class="mod-section-title" id="globe-title" style="margin-top:0;">🌍 Globe des connexions — 7 derniers jours</h3>
+  <div class="u3d u3d-box dark sc-globe" data-u3d="globe" data-texture="{% static 'vendor/three/earth-dark.jpg' %}"
+       role="img" aria-label="{{ globe.points|length }} adresses IP sur 7 jours">
+    <p class="u3d-fallback" style="padding:1rem;">{{ globe.points|length }} adresse{{ globe.points|length|pluralize }} IP sur 7 jours (vue 3D indisponible).</p>
+    <span class="u3d-hint">🖱️ Glisser pour tourner · survol = détail de l’IP</span>
+  </div>
+  <ul class="u3d-legend">
+    <li><i style="background:#10b981"></i> Connexions normales</li>
+    <li><i style="background:#f59e0b"></i> Échecs de connexion</li>
+    <li><i style="background:#ef4444"></i> Verrouillage ou attaque probable (anneau pulsé)</li>
+    <li>│ Colonne = IP du réseau local, placée sur le campus</li>
+    <li>◆ Satellite = IP publique</li>
+  </ul>
+  <p class="help" style="margin:.4rem 0 0;">ℹ️ Les adresses IP ne sont envoyées à aucun service externe : les IP publiques ne sont donc pas géolocalisées et apparaissent en orbite, reliées au campus.</p>
+  {{ globe|json_script:"globe-data" }}
+</section>
+
 <div class="studio-dash">
   <section class="studio-panel studio-span-8 reveal">
     <h3>Mots de passe incorrects par heure</h3>
@@ -40,14 +58,17 @@
   </section>
 
   <section class="studio-panel studio-span-6 reveal">
-    <h3>Comptes verrouillés</h3>
+    <div class="sc-lock-head">
+      <span class="u3d sc-padlock" id="sc-padlock" data-u3d="padlock" data-locked="{% if locks %}1{% else %}0{% endif %}" role="img" aria-label="{% if locks %}{{ locks|length }} compte(s) verrouillé(s){% else %}Aucun compte verrouillé{% endif %}"><span class="u3d-fallback" aria-hidden="true">{% if locks %}🔒{% else %}🔓{% endif %}</span></span>
+      <h3>Comptes verrouillés</h3>
+    </div>
     {% if locks %}
     <ul class="ac-list">
       {% for l in locks %}
       <li>
         <div><strong><a href="{% url 'courses:admin_user_detail' l.user.pk %}">{{ l.user.get_full_name|default:l.user.username }}</a></strong>
           <small class="us-muted">{{ l.failures }} échecs · IP {{ l.last_ip|default:"—" }} · jusqu’à {{ l.locked_until|date:"H:i" }}</small></div>
-        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="unlock"><input type="hidden" name="lock" value="{{ l.pk }}">
+        <form method="post"{% if locks|length == 1 %} data-unlock-with="sc-padlock"{% endif %}>{% csrf_token %}<input type="hidden" name="action" value="unlock"><input type="hidden" name="lock" value="{{ l.pk }}">
           <button type="submit" class="btn btn-sm btn-primary">🔓 Déverrouiller</button></form>
       </li>
       {% endfor %}
@@ -121,6 +142,8 @@
 {% endblock %}
 
 {% block extra_js %}{{ block.super }}
+<script type="module" src="{% static 'js/3d/globe.js' %}?v=3"></script>
+<script type="module" src="{% static 'js/3d/padlock.js' %}?v=1"></script>
 <script src="{% static 'js/charts.js' %}"></script>
 <script>
   document.addEventListener("DOMContentLoaded", () => {

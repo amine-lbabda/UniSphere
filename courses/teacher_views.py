@@ -197,8 +197,33 @@ def students(request):
         "f": request.GET,
         "querystring": params.urlencode(),
         "followup_choices": StudentFollowUp.Status.choices,
+        "cloud": _cloud_data(rows),
         **_filter_choices(all_rows),
     })
+
+
+def _cloud_data(rows):
+    """Points du nuage 3D (mêmes filtres que la liste)."""
+    out = []
+    for r in rows:
+        u, sup = r["user"], r["support"]
+        if r["state"][0] == "desactive":
+            tone, status = "muted", "Désactivé"
+        elif sup["needs_support"]:
+            tone, status = "danger", "Besoin d’accompagnement"
+        elif r["state"][0] == "inactif":
+            tone, status = "warn", "Inactif"
+        else:
+            tone, status = "success", "Actif"
+        out.append({
+            "name": u.get_full_name() or u.username,
+            "program": r["profile"].get_academic_level_display() if r["profile"] else "",
+            "tone": tone, "status": status, "score": sup["score"],
+            "absent": r["absent"],
+            "followup": r["followup"].get_status_display() if r["followup"] else "",
+            "url": reverse("courses:back_student_detail", args=[u.pk]),
+        })
+    return out
 
 
 def _filters_label(params):
@@ -444,6 +469,19 @@ def attendance_detail(request, pk):
         "candidates": candidates,
         "total": total,
         "rate": round(100 * len(present_ids) / total) if total else 0,
+        "amphi": {
+            "seats": max(total, len(present_ids)),
+            "open": session.is_open,
+            "present": [
+                {
+                    "name": r.student.get_full_name() or r.student.username,
+                    "time": timezone.localtime(r.checked_at).strftime("%H:%M"),
+                    "card": r.method == AttendanceRecord.Method.CARD,
+                    "fresh": (timezone.now() - r.checked_at).total_seconds() < 15,
+                }
+                for r in records
+            ],
+        },
     })
 
 

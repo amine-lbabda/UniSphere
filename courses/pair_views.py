@@ -234,6 +234,7 @@ def pair_list(request):
     return render(request, "courses/student/pairs.html", {"rows": rows})
 
 
+
 @login_required
 @student_required
 def pair_space(request, pk):

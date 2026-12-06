@@ -1,11 +1,10 @@
 {% extends "layouts/admin.html" %}
 {% block title %}Données personnelles — Centre de contrôle{% endblock %}
 {% block page_title %}Données personnelles{% endblock %}
-{% block page_sub %}Demandes de suppression et anonymisation des comptes inactifs{% endblock %}
+{% block page_sub %}Anonymisation des comptes inactifs{% endblock %}
 
 {% block content %}
 <section class="studio-kpi-row" aria-label="Indicateurs">
-  <article class="studio-kpi reveal" data-accent="quizzes"><span class="studio-kpi-label">Demandes en attente</span><span class="studio-kpi-value">{{ pending }}</span><span class="studio-kpi-hint">Suppression demandée par la personne</span></article>
   <article class="studio-kpi reveal" data-accent="students"><span class="studio-kpi-label">Inactifs depuis {{ months }} mois</span><span class="studio-kpi-value">{{ inactive_count }}</span><span class="studio-kpi-hint">Candidats à l’anonymisation</span></article>
   <article class="studio-kpi reveal" data-accent="resources"><span class="studio-kpi-label">Comptes anonymisés</span><span class="studio-kpi-value">{{ anonymized }}</span><span class="studio-kpi-hint">Statistiques conservées, identité effacée</span></article>
 </section>
@@ -15,38 +14,6 @@
   Nom, email, identifiant, téléphone, photo, matricule, compétences, bio, signature faciale, adresses IP et notes de suivi sont <strong>effacés</strong>. Le compte est désactivé.
   Les statistiques (inscriptions, résultats de quiz, présences) restent, mais ne sont plus reliées à une personne. <strong>Action irréversible.</strong>
 </div>
-
-<h3 class="mod-section-title">🗑️ Demandes de suppression de compte</h3>
-{% if requests %}
-<div class="table-wrap reveal">
-  <table class="data-table">
-    <thead><tr><th>Date</th><th>Personne</th><th>Motif</th><th>Statut</th><th>Décision</th></tr></thead>
-    <tbody>
-      {% for r in requests %}
-      <tr>
-        <td>{{ r.created_at|date:"d/m/Y H:i" }}</td>
-        <td>{% if r.user and r.status == "pending" %}<a href="{% url 'courses:admin_user_detail' r.user.pk %}">{{ r.user_label }}</a>{% else %}{{ r.user_label }}{% endif %}</td>
-        <td>{{ r.reason|default:"—"|linebreaksbr }}</td>
-        <td>{% if r.status == "pending" %}<span class="badge badge-draft">{{ r.get_status_display }}</span>{% elif r.status == "approved" %}<span class="badge badge-published">{{ r.get_status_display }}</span>{% else %}<span class="badge badge-archived">{{ r.get_status_display }}</span>{% endif %}
-          {% if r.processed_by %}<br><small class="us-muted">par {{ r.processed_by.get_full_name|default:r.processed_by.username }} le {{ r.processed_at|date:"d/m/Y" }}</small>{% endif %}</td>
-        <td>
-          {% if r.status == "pending" %}
-          <form method="post" class="ac-decision">
-            {% csrf_token %}<input type="hidden" name="request" value="{{ r.pk }}">
-            <input name="note" class="form-control" maxlength="300" placeholder="Réponse (facultatif)" aria-label="Réponse à la personne">
-            <button type="submit" name="action" value="approve" class="btn btn-sm btn-danger" onclick="return confirm('Anonymiser définitivement ce compte ?')">Accepter (anonymiser)</button>
-            <button type="submit" name="action" value="reject" class="btn btn-sm btn-secondary">Refuser</button>
-          </form>
-          {% elif r.admin_note %}<small>« {{ r.admin_note }} »</small>{% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-{% else %}
-<div class="empty-state reveal"><div class="icon">📭</div><p><strong>Aucune demande.</strong></p><p>Les utilisateurs peuvent demander la suppression depuis Paramètres → Mes données.</p></div>
-{% endif %}
 
 <h3 class="mod-section-title">💤 Comptes inactifs depuis longtemps</h3>
 <form method="get" class="user-toolbar">

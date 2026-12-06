@@ -1,4 +1,5 @@
 {% extends "layouts/teacher.html" %}
+{% load static %}
 {% block title %}Mes étudiants — Studio académique{% endblock %}
 {% block page_title %}Mes étudiants{% endblock %}
 {% block page_sub %}{{ total }} étudiant{{ total|pluralize }} inscrit{{ total|pluralize }} à vos modules{% endblock %}
@@ -50,10 +51,34 @@
   {% if querystring %}<a href="{% url 'courses:back_students' %}" class="btn btn-ghost btn-sm">Réinitialiser</a>{% endif %}
 </form>
 
-<p class="ts-count">{{ rows|length }} résultat{{ rows|length|pluralize }}</p>
+<div class="ts-count-row">
+  <p class="ts-count">{{ rows|length }} résultat{{ rows|length|pluralize }}</p>
+  {% if rows %}
+  <div class="u3d-toggle" role="group" aria-label="Affichage">
+    <button type="button" data-view="list" aria-pressed="true">☰ Liste</button>
+    <button type="button" data-view="3d" aria-pressed="false">🌐 Vue 3D</button>
+  </div>
+  {% endif %}
+</div>
 
 {% if rows %}
-<div class="table-wrap reveal">
+<section id="ts-cloud-view" hidden>
+  <div class="u3d u3d-box ts-cloud" data-u3d="cloud">
+    <p class="u3d-fallback" style="padding:1rem;">La vue 3D nécessite WebGL : utilisez la vue Liste.</p>
+    <span class="u3d-badge">Les plus à risque sont en haut</span>
+    <span class="u3d-hint">🖱️ Glisser pour tourner · molette pour zoomer · clic = fiche</span>
+  </div>
+  <ul class="u3d-legend">
+    <li><i style="background:#10b981"></i> Actif</li>
+    <li><i style="background:#f59e0b"></i> Inactif</li>
+    <li><i style="background:#ef4444"></i> Besoin d’accompagnement</li>
+    <li><i style="background:#94a3b8"></i> Désactivé</li>
+    <li><i style="background:transparent;border:2px solid #38bdf8"></i> En absence</li>
+    <li>Taille du point = score d’accompagnement</li>
+  </ul>
+  {{ cloud|json_script:"cloud-data" }}
+</section>
+<div class="table-wrap reveal" id="ts-list-view">
   <table class="data-table ts-table">
     <thead>
       <tr>
@@ -104,4 +129,8 @@
   <p>Les étudiants apparaîtront ici dès qu’ils rejoindront vos modules publiés.</p>
 </div>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}{{ block.super }}
+<script type="module" src="{% static 'js/3d/cloud.js' %}?v=2"></script>
 {% endblock %}
