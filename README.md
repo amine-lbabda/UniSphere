@@ -1,10 +1,11 @@
-
 ```
 UniSphere
 ├─ .python-version
 ├─ IdeasApp
 │  ├─ admin.py
+│  ├─ ai_services.py
 │  ├─ apps.py
+│  ├─ emails.py
 │  ├─ forms.py
 │  ├─ migrations
 │  │  ├─ 0001_initial.py
