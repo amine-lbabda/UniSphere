@@ -8,6 +8,7 @@ from courses import auth_views as uni_auth
 from courses import security_views
 from courses.forms import UniSphereLoginForm, UniSpherePasswordResetForm, UniSphereSetPasswordForm
 
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path(
@@ -73,6 +74,7 @@ urlpatterns = [
     ),
     path("clubs/", include("ClubsApp.urls")),
     path("events/", include("EventsApp.urls")),
+    path('ideas/', include('IdeasApp.urls')),
     path("", include("courses.urls")),
 ]
 

@@ -1,0 +1,17 @@
+{% extends 'IdeasApp/base.html' %}
+{% block ideas_title %}Supprimer l'idée{% endblock %}
+{% block content %}
+<section class="section feature-page">
+  <div class="container">
+    <header class="feature-heading"><div><h1>Supprimer l'idée</h1></div></header>
+    <div class="feature-card feature-card-body">
+      <p>Voulez-vous vraiment supprimer « {{ idea.title }} » ?</p>
+      <form method="post" class="ideas-actions">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger-soft">Oui, supprimer</button>
+        <a class="btn btn-secondary" href="{% url 'ideas:idea_list' %}">Annuler</a>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}

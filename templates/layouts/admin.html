@@ -104,6 +104,9 @@
 <a href="{% url 'courses:admin_discussions' %}" class="{% if 'admin_discussion' in request.resolver_match.url_name %}active{% endif %}">
   <span class="nav-ico" aria-hidden="true">💬</span> Discussions
 </a>
+<a href="{% url 'ideas:admin_idea_list' %}" class="{% if request.resolver_match.app_name == 'ideas' %}active{% endif %}">
+  <span class="nav-ico" aria-hidden="true">💡</span> Idées
+</a>
 <div class="side-divider" aria-hidden="true"></div>
 <p class="nav-section-label">Compte</p>
 <a href="{% url 'courses:profile' %}" class="{% if 'profile' in request.resolver_match.url_name %}active{% endif %}">

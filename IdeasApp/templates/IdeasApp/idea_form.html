@@ -1,0 +1,248 @@
+{% extends 'IdeasApp/base.html' %}
+{% block ideas_title %}{{ title }}{% endblock %}
+{% block content %}
+<style>
+    @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        20%, 60% { transform: translateX(-6px); }
+        40%, 80% { transform: translateX(6px); }
+    }
+    .shake { animation: shake .4s ease; }
+</style>
+
+<section class="section feature-page">
+  <div class="container">
+    <header class="feature-heading"><div><h1>{{ title }}</h1></div></header>
+    <div class="feature-card feature-card-body">
+      <form method="post" class="ideas-form">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <div id="badwords-banner" class="ideas-banner d-none" role="alert"></div>
+        {% for field in form %}
+          <div class="ideas-field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            <div id="{{ field.name }}-error" class="text-danger small mt-1 {% if not field.errors %}d-none{% endif %}">
+              {% for error in field.errors %}{{ error }} {% endfor %}
+            </div>
+          </div>
+
+          {% if field.name == 'type' and not form.instance.pk %}
+          <div class="ideas-field">
+            <label for="theme">Générer le texte à partir d'un thème</label>
+            <div class="ideas-inline">
+              <input type="text" id="theme" placeholder="Thème (ex : propreté des salles, Wi-Fi du campus…)">
+              <button type="button" id="btn-generate" class="btn btn-secondary">Générer le texte</button>
+            </div>
+            <div id="theme-error" class="text-danger small mt-1 d-none"></div>
+          </div>
+          {% endif %}
+        {% endfor %}
+
+        <div id="ai-error" class="text-danger small d-none"></div>
+
+        <div class="ideas-actions">
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+          <button type="button" id="btn-correct" class="btn btn-secondary">Corriger le texte</button>
+          <a class="btn btn-secondary" href="{% url 'ideas:idea_list' %}">Annuler</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<script>
+const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+const titleField = document.getElementById('id_title');
+const contentField = document.getElementById('id_content');
+const typeField = document.getElementById('id_type');
+const themeField = document.getElementById('theme');
+const typeError = document.getElementById('type-error');
+const titleError = document.getElementById('title-error');
+const contentError = document.getElementById('content-error');
+const themeError = document.getElementById('theme-error');
+const aiError = document.getElementById('ai-error');
+const banner = document.getElementById('badwords-banner');
+const BAD_WORDS_MESSAGE = "Ce champ contient des mots inappropriés. Veuillez le reformuler.";
+
+function showError(box, message, field) {
+    box.textContent = message;
+    box.classList.remove('d-none');
+    if (field) field.classList.add('is-invalid');
+}
+
+function hideError(box, field) {
+    box.classList.add('d-none');
+    if (field) {
+        field.classList.remove('shake', 'is-invalid');
+        field.style.removeProperty('box-shadow');
+        field.style.removeProperty('border-color');
+    }
+}
+
+function thicken(field) {
+    field.style.setProperty('border-color', '#dc3545', 'important');
+    field.style.setProperty('box-shadow', '0 0 0 .25rem rgba(220, 53, 69, .35)', 'important');
+}
+
+function shake(field) {
+    field.classList.remove('shake');
+    void field.offsetWidth;  // relance l'animation
+    field.classList.add('shake');
+}
+
+function refreshBanner() {
+    if (!badWordsFlags.title && !badWordsFlags.content) banner.classList.add('d-none');
+}
+
+function clearAllErrors() {
+    hideError(typeError, typeField);
+    if (themeError) hideError(themeError, themeField);
+    hideError(aiError);
+}
+
+// Le message disparaît dès que l'étudiant corrige
+typeField.addEventListener('change', () => hideError(typeError, typeField));
+if (themeField) themeField.addEventListener('input', () => hideError(themeError, themeField));
+
+async function callAI(url, data, btn, busyLabel) {
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = busyLabel;
+    try {
+        const r = await fetch(url, {
+            method: 'POST',
+            headers: {'X-CSRFToken': csrf},
+            body: new URLSearchParams(data),
+        });
+        const raw = await r.text();
+        let json = null;
+        try { json = JSON.parse(raw); } catch (e) {}
+        if (r.ok && json) return json;
+        showError(aiError, json ? json.error : 'Erreur serveur (' + r.status + ')');
+    } catch (e) {
+        showError(aiError, 'Serveur injoignable : ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+    }
+    return null;
+}
+
+// ---------- Détection des mots inappropriés (IA) ----------
+let badWordsFlags = {title: false, content: false};
+let checkCounter = 0;
+let lastKey = null;       // dernier texte déjà vérifié
+let pendingKey = null;    // texte en cours de vérification
+let pendingCheck = null;
+
+function checkBadWords() {
+    const key = titleField.value + '\u0000' + contentField.value;
+    if (key === lastKey) return Promise.resolve();                // déjà vérifié : instantané
+    if (pendingCheck && key === pendingKey) return pendingCheck;  // vérification déjà en cours
+    pendingKey = key;
+    pendingCheck = runCheck(key);
+    return pendingCheck;
+}
+
+async function runCheck(key) {
+    const id = ++checkCounter;
+    if (!titleField.value.trim() && !contentField.value.trim()) return;
+    try {
+        const r = await fetch("{% url 'ideas:idea_check_text' %}", {
+            method: 'POST',
+            headers: {'X-CSRFToken': csrf},
+            body: new URLSearchParams({title: titleField.value, content: contentField.value}),
+        });
+        if (!r.ok || id !== checkCounter) return;  // ignore les réponses périmées
+        const json = await r.json();
+        lastKey = key;
+        badWordsFlags = {title: json.title, content: json.content};
+        if (json.title) showError(titleError, BAD_WORDS_MESSAGE, titleField);
+        else hideError(titleError, titleField);
+        if (json.content) showError(contentError, BAD_WORDS_MESSAGE, contentField);
+        else hideError(contentError, contentField);
+    } catch (e) { /* le serveur revérifie à l'enregistrement */ }
+}
+
+titleField.addEventListener('blur', checkBadWords);
+contentField.addEventListener('blur', checkBadWords);
+
+// Dès que l'étudiant modifie un champ signalé, on retire le message
+titleField.addEventListener('input', () => {
+    badWordsFlags.title = false;
+    lastKey = null;
+    hideError(titleError, titleField);
+    refreshBanner();
+});
+contentField.addEventListener('input', () => {
+    badWordsFlags.content = false;
+    lastKey = null;
+    hideError(contentError, contentField);
+    refreshBanner();
+});
+
+// Au clic sur Enregistrer : rouge épais + secousse + bannière si mot inapproprié
+document.querySelector('form.ideas-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    await checkBadWords();
+    if (badWordsFlags.title || badWordsFlags.content) {
+        if (badWordsFlags.title) { thicken(titleField); shake(titleField); }
+        if (badWordsFlags.content) { thicken(contentField); shake(contentField); }
+
+        const what = (badWordsFlags.title && badWordsFlags.content)
+            ? 'le titre et le contenu contiennent'
+            : badWordsFlags.title ? 'le titre contient' : 'le contenu contient';
+        banner.textContent = "⚠ Impossible d'enregistrer : " + what + " des mots inappropriés.";
+        banner.classList.remove('d-none');
+        banner.scrollIntoView({behavior: 'smooth', block: 'center'});
+        return;  // pas d'envoi
+    }
+    this.submit();
+});
+
+// ---------- Correction du titre et du contenu ----------
+document.getElementById('btn-correct').addEventListener('click', async function () {
+    clearAllErrors();
+    const res = await callAI("{% url 'ideas:idea_correct' %}",
+        {title: titleField.value, content: contentField.value}, this, 'Correction…');
+    if (res) {
+        if (res.title) titleField.value = res.title;
+        if (res.content) contentField.value = res.content;
+        checkBadWords();
+    }
+});
+
+// ---------- Génération à partir d'un thème ----------
+const btnGenerate = document.getElementById('btn-generate');
+if (btnGenerate) {
+    btnGenerate.addEventListener('click', async function () {
+        clearAllErrors();
+
+        // 1. Thème vide : on affiche uniquement ce message
+        if (!themeField.value.trim()) {
+            showError(themeError, "Veuillez écrire un thème : le champ est vide.", themeField);
+            themeField.focus();
+            return;
+        }
+        // 2. Thème rempli mais type manquant
+        if (!typeField.value) {
+            showError(typeError, "Veuillez choisir un type d'abord.", typeField);
+            typeField.focus();
+            return;
+        }
+
+        if ((titleField.value.trim() || contentField.value.trim()) &&
+            !confirm('Remplacer le titre et le contenu actuels ?')) return;
+
+        const res = await callAI("{% url 'ideas:idea_generate' %}",
+            {theme: themeField.value, type: typeField.value}, this, 'Génération…');
+        if (res) {
+            titleField.value = res.title;
+            contentField.value = res.content;
+            checkBadWords();
+        }
+    });
+}
+</script>
+{% endblock %}
