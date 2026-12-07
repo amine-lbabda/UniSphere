@@ -124,3 +124,11 @@ _FILE_ICONS = {
 @register.filter
 def file_icon(ext):
     return _FILE_ICONS.get((ext or "").lower(), "document")
+
+
+@register.simple_tag
+def llm_ready():
+    """Vrai si un modèle de langage est configuré (clé présente) — jamais la clé elle-même."""
+    from courses.llm import llm_configured
+
+    return llm_configured()

@@ -140,8 +140,13 @@ def back_generate_quiz(request, pk):
         chapter = CourseChapter.objects.filter(pk=chapter_id, course=course).first()
     from .llm import llm_configured
 
+    try:
+        n_questions = int(request.POST.get("n_questions") or 5)
+    except (TypeError, ValueError):
+        n_questions = 5
+    n_questions = max(3, min(10, n_questions))
     quiz = generate_quiz_from_content(
-        course, chapter=chapter, created_by=request.user
+        course, chapter=chapter, created_by=request.user, max_questions=n_questions
     )
     src = "IA (LLM)" if quiz.generation_source == "llm" else "heuristique (contenu)"
     messages.success(

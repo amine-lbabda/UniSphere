@@ -22,6 +22,15 @@ def _item(label, url_name, icon, match, badge=None):
     return {"label": label, "url_name": url_name, "icon": icon, "match": match, "badge": badge}
 
 
+# ─── Grandes parties de la barre latérale ───────────────────────────────
+# Chaque équipe range ses rubriques sous SA partie, repliable : déclarez-la ici
+# (libellé + icône), puis donnez sa clé en 3ᵉ élément des sections de NAV.
+# Une section sans partie (ex. « Compte ») reste affichée à plat, en bas.
+GROUPS = {
+    "cours": {"label": "Cours et ressources", "icon": "books"},
+}
+
+
 NAV = {
     "student": [
         ("Mon bureau", [
@@ -31,14 +40,14 @@ NAV = {
                    "student_course_assistant", "student_generate_practice_quiz"]),
             _item("Quiz", "student_quizzes", "quiz", ["student_quizzes", "front_quiz_take", "front_quiz_result"]),
             _item("Messages", "messages_inbox", "chat", ["messages_inbox", "messages_thread", "messages_with_teacher"], badge="messages"),
-        ]),
+        ], "cours"),
         ("Mon parcours", [
             _item("Progression", "student_charts", "chart", ["student_charts"]),
             _item("Résultats", "student_results", "result", ["student_results"]),
             _item("Mes enseignants", "student_teachers", "users", ["student_teachers"]),
             _item("Certificats", "student_certificates", "certificate",
                   ["student_certificates", "student_certificate_detail"]),
-        ]),
+        ], "cours"),
         ("Compte", [
             _item("Notes", "front_notifications", "bell", ["front_notifications"], badge="unread"),
             _item("Profil", "profile", "user", ["profile", "profile_edit"]),
@@ -47,7 +56,7 @@ NAV = {
     "teacher": [
         ("Studio", [
             _item("Tableau de bord", "back_dashboard", "dashboard", ["back_dashboard"]),
-            _item("Mes classes", "back_course_list", "folder",
+            _item("Modules", "back_course_list", "books",
                   ["back_course_list", "back_course_create", "back_course_detail", "back_course_edit",
                    "back_course_builder", "back_course_analytics", "back_course_submissions",
                    "back_chapter_", "back_series_", "back_submission_grade",
@@ -59,7 +68,7 @@ NAV = {
                    "back_question_create"]),
             _item("Étudiants", "back_students", "users", ["back_students"]),
             _item("Messages", "messages_inbox", "chat", ["messages_inbox", "messages_thread", "messages_with_teacher"], badge="messages"),
-        ]),
+        ], "cours"),
         ("Compte", [
             _item("Notifications", "front_notifications", "bell", ["front_notifications"], badge="unread"),
             _item("Profil", "profile", "user", ["profile", "profile_edit"]),
@@ -72,16 +81,16 @@ NAV = {
             _item("Enseignants", "admin_teachers", "user", ["admin_teachers"]),
             _item("Utilisateurs", "admin_users", "users", ["admin_users", "admin_user_"]),
             _item("Modules", "admin_courses", "books", ["admin_courses", "admin_course_"]),
-        ]),
+        ], "cours"),
         ("Contenus", [
             _item("Ressources", "admin_resources", "library", ["admin_resources", "admin_resource_"]),
             _item("Quiz", "admin_quizzes", "quiz", ["admin_quizzes", "admin_quiz_", "admin_question_"]),
             _item("Inscriptions", "admin_enrollments", "enroll", ["admin_enrollments", "admin_enrollment_"]),
-        ]),
+        ], "cours"),
         ("Plateforme", [
             _item("Départements", "admin_categories", "tag", ["admin_categories"]),
             _item("Diffusion", "admin_notifications", "announcement", ["admin_notifications"]),
-        ]),
+        ], "cours"),
         ("Compte", [
             _item("Profil", "profile", "user", ["profile", "profile_edit"]),
         ]),
@@ -118,7 +127,8 @@ def _matches(url_name, patterns):
 def build_nav(space, url_name, unread=0, messages=0):
     counts = {"unread": unread, "messages": messages}
     sections = []
-    for title, items in NAV.get(space, []):
+    for title, items, *rest in NAV.get(space, []):
+        group = rest[0] if rest else None
         built = []
         for it in items:
             try:
@@ -132,7 +142,7 @@ def build_nav(space, url_name, unread=0, messages=0):
                 "active": _matches(url_name, it["match"]),
                 "badge": counts.get(it["badge"]) or None,
             })
-        sections.append({"title": title, "items": built})
+        sections.append({"title": title, "items": built, "group": group})
     # Une seule entrée active (la première qui correspond)
     seen = False
     for s in sections:
@@ -141,6 +151,31 @@ def build_nav(space, url_name, unread=0, messages=0):
                 it["active"] = False
             seen = seen or it["active"]
     return sections
+
+
+def group_nav(sections):
+    """
+    Regroupe les sections consécutives d'une même grande partie :
+    [{"group": {label, icon, key, active, badge} | None, "sections": [...]}].
+    Une partie est ouverte d'office si la page courante s'y trouve.
+    """
+    blocks = []
+    for sec in sections:
+        key = sec.get("group")
+        if key and blocks and blocks[-1]["group"] and blocks[-1]["group"]["key"] == key:
+            blocks[-1]["sections"].append(sec)
+            continue
+        info = GROUPS.get(key) if key else None
+        blocks.append({
+            "group": {"key": key, **info} if info else None,
+            "sections": [sec],
+        })
+    for b in blocks:
+        if b["group"]:
+            items = [it for sec in b["sections"] for it in sec["items"]]
+            b["group"]["active"] = any(it["active"] for it in items)
+            b["group"]["badge"] = sum(it["badge"] or 0 for it in items) or None
+    return blocks
 
 
 # ─── Barre de contexte : espace › classe › module › section ─────────────
@@ -159,7 +194,7 @@ def _class_crumb(level_code):
 
 def _teacher_course_crumbs(course):
     return [
-        _crumb("Mes classes", reverse("courses:back_course_list")),
+        _crumb("Modules", reverse("courses:back_course_list")),
         _class_crumb(course.level),
         _crumb(course.title, reverse("courses:back_course_detail", args=[course.pk]), "Module"),
     ]
@@ -244,10 +279,10 @@ def build_context(request, space, url_name, kwargs):
             if level:
                 class_code = level
                 if url_name == "back_course_list":
-                    trail = [_crumb("Mes classes", reverse("courses:back_course_list"))]
+                    trail = [_crumb("Modules", reverse("courses:back_course_list"))]
                     current = PROGRAM_LABELS.get(level, level)
                 else:
-                    trail = [_crumb("Mes classes", reverse("courses:back_course_list")), _class_crumb(level)]
+                    trail = [_crumb("Modules", reverse("courses:back_course_list")), _class_crumb(level)]
                     current = "Nouveau module"
         elif url_name == "back_resource_create_standalone":
             trail, current = [_crumb("Ressources", reverse("courses:back_resource_library"))], "Nouvelle ressource"

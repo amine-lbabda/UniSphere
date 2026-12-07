@@ -1,17 +1,17 @@
-﻿{% extends "layouts/teacher.html" %}
+{% extends "layouts/teacher.html" %}
 {% load static unisphere %}
-{% block title %}{% if active_level %}{{ active_level }} — Modules{% else %}Mes classes{% endif %} — Academic Studio{% endblock %}
-{% block page_title %}{% if active_level %}{{ active_level }}{% else %}Mes classes{% endif %}{% endblock %}
+{% block title %}{% if active_level %}{{ active_level }} — Modules{% else %}Modules{% endif %} — Academic Studio{% endblock %}
+{% block page_title %}{% if active_level %}{{ active_level }}{% else %}Modules{% endif %}{% endblock %}
 {% block page_sub %}
 {% if active_level %}
 Vos modules en {{ active_level_label }}
 {% else %}
-Classes qui vous sont affectées par l’administration
+Vos classes et leurs modules, rangés comme des livres sur des étagères
 {% endif %}
 {% endblock %}
 {% block studio_actions %}
 {% if active_level %}
-<a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary btn-sm">{% icon "chevron-left" %}Mes classes</a>
+<a href="{% url 'courses:back_course_list' %}" class="btn btn-secondary btn-sm">{% icon "chevron-left" %}Tous les modules</a>
 <a href="{% url 'courses:back_course_create' %}?level={{ active_level }}" class="btn btn-primary btn-sm btn-glow">+ Ajouter un module</a>
 {% else %}
 <a href="{% url 'courses:back_dashboard' %}" class="btn btn-ghost btn-sm">Tableau de bord</a>
@@ -23,40 +23,81 @@ Classes qui vous sont affectées par l’administration
 <link rel="stylesheet" href="{% static 'css/my-classes.css' %}">
 <link rel="stylesheet" href="{% static 'css/studio-today.css' %}">
 <link rel="stylesheet" href="{% static 'css/studio-library.css' %}">
+<link rel="stylesheet" href="{% static 'css/module-library.css' %}">
 {% endblock %}
 
 {% block content %}
 {% csrf_token %}
 
-{# ─── STATE 1: MY CLASSES ─── #}
+{# ─── ÉTAT 1 : la bibliothèque — une étagère par classe, un livre par module ─── #}
 <section
   id="mc-classes-view"
-  class="mc-view {% if active_level %}is-hidden{% else %}is-active{% endif %}"
+  class="mc-view ml-library {% if active_level %}is-hidden{% else %}is-active{% endif %}"
   {% if active_level %}hidden{% endif %}
+  data-ml-library
 >
   {% if class_cards %}
-  <form class="mc-search-bar" onsubmit="return false;">
-    <input
-      type="search"
-      id="mc-class-q"
-      class="form-control"
-      placeholder="Rechercher dans mes classes…"
-      aria-label="Rechercher dans mes classes"
-      autocomplete="off"
-    >
-  </form>
-
-  <div class="us-folders" id="mc-class-grid">
-    {% for card in class_cards %}
-      {% url 'courses:back_course_list' as list_url %}
-      {% with href=list_url|add:"?level="|add:card.code search=card.code|add:" "|add:card.label %}
-        {% include "partials/components/folder.html" with card=card href=href search=search %}
-      {% endwith %}
-    {% endfor %}
+  <div class="ml-toolbar">
+    <label class="ml-search">
+      {% icon "search" %}
+      <span class="us-sr">Rechercher un module ou une classe</span>
+      <input type="search" placeholder="Rechercher un module, un code, une classe…" autocomplete="off" data-ml-q>
+    </label>
+    <p class="ml-count">{{ class_cards|length }} classe{{ class_cards|length|pluralize }} · cliquez sur un livre pour l’ouvrir, le modifier, y ajouter chapitres et ressources</p>
   </div>
-  <p id="mc-class-empty-filter" hidden class="studio-empty-inline" style="text-align:center;padding:1.5rem;">Aucune classe ne correspond à votre recherche.</p>
+
+  {% for card in class_cards %}
+  <section class="ml-shelf" aria-labelledby="ml-{{ card.code }}" data-ml-shelf data-search="{{ card.code }} {{ card.label }}">
+    <header class="ml-shelf-head">
+      <div class="ml-shelf-id">
+        <h2 id="ml-{{ card.code }}">{{ card.code }}</h2>
+        <p>{{ card.label }}</p>
+      </div>
+      <ul class="ml-shelf-facts" aria-label="La classe {{ card.code }} en chiffres">
+        <li><b>{{ card.course_count }}</b> module{{ card.course_count|pluralize }}</li>
+        <li><b>{{ card.published_count }}</b> visible{{ card.published_count|pluralize }}</li>
+        <li><b>{{ card.chapter_count }}</b> chapitre{{ card.chapter_count|pluralize }}</li>
+        <li><b>{{ card.student_count }}</b> étudiant{{ card.student_count|pluralize }}</li>
+      </ul>
+      <div class="ml-shelf-actions">
+        <a class="us-btn us-btn-ghost" href="{% url 'courses:back_course_list' %}?level={{ card.code }}">{% icon "chart" %}Vue de la classe</a>
+        <a class="us-btn us-btn-primary" href="{% url 'courses:back_course_create' %}?level={{ card.code }}">{% icon "plus" %}Module</a>
+      </div>
+    </header>
+
+    <ol class="ml-rail" role="list">
+      {% for c in card.books %}
+      <li class="ml-slot" data-ml-book data-search="{{ c.code }} {{ c.title }} {{ card.code }}" style="--i: {{ forloop.counter0 }}">
+        <a class="ml-book" href="{% url 'courses:back_course_detail' c.pk %}" data-dept="{{ c|dept_slot }}" data-state="{{ c.studio_state }}"
+           aria-label="{{ c.code }} — {{ c.title }} : {{ c.studio_state_label }}, {{ c.chapter_count }} chapitre{{ c.chapter_count|pluralize }}, {{ c.res_count }} ressource{{ c.res_count|pluralize }}, {{ c.quiz_count }} quiz. Ouvrir le module">
+          <span class="ml-spine" aria-hidden="true"><b>{{ c.code }}</b></span>
+          <span class="ml-top" aria-hidden="true"></span>
+          <span class="ml-cover" aria-hidden="true">
+            <span class="ml-face us-book-face" data-family="{{ c.code|subject_family }}">{% if c.cover %}<img src="{{ c.cover.url }}" alt="" loading="lazy">{% endif %}</span>
+            <span class="ml-code">{{ c.code }}</span>
+            <span class="ml-title">{{ c.title }}</span>
+            <span class="ml-state" data-state="{{ c.studio_state }}">{{ c.studio_state_label }}</span>
+            <span class="ml-facts">
+              <span>{% icon "book" %}{{ c.chapter_count }}</span>
+              <span>{% icon "document" %}{{ c.res_count }}</span>
+              <span>{% icon "quiz" %}{{ c.quiz_count }}</span>
+            </span>
+            <span class="ml-ready" title="Préparation du contenu {{ c.ready }} %"><i style="width: {{ c.ready }}%"></i></span>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+      <li class="ml-slot is-add">
+        <a class="ml-add" href="{% url 'courses:back_course_create' %}?level={{ card.code }}">
+          {% icon "plus" %}<strong>Nouveau module</strong><small>{% if card.books %}pour {{ card.code }}{% else %}Cette étagère est vide : créez le premier livre de {{ card.code }}{% endif %}</small>
+        </a>
+      </li>
+    </ol>
+  </section>
+  {% endfor %}
+  <p class="ml-none" data-ml-empty hidden>Aucun module ni aucune classe ne correspond à votre recherche.</p>
   {% else %}
-  {% include "partials/components/empty_state.html" with icon="folder" title="Aucune classe affectée pour l’instant" text="L’administration ne vous a encore affecté aucune classe." %}
+  {% include "partials/components/empty_state.html" with icon="folder" title="Aucune classe affectée pour l’instant" text="L’administration ne vous a encore affecté aucune classe : vos étagères apparaîtront ici." %}
   {% endif %}
 </section>
 
@@ -73,7 +114,7 @@ Classes qui vous sont affectées par l’administration
       <h2>{{ active_level }} — Mes modules</h2>
       <p>{{ active_level_label }}</p>
     </div>
-    <a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">{% icon "chevron-left" %}Retour à Mes classes</a>
+    <a href="{% url 'courses:back_course_list' %}" class="btn btn-ghost btn-sm">{% icon "chevron-left" %}Retour à la bibliothèque</a>
   </div>
 
   <section class="studio-course-stats" aria-label="Statistiques de la classe">
@@ -185,4 +226,5 @@ Classes qui vous sont affectées par l’administration
 {% block teacher_js %}
 <script src="{% static 'js/my-classes.js' %}"></script>
 <script src="{% static 'js/class-map.js' %}"></script>
+<script src="{% static 'js/module-library.js' %}" defer></script>
 {% endblock %}

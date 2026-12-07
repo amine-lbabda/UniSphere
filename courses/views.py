@@ -1230,14 +1230,22 @@ def back_quiz_create_standalone(request):
 @login_required
 @teacher_required
 def back_students(request):
-    """Étudiants regroupés par classe, avec leur progression réelle dans chaque module."""
-    if request.GET.get("vue") == "salle":
+    """
+    Étudiants regroupés par classe. Par défaut : la salle de classe en 3D
+    (une table par étudiant, la pile de livres = sa progression mesurée) ;
+    ?vue=tableau : la progression module par module.
+    """
+    if request.GET.get("vue") != "tableau":
         from .control_center import classroom
 
         rooms = [
             classroom(code, teacher=request.user, include_private=False)
             for code in teacher_assigned_program_codes(request.user)
         ]
+        for room in rooms:
+            for s in room["students"]:
+                # Un livre par tranche de 10 % réellement mesurée — rien si non mesurable.
+                s["books"] = range(round(s["average"] / 10)) if s["average"] is not None else range(0)
         return render(
             request,
             "courses/back/students.html",
@@ -1310,6 +1318,14 @@ def back_course_list(request):
     from .teacher_studio import class_cards as _class_cards
 
     class_cards = _class_cards(request.user)
+    if not active_level:
+        # Bibliothèque : une étagère par classe, chaque module y est un livre.
+        shelf_books = {}
+        for c in base_qs.filter(level__in=assigned_codes).order_by("code"):
+            c.ready = c.readiness_score()
+            shelf_books.setdefault(c.level, []).append(c)
+        for card in class_cards:
+            card["books"] = shelf_books.get(card["code"], [])
 
     courses = []
     stats = {
@@ -1434,12 +1450,62 @@ def _notify_new_resource(course, resource):
             )
 
 
-def _save_course_resources(course, formset, notify):
+def _posted_new_chapters(request):
+    """Nouveaux chapitres saisis dans le formulaire du module : [(clé « n<i> », titre)]."""
+    keys = request.POST.getlist("chap_key")
+    titles = request.POST.getlist("chap_title")
+    return [
+        (k, (t or "").strip()[:200])
+        for k, t in zip(keys, titles)
+        if k.startswith("n") and k[1:].isdigit()
+    ]
+
+
+def _save_course_chapters(course, request, formset):
+    """
+    Crée les nouveaux chapitres du formulaire (dans l'ordre saisi) et renvoie
+    la table clé → chapitre (nouveaux « n<i> » et existants « c<pk> »). Un
+    chapitre sans titre n'est créé que s'il contient au moins une ressource.
+    """
+    from django.db.models import Max
+
+    from .models import CourseChapter
+
+    used = set()
+    if formset.is_bound:
+        used = {
+            f.cleaned_data.get("chapter_key") or ""
+            for f in formset.forms
+            if f.has_changed()
+        }
+    mapping = {f"c{ch.pk}": ch for ch in course.chapters.all()}
+    # Chapitres existants renommés directement dans le formulaire du module
+    for ch in mapping.values():
+        new_title = (request.POST.get(f"chap_rename_{ch.pk}") or "").strip()[:200]
+        if new_title and new_title != ch.title:
+            ch.title = new_title
+            ch.save(update_fields=["title"])
+    order = course.chapters.aggregate(m=Max("order"))["m"] or 0
+    count = len(mapping)
+    created = []
+    for key, title in _posted_new_chapters(request):
+        if not title and key not in used:
+            continue
+        order += 1
+        count += 1
+        ch = CourseChapter.objects.create(course=course, title=title or f"Chapitre {count}", order=order)
+        mapping[key] = ch
+        created.append(ch)
+    return mapping, created
+
+
+def _save_course_resources(course, formset, notify, chapters=None):
     """Crée les ressources saisies dans le formulaire du module (lignes remplies seulement)."""
     from django.db.models import Max
 
     if not formset.is_bound:
         return []
+    chapters = chapters or {}
     start = course.resources.aggregate(m=Max("order"))["m"] or 0
     created = []
     for f in formset.forms:
@@ -1447,6 +1513,7 @@ def _save_course_resources(course, formset, notify):
             continue
         resource = f.save(commit=False)
         resource.course = course
+        resource.chapter = chapters.get(f.cleaned_data.get("chapter_key") or "")
         start += 1
         resource.order = start
         resource.save()
@@ -1454,6 +1521,34 @@ def _save_course_resources(course, formset, notify):
         if notify:
             _notify_new_resource(course, resource)
     return created
+
+
+def _announce_structure(request, new_chapters, added):
+    parts = []
+    if new_chapters:
+        n = len(new_chapters)
+        parts.append(f"{n} chapitre{'s' if n > 1 else ''}")
+    if added:
+        n = len(added)
+        parts.append(f"{n} ressource{'s' if n > 1 else ''}")
+    if parts:
+        messages.info(request, " et ".join(parts) + " ajouté" + ("s" if len(new_chapters) + len(added) > 1 else "") + " au module.")
+
+
+def _form_chapters(request, course=None, mode="create"):
+    """Ce que le formulaire affiche : chapitres existants (avec leurs ressources) et nouveaux."""
+    existing = []
+    loose = []
+    if course is not None:
+        resources = list(course.resources.order_by("order", "created_at"))
+        for ch in course.chapters.order_by("order", "id"):
+            existing.append({"key": f"c{ch.pk}", "chapter": ch, "resources": [r for r in resources if r.chapter_id == ch.pk]})
+        loose = [r for r in resources if r.chapter_id is None]
+    if request.method == "POST":
+        new = _posted_new_chapters(request)
+    else:
+        new = [("n1", "")] if mode == "create" else []
+    return {"existing_chapters": existing, "loose_resources": loose, "new_chapters": new}
 
 
 def _course_form_context(**extra):
@@ -1513,11 +1608,11 @@ def back_course_create(request):
                 return redirect("courses:back_course_list")
             course.save()
             form.save_m2m()
+            chapter_map, new_chapters = _save_course_chapters(course, request, res_formset)
             # Les étudiants reçoivent « module affecté » : pas une note par document en plus.
-            added = _save_course_resources(course, res_formset, notify=False)
+            added = _save_course_resources(course, res_formset, notify=False, chapters=chapter_map)
             newly = _assign_course_to_class(course, notify=True)
-            if added:
-                messages.info(request, f"{len(added)} ressource{'s' if len(added) > 1 else ''} ajoutée{'s' if len(added) > 1 else ''} au module.")
+            _announce_structure(request, new_chapters, added)
             if course.is_student_accessible:
                 messages.success(
                     request,
@@ -1530,9 +1625,8 @@ def back_course_create(request):
                     f"Module « {course.title} » créé. Publiez-le et rendez-le visible "
                     f"pour l’affecter aux étudiants de {course.get_level_display()}.",
                 )
-            return redirect(
-                f"{reverse('courses:back_course_list')}?level={course.level}"
-            )
+            # Le livre est créé : on l'ouvre sur ses chapitres (ressources, quiz IA).
+            return redirect(f"{reverse('courses:back_course_detail', args=[course.pk])}#chapitres")
     else:
         form = CourseForm(user=request.user, locked_level=locked_level or None)
     return render(
@@ -1543,6 +1637,7 @@ def back_course_create(request):
             title="Nouveau module",
             mode="create",
             res_formset=res_formset,
+            **_form_chapters(request, None, "create"),
             locked_level=locked_level,
             locked_level_label=PROGRAM_LABELS.get(locked_level, locked_level),
             unread_notifications=_unread_count(request.user),
@@ -1613,9 +1708,9 @@ def back_course_edit(request, pk):
             course.save()
             form.save_m2m()
             newly = _assign_course_to_class(course, notify=True)
-            added = _save_course_resources(course, res_formset, notify=True)
-            if added:
-                messages.info(request, f"{len(added)} ressource{'s' if len(added) > 1 else ''} ajoutée{'s' if len(added) > 1 else ''} au module.")
+            chapter_map, new_chapters = _save_course_chapters(course, request, res_formset)
+            added = _save_course_resources(course, res_formset, notify=True, chapters=chapter_map)
+            _announce_structure(request, new_chapters, added)
             if newly:
                 messages.success(
                     request,
@@ -1638,6 +1733,7 @@ def back_course_edit(request, pk):
             mode="edit",
             course=course,
             res_formset=res_formset,
+            **_form_chapters(request, course, "edit"),
             existing_resources=course.resources.select_related("chapter").order_by("order", "created_at"),
             locked_level=course.level,
             locked_level_label=course.get_level_display(),

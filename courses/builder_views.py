@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import JsonResponse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -155,7 +156,7 @@ def back_chapter_create(request, course_pk):
     )
     payload = {
         "ok": True,
-        "message": f"Chapter « {chapter.title} » added.",
+        "message": f"Chapitre « {chapter.title} » ajouté.",
         "chapter": {
             "id": chapter.pk,
             "title": chapter.title,
@@ -172,6 +173,9 @@ def back_chapter_create(request, course_pk):
     messages.success(request, payload["message"])
     if add_resource:
         return redirect(resource_create_url)
+    nxt = request.POST.get("next") or ""
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(f"{nxt.split('#')[0]}#ch-{chapter.pk}")
     return redirect("courses:back_course_builder", pk=course.pk)
 
 
@@ -198,20 +202,40 @@ def back_chapter_detail(request, pk):
 @login_required
 @teacher_required
 def back_chapter_edit(request, pk):
+    """
+    Modifier un chapitre : son titre, ses ressources (ajoutées sur place) et,
+    dans le même formulaire, de nouveaux chapitres avec leurs propres ressources.
+    """
+    from .views import (
+        _announce_structure,
+        _course_resource_formset,
+        _posted_new_chapters,
+        _resources_valid,
+        _save_course_chapters,
+        _save_course_resources,
+    )
+
     chapter = _owned_chapter(request, pk)
     course = chapter.course
+    res_formset = _course_resource_formset(request)
     if request.method == "POST":
         title = (request.POST.get("title") or "").strip()
         if not title:
             messages.error(request, "Le titre du chapitre est obligatoire.")
-        else:
-            chapter.title = title[:200]
-            chapter.save(update_fields=["title"])
+        elif _resources_valid(res_formset):
+            with transaction.atomic():
+                chapter.title = title[:200]
+                chapter.save(update_fields=["title"])
+                chapter_map, new_chapters = _save_course_chapters(course, request, res_formset)
+                added = _save_course_resources(course, res_formset, notify=True, chapters=chapter_map)
             messages.success(request, "Chapitre mis à jour.")
-            next_url = request.POST.get("next") or reverse(
-                "courses:back_chapter_detail", args=[chapter.pk]
-            )
-            return redirect(next_url)
+            _announce_structure(request, new_chapters, added)
+            nxt = request.POST.get("next") or ""
+            if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+                return redirect(nxt)
+            return redirect("courses:back_chapter_detail", pk=chapter.pk)
+        else:
+            messages.error(request, "Une ressource est incomplète : corrigez-la ci-dessous.")
     resources = chapter.resources.select_related("course").order_by("order", "id")
     quizzes = chapter.quizzes.order_by("order", "id")
     return render(
@@ -222,6 +246,9 @@ def back_chapter_edit(request, pk):
             "chapter": chapter,
             "resources": resources,
             "quizzes": quizzes,
+            "res_formset": res_formset,
+            "new_chapters": _posted_new_chapters(request) if request.method == "POST" else [],
+            "chapter_count": course.chapters.count(),
             "unread_notifications": _unread_count(request.user),
         },
     )
