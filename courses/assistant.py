@@ -79,7 +79,7 @@ KNOWLEDGE = [
     {
         "keys": ["supprimer mon compte", "suppression", "rgpd", "anonymis"],
         "roles": ALL,
-        "answer": "Paramètres → Mes données → « Supprimer mon compte » : l’administration traite la demande et anonymise le compte.",
+        "answer": "Un compte ne peut pas être supprimé par son titulaire. Seule l’administration peut anonymiser les comptes inactifs (Données personnelles). Vous pouvez télécharger vos données depuis Paramètres → Mes données.",
         "link": ("courses:settings", "Mes données"),
     },
     {

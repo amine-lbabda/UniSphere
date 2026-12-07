@@ -272,7 +272,6 @@ urlpatterns = [
     path("console/absences/", admin_center.absences, name="admin_absences"),
     path("console/enseignants/", admin_center.teachers_overview, name="admin_teachers"),
     path("console/donnees-personnelles/", admin_center.privacy, name="admin_privacy"),
-    path("parametres/suppression-compte/", admin_center.account_deletion_request, name="account_deletion_request"),
     path("console/", admin_views.admin_dashboard, name="admin_dashboard"),
     path("console/utilisateurs/", admin_views.admin_users, name="admin_users"),
     path(

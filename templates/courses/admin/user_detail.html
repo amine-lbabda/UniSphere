@@ -1,4 +1,5 @@
 {% extends "layouts/admin.html" %}
+{% load static %}
 {% block title %}{{ edit_user.get_full_name|default:edit_user.username }} — Console{% endblock %}
 {% block page_title %}Fiche utilisateur{% endblock %}
 {% block page_sub %}#{{ edit_user.pk }} · {{ profile.get_role_display }}{% endblock %}
@@ -54,8 +55,11 @@
     <div class="info-row"><span>Sécurité</span><strong>{% if profile.face_login_enabled %}📷 Face ID activé{% else %}Mot de passe uniquement{% endif %}</strong></div>
     {% if user_groups %}<div class="info-row"><span>Groupe{{ user_groups|length|pluralize }}</span><strong>{% for g in user_groups %}<a href="{% url 'courses:admin_group_detail' g.pk %}" class="chip">{{ g.name }}</a> {% endfor %}</strong></div>{% endif %}
     {% if user_lock %}
-    <div class="info-row"><span>Sécurité</span><strong><span class="badge" style="background:#fee2e2;color:#991b1b;">🔒 Verrouillé jusqu’à {{ user_lock.locked_until|date:"H:i" }}</span>
-      <form method="post" action="{% url 'courses:admin_security' %}" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="unlock"><input type="hidden" name="lock" value="{{ user_lock.pk }}"><button type="submit" class="btn btn-sm btn-ghost">Déverrouiller</button></form></strong></div>
+    <div class="info-row ud-lock-row"><span>Sécurité</span><strong class="ud-lock">
+      <span class="u3d ud-padlock" id="ud-padlock" data-u3d="padlock" data-locked="1" role="img" aria-label="Compte verrouillé"><span class="u3d-fallback" aria-hidden="true">🔒</span></span>
+      <span><span class="badge" style="background:#fee2e2;color:#991b1b;">🔒 Verrouillé jusqu’à {{ user_lock.locked_until|date:"H:i" }}</span><br>
+      <small class="us-muted">{{ user_lock.failures }} mots de passe incorrects{% if user_lock.last_ip %} · IP {{ user_lock.last_ip }}{% endif %}</small><br>
+      <form method="post" action="{% url 'courses:admin_security' %}" data-unlock-with="ud-padlock" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="unlock"><input type="hidden" name="lock" value="{{ user_lock.pk }}"><button type="submit" class="btn btn-sm btn-primary">🔓 Déverrouiller</button></form></span></strong></div>
     {% endif %}
     {% if invitation_pending %}
     <div class="info-row"><span>Activation</span><strong><span class="badge badge-draft">📧 Invitation en attente</span>
@@ -135,4 +139,8 @@
   <a href="{% url 'courses:admin_audit' %}?q={{ edit_user.username }}" class="btn btn-sm btn-ghost" style="margin-top:.5rem;">Tout voir dans le journal →</a>
 </section>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}{{ block.super }}
+<script type="module" src="{% static 'js/3d/padlock.js' %}?v=1"></script>
 {% endblock %}

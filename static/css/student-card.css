@@ -38,6 +38,54 @@
   .sc-qr-wrap { grid-column: 1 / -1; }
 }
 
-/* Avertissement : QR inaccessible depuis un téléphone */
-.sc-help .phone-problem { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: .75rem .9rem; margin-bottom: 1rem; line-height: 1.5; }
-.sc-help .phone-problem code { background: #fff; padding: .1rem .3rem; border-radius: 6px; font-size: .8rem; }
+/* ═══ Carte 3D : recto / verso, épaisseur, hologramme ═══ */
+.sc-stage { display: flex; flex-direction: column; align-items: center; gap: .9rem; width: min(560px, 100%); }
+.sc-flip { --mx: 50%; --my: 50%; --hue: 200deg; width: 100%; aspect-ratio: 1.586; perspective: 1400px; cursor: pointer; outline: none; border-radius: 22px; }
+.sc-flip:focus-visible { box-shadow: 0 0 0 4px rgba(99, 102, 241, .45); }
+.sc-card3d {
+  --rx: 0deg; --ry: 0deg; position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(calc(var(--ry) + var(--flip, 0deg)));
+  transition: transform .7s cubic-bezier(.2, .8, .2, 1);
+}
+.sc-flip.is-flipped .sc-card3d { --flip: 180deg; }
+.sc-flip:not(:hover) .sc-card3d, .sc-flip.is-flipped .sc-card3d { transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
+.sc-face { position: absolute !important; inset: 0; width: 100% !important; aspect-ratio: auto !important; transform: none; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.sc-front { transform: translateZ(3px); }
+.sc-back { transform: rotateY(180deg) translateZ(3px); background: radial-gradient(circle at 85% 90%, #22d3ee55, transparent 45%), linear-gradient(315deg, #1e1b4b 0%, #3730a3 55%, #0e7490 100%); }
+/* épaisseur de la carte (tranche) */
+.sc-edge { position: absolute; inset: 0; border-radius: 22px; background: linear-gradient(135deg, #312e81, #155e75); transform: translateZ(0); box-shadow: 0 30px 60px rgba(30, 27, 75, .35); }
+.sc-edge::before, .sc-edge::after { content: ""; position: absolute; inset: 0; border-radius: 22px; background: inherit; }
+.sc-edge::before { transform: translateZ(1.5px); }
+.sc-edge::after { transform: translateZ(-1.5px); }
+/* film holographique irisé qui suit la souris */
+.sc-holo { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: .35; mix-blend-mode: color-dodge;
+  background: conic-gradient(from var(--hue) at var(--mx) var(--my), #ff008033, #ffd60033, #00ffb333, #00b3ff33, #b300ff33, #ff008033);
+  transition: opacity .3s; }
+.sc-flip:hover .sc-holo { opacity: .6; }
+.sc-hologram { width: 70px; height: 70px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 2rem; color: rgba(255,255,255,.85);
+  background: conic-gradient(from var(--hue), #f0abfc, #93c5fd, #86efac, #fde68a, #f0abfc); box-shadow: inset 0 0 0 3px rgba(255,255,255,.5), 0 0 18px rgba(147, 197, 253, .5);
+  animation: sc-spin 8s linear infinite; }
+.sc-hologram::first-letter { text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+@keyframes sc-spin { to { filter: hue-rotate(360deg); } }
+.sc-body-front { grid-template-columns: auto 1fr auto; }
+.sc-stripe { height: 38px; margin: .2rem -1.5rem .9rem; background: linear-gradient(90deg, #0f172a, #1e293b 40%, #0f172a); }
+.sc-back-body { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 1.2rem; align-items: center; }
+.sc-back .sc-qr svg { width: 150px; height: 150px; }
+.sc-back-info { display: flex; flex-direction: column; gap: .2rem; }
+.sc-back-info strong { font-size: 1.1rem; }
+.sc-back-info small { opacity: .8; }
+.sc-back-info p { font-size: .78rem; opacity: .85; margin: .5rem 0 0; line-height: 1.45; }
+.sc-turn { opacity: .75; }
+.sc-actions { display: flex; gap: .5rem; }
+.sc-flip:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; background: #0f172a; display: grid; place-items: center; cursor: default; }
+.sc-flip:fullscreen .sc-card3d { width: min(92vw, 150vh); height: auto; aspect-ratio: 1.586; }
+.sc-flip:fullscreen .sc-back .sc-qr svg { width: 42vh; height: 42vh; max-width: 40vw; max-height: 40vw; }
+body[data-motion="reduce"] .sc-card3d, body[data-motion="reduce"] .sc-hologram { transition: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { .sc-card3d { transition: none; } .sc-hologram { animation: none; } }
+@media (max-width: 560px) {
+  .sc-flip { aspect-ratio: .75; }
+  .sc-face { display: flex; }
+  .sc-body-front { grid-template-columns: auto 1fr; }
+  .sc-hologram { display: none; }
+  .sc-back-body { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+}

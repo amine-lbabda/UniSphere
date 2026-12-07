@@ -8,7 +8,6 @@ import hashlib
 import logging
 import secrets
 import socket
-import time
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
@@ -77,35 +76,6 @@ def public_base(request):
         if ip:
             host = f"{ip}:{port}" if port else ip
     return f"{request.scheme}://{host}"
-
-
-_REACH_CACHE = {}
-
-
-def phone_access_problem(url):
-    """
-    Explique pourquoi un téléphone ne pourra PAS ouvrir `url` (None si tout va bien).
-    Cas fréquent : le serveur a été lancé avec « runserver » (= 127.0.0.1 seulement).
-    """
-    from urllib.parse import urlsplit
-
-    parts = urlsplit(url)
-    host, port = parts.hostname or "", parts.port or (443 if parts.scheme == "https" else 80)
-    if host in ("localhost", "127.0.0.1"):
-        return "no-lan"
-    if not host.replace(".", "").isdigit():  # nom de domaine (SITE_URL) : on fait confiance
-        return None
-    key = (host, port)
-    cached = _REACH_CACHE.get(key)
-    if cached and time.time() - cached[0] < 15:
-        return cached[1]
-    try:
-        with socket.create_connection((host, port), timeout=0.5):
-            problem = None
-    except OSError:
-        problem = "local-bind"
-    _REACH_CACHE[key] = (time.time(), problem)
-    return problem
 
 
 # ─── Connexions inhabituelles ─────────────────────────────

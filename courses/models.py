@@ -1113,9 +1113,6 @@ class UserPreferences(models.Model):
     admin_invite_by_default = models.BooleanField(
         "Cocher « Envoyer une invitation » à la création d'un compte", default=True
     )
-    admin_notify_deletion = models.BooleanField(
-        "Me notifier des demandes de suppression de compte", default=True
-    )
     admin_notify_lockouts = models.BooleanField(
         "Me notifier des comptes verrouillés", default=True
     )

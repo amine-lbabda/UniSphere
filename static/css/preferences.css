@@ -163,6 +163,3 @@ body.app-body[data-contrast="high"] :focus-visible { outline: 3px solid #ff8800 
 .st-box .ts-levels legend { font-weight: 600; margin-bottom: .35rem; }
 
 /* Paramètres → Mes données : suppression du compte */
-.st-delete { margin-top: 1.25rem; border: 1px solid #fecaca; background: #fff7f7; border-radius: 14px; padding: .75rem 1rem; }
-.st-delete summary { cursor: pointer; font-weight: 700; color: #b91c1c; }
-.st-delete-form { display: grid; gap: .5rem; justify-items: start; }

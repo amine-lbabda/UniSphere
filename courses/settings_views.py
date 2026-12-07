@@ -22,7 +22,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
 from . import security
-from .models import AccountDeletionRequest, LoginAlert, LoginHistory, StudyPair, UserActivity, UserPreferences, UserProfile
+from .models import LoginAlert, LoginHistory, StudyPair, UserActivity, UserPreferences, UserProfile
 from .roles import get_profile, user_is_admin
 
 
@@ -180,7 +180,6 @@ def settings_page(request):
                 per_page = 12
             prefs.admin_users_per_page = per_page if per_page in UserPreferences.PER_PAGE_CHOICES else 12
             prefs.admin_invite_by_default = request.POST.get("admin_invite_by_default") == "on"
-            prefs.admin_notify_deletion = request.POST.get("admin_notify_deletion") == "on"
             prefs.admin_notify_lockouts = request.POST.get("admin_notify_lockouts") == "on"
             prefs.save()
             messages.success(request, "Préférences d’administration enregistrées 🛠️")
@@ -272,7 +271,6 @@ def settings_page(request):
             "is_admin": is_admin,
             "admin": _admin_context(user) if is_admin else None,
             "per_page_choices": UserPreferences.PER_PAGE_CHOICES,
-            "deletion_request": AccountDeletionRequest.objects.filter(user=user).first(),
             "teaching": _teaching_context(user) if is_teacher else None,
             "autoclose_choices": UserPreferences.AUTOCLOSE_CHOICES,
             "today": timezone.localdate(),
@@ -291,7 +289,6 @@ def _admin_context(user):
     return {
         "users": User.objects.count(),
         "invitations": User.objects.filter(last_login__isnull=True, password__startswith="!").count(),
-        "deletions": AccountDeletionRequest.objects.filter(status=AccountDeletionRequest.Status.PENDING).count(),
         "locked": AccountLock.objects.filter(locked_until__gt=timezone.now()).count(),
         "actions_30": mine.filter(created_at__gte=since).count(),
         "actions": mine.count(),

@@ -78,7 +78,6 @@ def _card_payload(request, user):
         "qr": security.qr_svg(url, scale=5),
         "url": url,
         "validity": CARD_VALIDITY,
-        "phone_problem": security.phone_access_problem(url),
     }
 
 
