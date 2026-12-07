@@ -6,9 +6,10 @@
 
 {% block content %}
 <link rel="stylesheet" href="{% static 'css/ai-studio.css' %}">
+<link rel="stylesheet" href="{% static 'css/ai-3d.css' %}?v=2">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
 
-<div class="ait" data-ait>
+<div class="ait ai3d" data-ait>
   <aside class="ait-side" aria-label="Mes conversations">
     <a class="ait-new" href="{% url 'courses:ai_tutor' %}">{% icon "plus" %}<span>Nouvelle question</span></a>
     {% if conversations %}
@@ -30,7 +31,7 @@
   <section class="ait-main" aria-label="Conversation">
     <header class="ait-head">
       <div class="ait-head-id">
-        <span class="ait-orb" aria-hidden="true">{% icon "sparkle" %}</span>
+        <span class="ai3d-orb is-small" aria-hidden="true"><span class="ai3d-core"></span><i></i><i></i><i></i></span>
         <div>
           <h2>{% if conversation %}{{ conversation.title }}{% else %}Que voulez-vous comprendre aujourd’hui ?{% endif %}</h2>
           <p>{% if conversation.course %}Module {{ conversation.course.code }} — {{ conversation.course.title }}{% elif conversation %}Question libre{% else %}Expliquez une notion, faites résoudre un exercice pas à pas, ou demandez seulement des indices.{% endif %}</p>
@@ -51,14 +52,24 @@
       {% if thread %}
         {% include "courses/ai/_messages.html" %}
       {% else %}
-      <div class="ait-welcome" data-ait-welcome>
-        <p class="ait-welcome-title">Exemples</p>
-        <div class="ait-examples">
-          <button type="button" data-ait-example="Explique-moi la différence entre une pile et une file, avec un exemple en Python.">{% icon "book" %}<span>Différence pile / file, avec un exemple</span></button>
-          <button type="button" data-ait-example="Résous pas à pas : calculer la dérivée de f(x) = x² · ln(x)." data-ait-mode="solve">{% icon "exercise" %}<span>Dérivée de x² · ln(x), pas à pas</span></button>
-          <button type="button" data-ait-example="Je bloque sur l’exercice 2 de ma série : donne-moi seulement des indices." data-ait-mode="hint">{% icon "idea" %}<span>Des indices sur l’exercice 2 de ma série</span></button>
+      <div class="ait-welcome ai3d-welcome" data-ait-welcome>
+        <div class="ai3d-hero">
+          <div class="ai3d-orb" aria-hidden="true"><span class="ai3d-core"></span><i></i><i></i><i></i></div>
+          <p class="ai3d-hero-text">Votre tuteur lit vos <strong>captures</strong>, vos <strong>PDF de série</strong> et vos questions, puis répond selon le mode choisi.</p>
         </div>
-        <p class="ait-welcome-tip">{% icon "attach" %}Astuce : collez une capture d’écran (<kbd>Ctrl</kbd>+<kbd>V</kbd>) ou glissez un PDF dans la zone de saisie.</p>
+
+        <ol class="ai3d-steps" aria-label="Comment ça marche">
+          <li data-tilt><span class="ai3d-step-num">1</span>{% icon "edit" %}<strong>Écrivez</strong><small>votre question, même courte</small></li>
+          <li data-tilt><span class="ai3d-step-num">2</span>{% icon "attach" %}<strong>Joignez</strong><small>une capture (<kbd>Ctrl</kbd>+<kbd>V</kbd>) ou un PDF</small></li>
+          <li data-tilt><span class="ai3d-step-num">3</span>{% icon "sparkle" %}<strong>Choisissez le mode</strong><small>expliquer, résoudre ou indices</small></li>
+        </ol>
+
+        <p class="ait-welcome-title">Essayez par exemple</p>
+        <div class="ait-examples ai3d-examples">
+          <button type="button" data-tilt data-ait-example="Explique-moi la différence entre une pile et une file, avec un exemple en Python."><span class="ai3d-ex-ico is-explain">{% icon "book" %}</span><span><b>Expliquer</b>Différence pile / file, avec un exemple</span></button>
+          <button type="button" data-tilt data-ait-example="Résous pas à pas : calculer la dérivée de f(x) = x² · ln(x)." data-ait-mode="solve"><span class="ai3d-ex-ico is-solve">{% icon "exercise" %}</span><span><b>Résoudre</b>Dérivée de x² · ln(x), pas à pas</span></button>
+          <button type="button" data-tilt data-ait-example="Je bloque sur l’exercice 2 de ma série : donne-moi seulement des indices." data-ait-mode="hint"><span class="ai3d-ex-ico is-hint">{% icon "idea" %}</span><span><b>Indices</b>Exercice 2 de ma série, sans la solution</span></button>
+        </div>
       </div>
       {% endif %}
     </div>
@@ -69,9 +80,9 @@
       <div class="ait-options">
         <div class="ait-modes" role="radiogroup" aria-label="Mode de réponse">
           {% for value, label in modes %}
-          <label class="ait-mode">
+          <label class="ait-mode ai3d-mode is-{{ value }}" title="{% if value == 'explain' %}Comprendre une notion, avec des exemples{% elif value == 'solve' %}Toutes les étapes de la solution, justifiées{% else %}Des pistes progressives, sans donner la réponse{% endif %}">
             <input type="radio" name="mode" value="{{ value }}"{% if conversation %}{% if conversation.mode == value %} checked{% endif %}{% elif forloop.first %} checked{% endif %}>
-            <span>{{ label }}</span>
+            <span>{% if value == "explain" %}{% icon "book" %}{% elif value == "solve" %}{% icon "exercise" %}{% else %}{% icon "idea" %}{% endif %}{{ label }}</span>
           </label>
           {% endfor %}
         </div>
@@ -110,5 +121,6 @@
 
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
-<script defer src="{% static 'js/ai-tutor.js' %}"></script>
+<script defer src="{% static 'js/ai-tutor.js' %}?v=2"></script>
+<script defer src="{% static 'js/ai-3d.js' %}?v=1"></script>
 {% endblock %}

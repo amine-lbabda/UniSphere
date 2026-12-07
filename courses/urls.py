@@ -74,6 +74,7 @@ urlpatterns = [
     path("messages/enseignant/<int:teacher_pk>/", messaging.messages_with_teacher, name="messages_with_teacher"),
     path("messages/enseignant/<int:teacher_pk>/envoyer/", messaging.messages_start, name="messages_start"),
     path("messages/piece/<int:pk>/", messaging.message_attachment, name="message_attachment"),
+    path("messages/email/<int:other_pk>/", messaging.messages_email, name="messages_email"),
     # Étudiant
     path("etudiant/", views.student_dashboard, name="student_dashboard"),
     path("etudiant/dashboard/", views.student_charts, name="student_charts"),

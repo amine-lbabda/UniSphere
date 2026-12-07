@@ -3,8 +3,8 @@
 {% block title %}Messages — UniSphere{% endblock %}
 {% block page_title %}Messages{% endblock %}
 {% block page_sub %}{% if role == "student" %}Échangez avec vos enseignants{% else %}Les questions de vos étudiants{% endif %}{% if unread_total %} · {{ unread_total }} non lu{{ unread_total|pluralize }}{% endif %}{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/messaging.css' %}">{% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'js/messaging.js' %}" defer></script>{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/messaging.css' %}"><link rel="stylesheet" href="{% static 'css/messaging-fx.css' %}?v=2">{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'js/messaging.js' %}" defer></script><script src="{% static 'js/messaging-fx.js' %}?v=2" defer></script><script type="module" src="{% static 'js/3d/avatar.js' %}?v=2"></script>{% endblock %}
 
 {% block content %}
 <div class="ms-app{% if other %} has-thread{% endif %}" data-ms-app{% if poll_url %} data-poll-url="{{ poll_url }}" data-last-id="{{ last_id }}"{% endif %}>
@@ -28,7 +28,7 @@
       {% for r in rows %}
       <li data-ms-name="{{ r.person.name|lower }}">
         <a class="ms-conv{% if conv and r.conv.pk == conv.pk %} is-active{% endif %}{% if r.unread %} is-unread{% endif %}" href="{{ r.url }}"{% if conv and r.conv.pk == conv.pk %} aria-current="page"{% endif %}>
-          <span class="ms-avatar" aria-hidden="true">{% if r.person.photo_url %}<img src="{{ r.person.photo_url }}" alt="">{% else %}{{ r.person.initials }}{% endif %}</span>
+          <span class="ms-avatar" data-role="{{ r.person.role }}" aria-hidden="true">{% if r.person.photo_url %}<img src="{{ r.person.photo_url }}" alt="">{% else %}{{ r.person.initials }}{% endif %}</span>
           <span class="ms-conv-main">
             <span class="ms-conv-top"><strong>{{ r.person.name }}</strong>{% if r.last %}<time datetime="{{ r.last.created_at|date:'c' }}">{{ r.last.created_at|date:"j M" }}</time>{% endif %}</span>
             <span class="ms-conv-preview">{% if r.mine_last %}Vous : {% endif %}{{ r.preview|truncatechars:60|default:"Nouvelle conversation" }}</span>
@@ -76,7 +76,7 @@
     {% if other %}
     <header class="ms-thread-head">
       <a class="ms-back" href="{% url 'courses:messages_inbox' %}?liste" aria-label="Retour aux discussions">{% icon "chevron-left" %}</a>
-      <span class="ms-avatar" aria-hidden="true">{% if panel.person.photo_url %}<img src="{{ panel.person.photo_url }}" alt="">{% else %}{{ panel.person.initials }}{% endif %}</span>
+      <span class="ms-avatar" data-role="{{ panel.person.role }}" aria-hidden="true">{% if panel.person.photo_url %}<img src="{{ panel.person.photo_url }}" alt="">{% else %}{{ panel.person.initials }}{% endif %}</span>
       <div class="ms-thread-id">
         <h2>{{ panel.person.name }}</h2>
         <p>{{ panel.role_label }}{% if panel.subtitle %} · {{ panel.subtitle }}{% endif %}</p>
@@ -136,11 +136,23 @@
   {% if panel %}
   <aside class="ms-info" id="ms-info" aria-label="Fiche de {{ panel.person.name }}">
     <div class="ms-info-card">
-      <span class="ms-avatar is-big" aria-hidden="true">{% if panel.person.photo_url %}<img src="{{ panel.person.photo_url }}" alt="">{% else %}{{ panel.person.initials }}{% endif %}</span>
+      <div class="ms-medal u3d" data-u3d="avatar" data-role="{{ panel.person.role }}" data-initials="{{ panel.person.initials }}"{% if panel.person.photo_url %} data-photo="{{ panel.person.photo_url }}"{% endif %} role="img" aria-label="Avatar de {{ panel.person.name }}">
+        <div class="u3d-fallback"><span class="ms-avatar is-big" data-role="{{ panel.person.role }}" aria-hidden="true">{% if panel.person.photo_url %}<img src="{{ panel.person.photo_url }}" alt="">{% else %}{{ panel.person.initials }}{% endif %}</span></div>
+      </div>
       <h3>{{ panel.person.name }}</h3>
       <p>{{ panel.role_label }}{% if panel.level_label %} · {{ panel.level_label }}{% endif %}</p>
-      {% if panel.email %}<a class="ms-pill" href="mailto:{{ panel.email }}">{% icon "announcement" %}E-mail</a>{% endif %}
     </div>
+
+    <section class="ms-info-sec ms-mailbox">
+      <h3>E-mail</h3>
+      {% if panel.email %}
+      <p class="ms-mail-addr" title="{{ panel.email }}">{{ panel.email }}</p>
+      <p class="ms-calm">Adresse du compte, reprise de la gestion des utilisateurs.</p>
+      <button type="button" class="ms-mail-btn" data-ms-mail-open>{% icon "send" %}Écrire un e-mail</button>
+      {% else %}
+      <p class="ms-calm">Aucune adresse e-mail dans ce compte : l’administration peut la renseigner dans la gestion des utilisateurs.</p>
+      {% endif %}
+    </section>
 
     <section class="ms-info-sec">
       <h3>{% if role == "student" %}Enseigne{% else %}Suit vos modules{% endif %}</h3>
@@ -171,6 +183,39 @@
       {% endif %}
     </section>
   </aside>
+
+  {% if panel.email %}
+  <dialog class="ms-mail" data-ms-mail aria-labelledby="ms-mail-title">
+    <form method="post" action="{{ panel.email_url }}" data-ms-mail-form>
+      {% csrf_token %}
+      <header class="ms-mail-head">
+        <span class="ms-mail-ico" aria-hidden="true">{% icon "send" %}</span>
+        <div>
+          <h2 id="ms-mail-title">E-mail à {{ panel.person.name }}</h2>
+          <p>À : <strong>{{ panel.email }}</strong></p>
+        </div>
+        <button type="button" class="ms-icon-btn" data-ms-mail-close aria-label="Fermer">{% icon "close" %}</button>
+      </header>
+      {% if not mail_live %}
+      <p class="ms-mail-note">Serveur d’envoi non configuré sur cette installation : l’e-mail sera préparé et affiché dans la console du serveur.</p>
+      {% endif %}
+      <label class="ms-field"><span>Objet</span>
+        <input type="text" name="subject" maxlength="150" required autocomplete="off" placeholder="Ex. Question sur la série 3">
+      </label>
+      <label class="ms-field"><span>Message</span>
+        <textarea name="body" rows="7" maxlength="4000" required placeholder="Bonjour, …"></textarea>
+      </label>
+      {% if my_email %}
+      <label class="ms-check"><input type="checkbox" name="copy" value="1"> M’envoyer une copie ({{ my_email }})</label>
+      {% endif %}
+      <p class="ms-error" data-ms-mail-error role="alert" hidden></p>
+      <footer class="ms-mail-foot">
+        <a class="ms-mail-alt" href="mailto:{{ panel.email }}">Ouvrir dans ma messagerie</a>
+        <button type="submit" class="ms-mail-send" data-ms-mail-send>{% icon "send" %}Envoyer</button>
+      </footer>
+    </form>
+  </dialog>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

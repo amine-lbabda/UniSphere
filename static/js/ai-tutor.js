@@ -119,7 +119,7 @@
   function typing() {
     var el = document.createElement("article");
     el.className = "ait-msg ait-msg--assistant ait-typing";
-    el.innerHTML = '<span class="ait-avatar" aria-hidden="true">✦</span><div class="ait-bubble"><i></i><i></i><i></i><span>Le tuteur réfléchit…</span></div>';
+    el.innerHTML = '<span class="ait-avatar ai3d-orb is-mini is-busy" aria-hidden="true"><span class="ai3d-core"></span><i></i><i></i></span><div class="ait-bubble"><i></i><i></i><i></i><span>Le tuteur réfléchit…</span></div>';
     return el;
   }
   function errorBox(msg) {

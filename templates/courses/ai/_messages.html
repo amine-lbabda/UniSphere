@@ -1,7 +1,11 @@
 {% load unisphere %}
 {% for m in thread %}
 <article class="ait-msg ait-msg--{{ m.role }}{% if m.engine == 'error' %} is-error{% endif %}">
-  <span class="ait-avatar" aria-hidden="true">{% if m.role == "assistant" %}{% icon "sparkle" %}{% else %}{{ request.user.first_name|default:request.user.username|slice:":1"|upper }}{% endif %}</span>
+  {% if m.role == "assistant" %}
+  <span class="ait-avatar ai3d-orb is-mini" aria-hidden="true"><span class="ai3d-core"></span><i></i><i></i></span>
+  {% else %}
+  <span class="ait-avatar ai3d-me" aria-hidden="true">{% if request.user.profile.photo %}<img src="{{ request.user.profile.photo.url }}" alt="">{% else %}{{ request.user.first_name|default:request.user.username|slice:":1"|upper }}{{ request.user.last_name|slice:":1"|upper }}{% endif %}</span>
+  {% endif %}
   <div class="ait-bubble">
     <p class="us-sr">{% if m.role == "assistant" %}Tuteur IA{% else %}Vous{% endif %} :</p>
     {% if m.attachment %}

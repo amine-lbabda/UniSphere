@@ -6,8 +6,10 @@
 
 {% block content %}
 <link rel="stylesheet" href="{% static 'css/ai-studio.css' %}">
+<link rel="stylesheet" href="{% static 'css/ai-3d.css' %}?v=2">
+<div class="ai3d aisd-page">
 
-<header class="aisd-head">
+<header class="aisd-head ai3d-banner is-compact">
   <div>
     <p class="aisd-kicker">{% icon "sparkle" %}{% if summary.engine == "extractive" %}Résumé extractif · phrases de la source{% else %}Généré par IA{% endif %} · {{ summary.get_length_display }} · {{ summary.created_at|date:"j F Y" }}</p>
     <h2>{{ data.title }}</h2>
@@ -26,7 +28,7 @@
   </div>
 </header>
 
-<nav class="aisd-tabs" aria-label="Format d’affichage">
+<nav class="aisd-tabs ai3d-tabs" data-ai3d-tabs aria-label="Format d’affichage">
   {% for value, label in formats %}
   <a href="?vue={{ value }}" class="aisd-tab{% if view == value %} is-active{% endif %}"{% if view == value %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
@@ -75,7 +77,7 @@
   {% if data.overview %}<p class="aisd-lead">{{ data.overview }}</p>{% endif %}
   <div class="aisd-sections">
     {% for sec in data.sections %}
-    <section class="aisd-sec" style="--i: {{ forloop.counter0 }}">
+    <section class="aisd-sec" data-tilt style="--i: {{ forloop.counter0 }}">
       <h3><span>{{ forloop.counter }}</span>{{ sec.title }}</h3>
       <ul>{% for p in sec.points %}<li>{{ p }}</li>{% endfor %}</ul>
     </section>
@@ -103,4 +105,6 @@
 {% endif %}
 
 <p class="aisd-back"><a href="{% url 'courses:ai_summaries' %}">{% icon "chevron-left" %}Tous mes résumés</a>{% if summary.chapter %} · <a href="{% url 'courses:ai_tutor' %}?module={{ summary.course_id }}">Poser une question au tuteur sur ce module</a>{% endif %}</p>
+</div>
+<script defer src="{% static 'js/ai-3d.js' %}?v=1"></script>
 {% endblock %}

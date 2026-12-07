@@ -1,0 +1,328 @@
+/* Atelier IA — couche 3D dynamique (tuteur, résumés, détail d'un résumé).
+   Effets en CSS pur (perspective, preserve-3d) : lisibles, légers, coupés si mouvement réduit. */
+
+.ai3d { --ai3d-glass: color-mix(in srgb, var(--us-surface, #fff) 78%, transparent); }
+
+/* ─── Inclinaison 3D générique (pilotée par ai-3d.js) ─── */
+[data-tilt] {
+  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(var(--tz, 0px));
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transform-style: preserve-3d;
+}
+[data-tilt]:hover { --tz: 6px; }
+
+/* ─── Orbe IA (sphère + anneaux en orbite) ─── */
+.ai3d-orb {
+  --s: 118px;
+  position: relative;
+  flex: none;
+  width: var(--s);
+  height: var(--s);
+  display: grid;
+  place-items: center;
+  perspective: 500px;
+  transform-style: preserve-3d;
+}
+.ai3d-core {
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 32%),
+    radial-gradient(circle at 70% 75%, var(--ai-c), transparent 60%),
+    radial-gradient(circle at 40% 40%, var(--ai-b), var(--ai-a) 70%);
+  box-shadow: 0 18px 40px -14px var(--ai-b), inset -8px -10px 22px rgba(30, 27, 75, 0.35);
+  animation: ai3d-breathe 4.5s ease-in-out infinite;
+}
+.ai3d-orb > i {
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--ai-a) 55%, transparent);
+  border-top-color: var(--ai-c);
+  transform-style: preserve-3d;
+  animation: ai3d-orbit 7s linear infinite;
+}
+.ai3d-orb > i:nth-of-type(1) { --tilt: rotateX(72deg); }
+.ai3d-orb > i:nth-of-type(2) { --tilt: rotateY(70deg); animation-duration: 9s; animation-direction: reverse; border-color: color-mix(in srgb, var(--ai-c) 45%, transparent); border-left-color: var(--ai-a); }
+.ai3d-orb > i:nth-of-type(3) { --tilt: rotateX(60deg) rotateY(45deg); inset: -6%; animation-duration: 12s; border-style: dashed; opacity: 0.6; }
+.ai3d-orb.is-small { --s: 44px; }
+.ai3d-orb.is-mini { --s: 34px; border-radius: 50%; background: none !important; box-shadow: none !important; }
+.ai3d-orb.is-small > i, .ai3d-orb.is-mini > i { border-width: 1.5px; }
+.ai3d-orb.is-mini > i:nth-of-type(n + 3), .ai3d-orb.is-small > i:nth-of-type(3) { display: none; }
+.ai3d-orb.is-busy .ai3d-core { animation-duration: 1.4s; }
+.ai3d-orb.is-busy > i { animation-duration: 2.2s; }
+@keyframes ai3d-orbit { from { transform: var(--tilt) rotateZ(0); } to { transform: var(--tilt) rotateZ(1turn); } }
+@keyframes ai3d-breathe { 50% { transform: scale(1.06); filter: saturate(1.2); } }
+
+/* ════════════════ TUTEUR ════════════════ */
+.ai3d .ait-main { position: relative; isolation: isolate; overflow: hidden; }
+/* Sol en perspective + halo, discrets derrière la conversation */
+.ai3d .ait-main::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -20%;
+  right: -20%;
+  bottom: -10%;
+  height: 55%;
+  background:
+    linear-gradient(color-mix(in srgb, var(--ai-a) 14%, transparent) 1px, transparent 1px) 0 0 / 46px 46px,
+    linear-gradient(90deg, color-mix(in srgb, var(--ai-a) 14%, transparent) 1px, transparent 1px) 0 0 / 46px 46px;
+  transform: perspective(500px) rotateX(62deg);
+  transform-origin: bottom;
+  mask-image: linear-gradient(to top, #000 10%, transparent 85%);
+  animation: ai3d-floor 18s linear infinite;
+  pointer-events: none;
+}
+.ai3d .ait-main::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -20%;
+  right: -10%;
+  width: 55%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ai-b) 30%, transparent), transparent 65%);
+  filter: blur(30px);
+  animation: ai3d-drift 20s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes ai3d-floor { to { background-position: 0 46px, 0 0; } }
+@keyframes ai3d-drift { to { transform: translate(-30%, 25%) scale(1.15); } }
+.ai3d .ait-head, .ai3d .ait-composer { position: relative; z-index: 1; background: var(--ai3d-glass); backdrop-filter: blur(12px); }
+
+/* Accueil */
+.ai3d-welcome { gap: 1.1rem; padding: 1.2rem 0 0.6rem; }
+.ai3d-hero { display: grid; justify-items: center; gap: 0.9rem; max-width: 520px; }
+.ai3d-hero-text { margin: 0; font-size: 0.95rem; line-height: 1.55; color: var(--us-text-2, #475569); }
+.ai3d-hero-text strong { color: var(--us-ink, #0f172a); }
+.ai3d-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; width: min(760px, 100%); }
+.ai3d-steps li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 1.1rem 0.8rem 0.9rem;
+  border-radius: 18px;
+  background: var(--ai3d-glass);
+  border: 1px solid var(--us-border, #e2e8f0);
+  box-shadow: 0 14px 30px -24px var(--ai-a);
+  text-align: center;
+}
+.ai3d-steps li > .us-ico { width: 24px; height: 24px; color: var(--ai-a); transform: translateZ(22px); }
+.ai3d-steps strong { font-size: 0.88rem; color: var(--us-ink, #0f172a); transform: translateZ(14px); }
+.ai3d-steps small { font-size: 0.74rem; color: var(--us-muted, #64748b); }
+.ai3d-step-num {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  translate: -50% 0;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ai-grad);
+  color: #fff;
+  font: 700 0.72rem/1 var(--us-font, system-ui);
+  box-shadow: 0 6px 12px -6px var(--ai-b);
+}
+.ai3d-steps kbd, .ai3d-hero kbd { padding: 0 0.3rem; border-radius: 4px; border: 1px solid var(--us-border, #e2e8f0); font-size: 0.7rem; }
+
+.ai3d-examples button { align-items: center; gap: 0.7rem; text-align: left; background: var(--ai3d-glass); }
+.ai3d-examples button > span:last-child { display: grid; gap: 0.1rem; font-size: 0.82rem; }
+.ai3d-examples b { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ai-a); }
+.ai3d-ex-ico { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: #fff; transform: translateZ(18px) rotate(-6deg); box-shadow: 0 8px 16px -10px currentColor; }
+.ai3d-ex-ico .us-ico { width: 18px !important; height: 18px !important; color: #fff !important; }
+.ai3d-ex-ico.is-explain { background: linear-gradient(135deg, #6d5dfc, #0ea5e9); }
+.ai3d-ex-ico.is-solve { background: linear-gradient(135deg, #a855f7, #ec4899); }
+.ai3d-ex-ico.is-hint { background: linear-gradient(135deg, #f59e0b, #ef4444); }
+
+/* Modes : pastilles avec icône, couleur propre au mode */
+.ai3d-mode span { display: inline-flex !important; align-items: center; gap: 0.35rem; }
+.ai3d-mode .us-ico { width: 14px; height: 14px; }
+.ai3d-mode.is-explain { --m: #6d5dfc; }
+.ai3d-mode.is-solve { --m: #c026d3; }
+.ai3d-mode.is-hint { --m: #d97706; }
+.ai3d-mode input:checked + span { color: #fff !important; background: var(--m) !important; box-shadow: 0 6px 14px -6px var(--m) !important; transform: translateY(-1px); }
+.ai3d-mode span { transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease; }
+
+/* Messages : entrée en profondeur, bulle IA en verre à liseré dégradé */
+.ai3d .ait-msg { animation: ai3d-msg-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.ai3d .ait-msg--user { animation-name: ai3d-msg-in-r; }
+@keyframes ai3d-msg-in { from { opacity: 0; transform: perspective(800px) translate3d(-14px, 14px, -50px) rotateY(12deg); } to { opacity: 1; transform: none; } }
+@keyframes ai3d-msg-in-r { from { opacity: 0; transform: perspective(800px) translate3d(14px, 14px, -50px) rotateY(-12deg); } to { opacity: 1; transform: none; } }
+.ai3d .ait-msg--assistant .ait-bubble {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--us-surface, #fff), var(--us-surface, #fff)) padding-box,
+    linear-gradient(135deg, color-mix(in srgb, var(--ai-a) 55%, transparent), color-mix(in srgb, var(--ai-c) 35%, transparent), var(--us-border, #e2e8f0) 60%) border-box;
+  box-shadow: 0 18px 34px -26px var(--ai-a);
+}
+.ai3d-me { overflow: hidden; border-radius: 50% !important; background: linear-gradient(140deg, #22d3ee, #0e7490) !important; color: #fff !important; font-size: 0.7rem !important; }
+.ai3d-me img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Saisie : halo dégradé au focus */
+.ai3d .ait-box { transition: border-color 0.2s ease, box-shadow 0.25s ease; }
+.ai3d .ait-box:focus-within { border-color: transparent; box-shadow: 0 0 0 2px var(--ai-a), 0 0 0 6px color-mix(in srgb, var(--ai-b) 16%, transparent), 0 18px 36px -24px var(--ai-b); }
+.ai3d .ait-send { background: var(--ai-grad); box-shadow: 0 10px 20px -10px var(--ai-b); }
+
+/* ════════════════ RÉSUMÉS ════════════════ */
+.ai3d-banner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  align-items: center;
+  gap: 1.2rem;
+  margin-bottom: 1rem;
+  padding: 1.3rem 1.5rem;
+  border-radius: 22px;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--us-surface, #fff);
+  border: 1px solid var(--us-border, #e2e8f0);
+  box-shadow: 0 24px 48px -36px var(--ai-a);
+}
+.ai3d-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(60% 90% at 100% 0%, color-mix(in srgb, var(--ai-b) 22%, transparent), transparent 70%),
+    radial-gradient(50% 80% at 0% 100%, color-mix(in srgb, var(--ai-a) 14%, transparent), transparent 70%);
+}
+.ai3d-kicker { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; font: 700 0.7rem/1 var(--us-font, system-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ai-a); }
+.ai3d-kicker .us-ico { width: 14px; height: 14px; }
+.ai3d-banner h2 { margin: 0.45rem 0 0.35rem; font: 600 1.35rem/1.25 var(--us-font-display, Georgia, serif); color: var(--us-ink, #0f172a); }
+.ai3d-banner-text > p:not(.ai3d-kicker) { margin: 0; font-size: 0.88rem; color: var(--us-text-2, #475569); }
+
+.ai3d-track { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.9rem 0 0; padding: 0; }
+.ai3d-track li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.8rem 0.35rem 0.35rem;
+  border-radius: 99px;
+  background: var(--us-surface-2, #f8fafc);
+  border: 1px solid var(--us-border, #e2e8f0);
+  font: 600 0.78rem/1 var(--us-font, system-ui);
+  color: var(--us-muted, #64748b);
+  transition: background 0.25s ease, color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+}
+.ai3d-track li span { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--us-border, #e2e8f0); color: var(--us-text-2, #475569); font-size: 0.7rem; transition: inherit; }
+.ai3d-track li.is-active { color: var(--us-ink, #0f172a); border-color: color-mix(in srgb, var(--ai-a) 45%, transparent); box-shadow: 0 8px 18px -12px var(--ai-a); transform: translateY(-1px); }
+.ai3d-track li.is-active span, .ai3d-track li.is-done span { background: var(--ai-grad); color: #fff; }
+.ai3d-track li.is-done { color: var(--us-text-2, #475569); }
+.ai3d-track li.is-done span { font-size: 0; }
+.ai3d-track li.is-done span::before { content: "✓"; font-size: 0.72rem; }
+
+/* Pile de feuilles en 3D */
+.ai3d-stack { position: relative; height: 160px; margin-right: 28px; perspective: 700px; transform-style: preserve-3d; }
+.ai3d-sheet {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 104px;
+  height: 132px;
+  margin: -66px 0 0 -52px;
+  border-radius: 10px;
+  background: var(--us-surface, #fff);
+  border: 1px solid var(--us-border, #e2e8f0);
+  box-shadow: 0 18px 30px -18px rgba(30, 27, 75, 0.45);
+  transform-style: preserve-3d;
+  animation: ai3d-float 6s ease-in-out infinite;
+}
+.ai3d-sheet.is-back { transform: rotateY(-24deg) rotateZ(-12deg) translate3d(-34px, 6px, -60px); background: color-mix(in srgb, var(--ai-c) 22%, var(--us-surface, #fff)); animation-delay: -2s; }
+.ai3d-sheet.is-mid { transform: rotateY(-24deg) rotateZ(-4deg) translate3d(-14px, 2px, -30px); background: color-mix(in srgb, var(--ai-b) 18%, var(--us-surface, #fff)); animation-delay: -1s; }
+.ai3d-sheet.is-front { display: grid; align-content: start; gap: 7px; padding: 14px 12px; transform: rotateY(-24deg) rotateZ(6deg) translate3d(10px, 0, 0); }
+.ai3d-sheet b { height: 9px; width: 70%; border-radius: 4px; background: var(--ai-grad); }
+.ai3d-sheet i { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ai-a) 22%, var(--us-border, #e2e8f0)); }
+.ai3d-sheet i.is-short { width: 62%; }
+.ai3d-spark { position: absolute; right: 18px; top: 10px; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--ai-b) 45%, var(--ai-a)); box-shadow: 0 0 24px var(--ai-b); transform: translateZ(60px); animation: ai3d-breathe 3s ease-in-out infinite; }
+@keyframes ai3d-float { 50% { translate: 0 -7px; } }
+
+/* Étapes du formulaire : l'étape en cours ressort */
+.ai3d .ais-step, .ai3d .ais-submit { transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease; }
+.ai3d .ais-step.is-current { border-color: color-mix(in srgb, var(--ai-a) 40%, var(--us-border, #e2e8f0)); box-shadow: 0 22px 44px -34px var(--ai-a); }
+.ai3d .ais-step.is-current .ais-num { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ai-a) 18%, transparent); }
+
+/* Cartes de source et de format : soulevées quand choisies */
+.ai3d .ais-source-card, .ai3d .ais-format-card { position: relative; }
+.ai3d .ais-source input:checked + .ais-source-card,
+.ai3d .ais-format input:checked + .ais-format-card { --tz: 10px; box-shadow: 0 22px 36px -24px var(--ai-a); }
+.ai3d .ais-source input:checked + .ais-source-card::after,
+.ai3d .ais-format input:checked + .ais-format-card::after {
+  content: "✓";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ai-grad);
+  color: #fff;
+  font: 700 0.72rem/1 var(--us-font, system-ui);
+  box-shadow: 0 6px 12px -6px var(--ai-b);
+  animation: ai3d-pop 0.25s ease;
+}
+.ai3d .ais-format-art { transform: translateZ(20px); transition: transform 0.25s ease; }
+.ai3d .ais-format-art svg path, .ai3d .ais-format-art svg rect { stroke-dasharray: 220; stroke-dashoffset: 0; }
+.ai3d .ais-format:hover .ais-format-art svg path,
+.ai3d .ais-format input:checked + .ais-format-card .ais-format-art svg path { animation: ai3d-draw 0.9s ease both; }
+.ai3d .ais-format input:checked + .ais-format-card .ais-format-art { transform: translateZ(28px) scale(1.04); }
+@keyframes ai3d-draw { from { stroke-dashoffset: 220; } to { stroke-dashoffset: 0; } }
+@keyframes ai3d-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.ai3d .ais-go { position: relative; overflow: hidden; background: var(--ai-grad); box-shadow: 0 16px 30px -16px var(--ai-b); }
+.ai3d .ais-go::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.4) 50%, transparent 65%); transform: translateX(-120%); animation: ai3d-sheen 3.6s ease-in-out infinite; }
+@keyframes ai3d-sheen { 60%, 100% { transform: translateX(120%); } }
+
+.ai3d .ais-item { position: relative; overflow: hidden; }
+.ai3d .ais-item::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ai-grad); }
+.ai3d .ais-item:hover { box-shadow: 0 18px 30px -22px var(--ai-a); }
+.ai3d .ais-veil-card .ai3d-orb { margin: 0 auto 0.6rem; --s: 96px; }
+
+/* ════════════════ DÉTAIL D'UN RÉSUMÉ ════════════════ */
+.ai3d-banner.is-compact { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
+.ai3d-tabs { position: relative; }
+.ai3d-tabs::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 3px;
+  height: calc(100% - 6px);
+  width: var(--w, 0);
+  transform: translateX(var(--x, 0));
+  border-radius: 999px;
+  background: var(--ai-grad);
+  box-shadow: 0 8px 18px -10px var(--ai-b);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.3s ease;
+  z-index: 0;
+}
+.ai3d-tabs.is-ready .aisd-tab { position: relative; z-index: 1; background: transparent !important; box-shadow: none !important; }
+.ai3d-tabs.is-ready .aisd-tab.is-active { color: #fff !important; }
+.ai3d .aisd-sec { animation: ai3d-rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 60ms); }
+.ai3d .aisd-sec h3 span { box-shadow: 0 6px 12px -6px var(--ai-b); transform: translateZ(16px); }
+@keyframes ai3d-rise { from { opacity: 0; transform: perspective(800px) translateY(18px) rotateX(14deg); } to { opacity: 1; transform: none; } }
+
+/* ─── Responsive ─── */
+@media (max-width: 760px) {
+  .ai3d-banner { grid-template-columns: 1fr; }
+  .ai3d-stack { display: none; }
+  .ai3d-steps { grid-template-columns: 1fr; gap: 1rem; }
+  .ai3d-orb { --s: 92px; }
+}
+
+/* ─── Mouvement réduit ─── */
+@media (prefers-reduced-motion: reduce) {
+  .ai3d *, .ai3d *::before, .ai3d *::after { animation: none !important; }
+  [data-tilt] { transform: none !important; transition: none; }
+  .ai3d-tabs::after { transition: none; }
+}
+[data-motion="reduce"] .ai3d *, [data-motion="reduce"] .ai3d *::before, [data-motion="reduce"] .ai3d *::after { animation: none !important; }
+[data-motion="reduce"] [data-tilt] { transform: none !important; }

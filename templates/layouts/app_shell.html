@@ -19,6 +19,7 @@
   {# Coquille et composants UniSphere : chargés en dernier, classes préfixées us- #}
   <link rel="stylesheet" href="{% static 'css/shell.css' %}">
   <link rel="stylesheet" href="{% static 'css/components.css' %}">
+  <link rel="stylesheet" href="{% static 'css/ambient.css' %}?v=1">
   <script>
     /* Appliqué avant l'affichage pour éviter un saut de mise en page */
     try { if (localStorage.getItem("unisphere.sidebar") === "collapsed" && window.matchMedia("(min-width: 961px)").matches) document.documentElement.classList.add("us-collapsed"); } catch (e) {}
@@ -56,6 +57,7 @@
         </div>
         <div class="us-actions">
           {% block top_actions %}{% endblock %}
+          <div class="amb" data-ambient></div>
           <button type="button" class="us-icon-btn" id="theme-toggle" aria-pressed="false" title="Mode nuit">
             {% icon "moon" %}<span class="us-sr">Mode nuit</span>
           </button>
@@ -110,6 +112,7 @@
   <script src="{% static 'js/main.js' %}"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="{% static 'js/shell.js' %}"></script>
+  <script src="{% static 'js/ambient.js' %}?v=1" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

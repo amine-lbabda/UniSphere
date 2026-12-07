@@ -1,7 +1,8 @@
 {% load unisphere %}
 {# Une bulle de la messagerie — m décoré par messaging._decorate (mine, seen, day_label, file_url) #}
 {% if m.day_label %}<li class="ms-day" role="separator"><span>{{ m.day_label }}</span></li>{% endif %}
-<li class="ms-msg{% if m.mine %} is-mine{% endif %}" data-kind="{{ m.kind }}" data-id="{{ m.pk }}" data-at="{{ m.created_at|date:'c' }}">
+<li class="ms-msg{% if m.mine %} is-mine{% endif %}{% if m.run_start %} is-run-start{% endif %}" data-kind="{{ m.kind }}" data-id="{{ m.pk }}" data-at="{{ m.created_at|date:'c' }}">
+  {% if m.person %}<span class="ms-msg-avatar" data-role="{{ m.person.role }}" title="{{ m.person.name }}" aria-hidden="true">{% if m.run_start %}{% if m.person.photo_url %}<img src="{{ m.person.photo_url }}" alt="" loading="lazy">{% else %}{{ m.person.initials }}{% endif %}{% endif %}</span>{% endif %}
   <div class="ms-bubble">
     {% if m.kind == "voice" %}
       <div class="ms-voice" data-voice>

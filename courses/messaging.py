@@ -11,9 +11,12 @@ Règles :
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages as flash
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
+from django.core.mail import EmailMultiAlternatives
 from django.db.models import Count, F, Q
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -91,7 +94,10 @@ def _person(u):
         "pk": u.pk,
         "name": u.get_full_name() or u.username,
         "initials": _initials(u),
-        "photo_url": getattr(profile, "photo_url", "") if profile else "",
+        # Photo choisie à l'inscription (gestion des utilisateurs) ; sinon initiales
+        # aux couleurs du rôle, comme le médaillon du profil.
+        "photo_url": (getattr(profile, "photo_url", "") or "") if profile else "",
+        "role": getattr(profile, "role", "") if profile else "",
     }
 
 
@@ -110,11 +116,18 @@ def _day_label(dt):
 def _decorate(msgs, me, other_last_read, prev=None):
     """Ajoute séparateurs de jour, côté (moi / l’autre) et accusé de lecture réel."""
     prev_day = timezone.localtime(prev.created_at).date() if prev else None
+    prev_sender = prev.sender_id if prev else None
+    people = {}
     out = []
     for m in msgs:
         day = timezone.localtime(m.created_at).date()
         m.day_label = _day_label(m.created_at) if day != prev_day else ""
-        prev_day = day
+        # Avatar au début de chaque suite de messages d'une même personne
+        m.run_start = bool(m.day_label) or m.sender_id != prev_sender
+        prev_day, prev_sender = day, m.sender_id
+        if m.sender_id not in people:
+            people[m.sender_id] = _person(m.sender)
+        m.person = people[m.sender_id]
         m.mine = m.sender_id == me.pk
         m.seen = bool(m.mine and other_last_read and other_last_read >= m.created_at)
         m.file_url = reverse("courses:message_attachment", args=[m.pk]) if m.attachment else ""
@@ -158,7 +171,14 @@ def _conversation_rows(user, role):
 def _counterpart_panel(user, role, other, coats=None):
     """Panneau de droite : uniquement des données réelles du contact."""
     profile = getattr(other, "profile", None)
-    panel = {"person": _person(other), "email": other.email, "role_label": profile.get_role_display() if profile else ""}
+    panel = {
+        "person": _person(other),
+        # Lu à chaque affichage dans le compte (gestion des utilisateurs) :
+        # une adresse modifiée par l'admin est reprise immédiatement.
+        "email": (other.email or "").strip(),
+        "email_url": reverse("courses:messages_email", args=[other.pk]),
+        "role_label": profile.get_role_display() if profile else "",
+    }
     if role == "student":
         coat = (coats or {}).get(other.pk)
         panel["modules"] = [m["course"] for m in coat["modules"]] if coat else []
@@ -250,7 +270,7 @@ def _render_app(request, role, rows, conv, other, coats=None):
     thread, shared, can_send = [], [], False
     panel = _counterpart_panel(user, role, other, coats) if other else None
     if conv:
-        msgs = list(conv.messages.select_related("sender"))
+        msgs = list(conv.messages.select_related("sender", "sender__profile"))
         thread = _decorate(msgs, user, conv.last_read_for(other))
         shared = [m for m in reversed(thread) if m.attachment][:8]
         can_send = role == "teacher" or (coats is not None and conv.teacher_id in coats)
@@ -287,6 +307,8 @@ def _render_app(request, role, rows, conv, other, coats=None):
         "accept": ACCEPT_ATTR,
         "max_mb": MAX_ATTACHMENT_BYTES // (1024 * 1024),
         "unread_total": sum(r["unread"] for r in rows),
+        "mail_live": mail_is_live(),
+        "my_email": (user.email or "").strip(),
     })
 
 
@@ -389,7 +411,7 @@ def messages_poll(request, pk):
     except ValueError:
         after = 0
     prev = conv.messages.filter(pk=after).first() if after else None
-    new = list(conv.messages.filter(pk__gt=after).select_related("sender"))
+    new = list(conv.messages.filter(pk__gt=after).select_related("sender", "sender__profile"))
     if new:
         conv.mark_read(request.user, timezone.now())
     other_read = conv.last_read_for(conv.other(request.user))
@@ -413,3 +435,93 @@ def message_attachment(request, pk):
         raise Http404("Fichier introuvable")
     inline = msg.kind in (Message.Kind.VOICE, Message.Kind.IMAGE) or msg.extension in ("pdf", "mp4", "mp3", "webm")
     return FileResponse(handle, as_attachment=not inline, filename=msg.attachment_name or "piece-jointe")
+
+
+# ─── E-mail au contact (adresse de la gestion des utilisateurs) ─────────
+MAIL_SUBJECT_MAX = 150
+MAIL_PER_HOUR = 8
+
+
+def mail_is_live():
+    """Vrai si un serveur SMTP est configuré (sinon Django écrit l'e-mail dans la console)."""
+    return settings.EMAIL_BACKEND.endswith("smtp.EmailBackend")
+
+
+def _may_email(user, role, other):
+    if role == "student":
+        return other.pk in student_teacher_coats(user)
+    if role == "teacher":
+        return (
+            Conversation.objects.filter(teacher=user, student=other).exists()
+            or Enrollment.objects.filter(student=other, course__instructor=user).exists()
+        )
+    return False
+
+
+@login_required
+@require_POST
+def messages_email(request, other_pk):
+    """
+    Envoie un e-mail au contact, à l'adresse enregistrée dans son compte
+    (celle que gère la partie Utilisateurs). « Répondre » renvoie vers l'expéditeur.
+    """
+    role, resp = _messaging_role_or_redirect(request)
+    if resp:
+        return resp
+    other = get_object_or_404(get_user_model().objects.select_related("profile"), pk=other_pk)
+
+    def answer(ok, text, status=200, **extra):
+        if _wants_json(request):
+            return JsonResponse({"ok": ok, "message" if ok else "error": text, **extra}, status=status)
+        (flash.success if ok else flash.error)(request, text)
+        conv = Conversation.objects.filter(Q(student=request.user, teacher=other) | Q(student=other, teacher=request.user)).first()
+        if conv:
+            return redirect("courses:messages_thread", pk=conv.pk)
+        return redirect("courses:messages_inbox")
+
+    if other.pk == request.user.pk or not _may_email(request.user, role, other):
+        raise Http404
+    to = (other.email or "").strip()
+    if not to:
+        return answer(False, "Ce compte n’a pas d’adresse e-mail : l’administration doit la renseigner dans la gestion des utilisateurs.", 400)
+    subject = " ".join((request.POST.get("subject") or "").split())[:MAIL_SUBJECT_MAX]
+    body = (request.POST.get("body") or "").strip()[:MAX_BODY_CHARS]
+    if not subject or not body:
+        return answer(False, "Indiquez un objet et un message.", 400)
+
+    key = f"ms-mail:{request.user.pk}"
+    sent = cache.get(key, 0)
+    if sent >= MAIL_PER_HOUR:
+        return answer(False, f"Limite atteinte : {MAIL_PER_HOUR} e-mails par heure. Utilisez la messagerie en attendant.", 429)
+
+    me = request.user
+    name = me.get_full_name() or me.username
+    reply = (me.email or "").strip()
+    link = request.build_absolute_uri(reverse("courses:messages_inbox"))
+    text = (
+        "\n".join([body, "", "—", name + (f" · {reply}" if reply else ""),
+                   f"Envoyé depuis la messagerie UniSphere : {link}", ""])
+    )
+    html = render_to_string("partials/messages/email.html", {
+        "body": body, "sender": name, "sender_email": reply, "recipient": other.get_full_name() or other.username,
+        "subject": subject, "link": link,
+    })
+    msg = EmailMultiAlternatives(
+        subject=f"[UniSphere] {subject}",
+        body=text,
+        to=[to],
+        cc=[reply] if reply and request.POST.get("copy") == "1" else None,
+        reply_to=[reply] if reply else None,
+    )
+    msg.attach_alternative(html, "text/html")
+    try:
+        msg.send()
+    except Exception:
+        import logging
+
+        logging.getLogger("unisphere.mail").exception("Échec d'envoi de l'e-mail de messagerie à %s", to)
+        return answer(False, "Le serveur d’e-mail n’a pas accepté l’envoi. Réessayez plus tard ou utilisez la messagerie.", 502)
+    cache.set(key, sent + 1, 3600)
+    if mail_is_live():
+        return answer(True, f"E-mail envoyé à {to}.", to=to)
+    return answer(True, f"E-mail préparé pour {to} (serveur d’envoi non configuré : il est affiché dans la console du serveur).", to=to, preview=True)

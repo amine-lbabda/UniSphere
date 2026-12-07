@@ -1,0 +1,226 @@
+/* Messagerie — effets visuels : profondeur 3D, aurore animée, envoi « avion en papier »,
+   fiche du contact inclinable, boîte d'e-mail. Tout se coupe avec prefers-reduced-motion. */
+
+/* ─── Fond aurore du fil ─── */
+.ms-thread { position: relative; isolation: isolate; }
+.ms-thread::before,
+.ms-thread::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 0.32;
+  pointer-events: none;
+  animation: msfx-drift 22s ease-in-out infinite alternate;
+}
+.ms-thread::before { top: 8%; left: -8%; background: radial-gradient(circle, var(--ms-accent), transparent 68%); }
+.ms-thread::after { bottom: 4%; right: -10%; background: radial-gradient(circle, #ec4899, transparent 68%); animation-duration: 28s; animation-direction: alternate-reverse; opacity: 0.22; }
+.ms-messages { background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ms-accent) 12%, transparent) 1px, transparent 0) 0 0 / 22px 22px; perspective: 900px; }
+.ms-thread-head, .ms-composer { position: relative; z-index: 1; backdrop-filter: blur(10px); background: color-mix(in srgb, var(--us-surface) 82%, transparent); }
+
+@keyframes msfx-drift {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(18%, 12%) scale(1.15); }
+  100% { transform: translate(-6%, 26%) scale(0.92); }
+}
+
+/* ─── Bulles en profondeur ─── */
+.ms-msg { animation: msfx-in-left 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-style: preserve-3d; }
+.ms-msg.is-mine { animation-name: msfx-in-right; }
+.ms-bubble {
+  transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  will-change: transform;
+}
+.ms-bubble:hover { box-shadow: 0 16px 28px -16px color-mix(in srgb, var(--ms-accent) 60%, rgba(17, 24, 39, 0.5)); }
+.ms-msg.is-mine .ms-bubble {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ms-accent) 22%, #fff), color-mix(in srgb, #ec4899 10%, var(--ms-mine)));
+}
+/* Reflet qui balaie un message qui vient d'arriver */
+.ms-msg.is-fresh .ms-bubble { overflow: hidden; }
+.ms-msg.is-fresh .ms-bubble::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.55) 48%, transparent 66%);
+  transform: translateX(-120%);
+  animation: msfx-sheen 0.9s 0.15s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes msfx-in-left {
+  from { opacity: 0; transform: perspective(800px) translate3d(-18px, 16px, -60px) rotateY(16deg) rotateX(-10deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes msfx-in-right {
+  from { opacity: 0; transform: perspective(800px) translate3d(18px, 16px, -60px) rotateY(-16deg) rotateX(-10deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes msfx-sheen { to { transform: translateX(120%); } }
+
+/* ─── Avatar de l'en-tête : anneau lumineux ─── */
+.ms-thread-head .ms-avatar { overflow: visible; }
+.ms-thread-head .ms-avatar::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--ms-accent), #ec4899, #0ea5e9, var(--ms-accent));
+  animation: msfx-spin 6s linear infinite;
+}
+.ms-thread-head .ms-avatar img { border-radius: 50%; }
+@keyframes msfx-spin { to { transform: rotate(1turn); } }
+
+/* ─── Saisie et envoi ─── */
+.ms-compose-row { transition: border-color 0.2s ease, box-shadow 0.25s ease; }
+.ms-compose-row:focus-within { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ms-accent) 14%, transparent), 0 14px 30px -18px var(--ms-accent); }
+.ms-send { position: relative; background: linear-gradient(135deg, var(--ms-accent), #ec4899); }
+.ms-send.is-launch { animation: msfx-press 0.3s ease; }
+.ms-send.is-launch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--ms-accent);
+  animation: msfx-ring 0.6s ease-out forwards;
+}
+.msfx-plane {
+  position: fixed;
+  z-index: 90;
+  width: 22px;
+  height: 22px;
+  color: var(--ms-accent, #6d5dfc);
+  pointer-events: none;
+  filter: drop-shadow(0 6px 8px rgba(109, 93, 252, 0.45));
+  animation: msfx-fly 0.75s cubic-bezier(0.3, 0.1, 0.2, 1) forwards;
+}
+.msfx-plane svg { width: 100%; height: 100%; }
+@keyframes msfx-press { 40% { transform: scale(0.86); } }
+@keyframes msfx-ring { to { transform: scale(1.9); opacity: 0; } }
+@keyframes msfx-fly {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+  60% { opacity: 1; }
+  100% { transform: translate(-70px, -180px) rotate(-28deg) scale(0.4); opacity: 0; }
+}
+
+/* ─── Fiche du contact inclinable ─── */
+.ms-info-card {
+  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.25s ease;
+  transform-style: preserve-3d;
+}
+.ms-info-card .ms-avatar.is-big { transform: translateZ(40px); animation: msfx-float 5s ease-in-out infinite; }
+.ms-info-card h3 { transform: translateZ(24px); }
+@keyframes msfx-float { 50% { translate: 0 -6px; } }
+
+/* ─── Bloc e-mail ─── */
+.ms-mail-addr { margin: 0 0 0.25rem; font: 600 0.84rem/1.3 var(--us-font); color: var(--us-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-mail-btn, .ms-mail-send {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+  border: 0; border-radius: 99px; cursor: pointer;
+  background: linear-gradient(135deg, var(--ms-accent, var(--us-primary)), #ec4899); color: #fff;
+  font: 600 0.8rem/1 var(--us-font);
+  box-shadow: 0 10px 20px -12px var(--ms-accent, var(--us-primary));
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+.ms-mail-btn { width: 100%; margin-top: 0.7rem; padding: 0.65rem 0.9rem; }
+.ms-mail-btn:hover, .ms-mail-send:hover { transform: translateY(-1px); }
+.ms-mail-btn:focus-visible, .ms-mail-send:focus-visible { outline: 2px solid var(--us-primary); outline-offset: 2px; }
+.ms-mail-btn .us-ico, .ms-mail-send .us-ico { width: 15px; height: 15px; }
+
+.ms-mail {
+  width: min(560px, calc(100vw - 2rem));
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--us-surface);
+  color: var(--us-ink);
+  box-shadow: 0 40px 80px -30px rgba(30, 27, 75, 0.55);
+}
+.ms-mail[open] { animation: msfx-pop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ms-mail::backdrop { background: rgba(15, 18, 32, 0.45); backdrop-filter: blur(4px); }
+.ms-mail form { display: grid; gap: 0.9rem; padding: 1.3rem 1.4rem 1.2rem; }
+.ms-mail-head { display: flex; align-items: center; gap: 0.8rem; }
+.ms-mail-head > div { flex: 1; min-width: 0; }
+.ms-mail-head h2 { margin: 0; font: 600 1.1rem/1.2 var(--us-font-display); }
+.ms-mail-head p { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--us-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-mail-head strong { color: var(--us-ink); }
+.ms-mail-ico { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 14px; background: linear-gradient(135deg, var(--us-primary), #ec4899); color: #fff; transform: rotate(-8deg); }
+.ms-mail-ico .us-ico { width: 20px; height: 20px; }
+.ms-mail-note { margin: 0; padding: 0.6rem 0.8rem; border-radius: 12px; background: color-mix(in srgb, var(--us-warning) 12%, var(--us-surface)); font-size: 0.78rem; color: var(--us-text-2); }
+.ms-field { display: grid; gap: 0.35rem; font: 600 0.78rem/1.2 var(--us-font); color: var(--us-text-2); }
+.ms-field input, .ms-field textarea {
+  width: 100%; padding: 0.65rem 0.8rem; border-radius: 14px; border: 1px solid var(--us-border);
+  background: var(--us-surface-2); color: var(--us-ink); font: 400 0.9rem/1.45 var(--us-font); resize: vertical;
+}
+.ms-field input:focus, .ms-field textarea:focus { outline: none; border-color: var(--us-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--us-primary) 14%, transparent); }
+.ms-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: var(--us-text-2); }
+.ms-mail-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap; }
+.ms-mail-alt { font-size: 0.78rem; color: var(--us-muted); }
+.ms-mail-alt:hover { color: var(--us-primary); }
+.ms-mail-send { padding: 0.7rem 1.2rem; }
+.ms-mail-send:disabled { opacity: 0.6; cursor: default; transform: none; }
+.ms-mail-sent { display: grid; justify-items: center; gap: 0.6rem; padding: 2rem 1.4rem; text-align: center; }
+.ms-mail-sent .ms-mail-ico { width: 64px; height: 64px; border-radius: 20px; animation: msfx-pop 0.4s ease; }
+.ms-mail-sent p { margin: 0; font-size: 0.9rem; color: var(--us-text-2); }
+@keyframes msfx-pop {
+  from { opacity: 0; transform: perspective(900px) rotateX(14deg) translateY(16px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ─── Mode nuit ─── */
+.theme-study .ms-thread-head, .theme-study .ms-composer { background: rgba(21, 24, 39, 0.82); }
+.theme-study .ms-msg.is-mine .ms-bubble { background: linear-gradient(135deg, color-mix(in srgb, var(--ms-accent) 38%, #151827), color-mix(in srgb, #ec4899 18%, #151827)); }
+.theme-study .ms-mail { background: #151827; color: #f8fafc; }
+.theme-study .ms-mail-head strong, .theme-study .ms-mail-addr { color: #f8fafc; }
+.theme-study .ms-field input, .theme-study .ms-field textarea { background: #1f2438; border-color: rgba(148, 163, 184, 0.18); color: #f8fafc; }
+
+/* ─── Mouvement réduit ─── */
+@media (prefers-reduced-motion: reduce) {
+  .ms-thread::before, .ms-thread::after, .ms-thread-head .ms-avatar::before,
+  .ms-msg, .ms-msg.is-fresh .ms-bubble::after, .ms-info-card .ms-avatar.is-big, .ms-mail[open], .msfx-plane, .ms-send.is-launch, .ms-send.is-launch::after { animation: none; }
+  .ms-bubble, .ms-info-card { transform: none !important; transition: none; }
+  .msfx-plane { display: none; }
+}
+[data-motion="reduce"] .ms-thread::before, [data-motion="reduce"] .ms-thread::after,
+[data-motion="reduce"] .ms-thread-head .ms-avatar::before, [data-motion="reduce"] .ms-msg,
+[data-motion="reduce"] .ms-info-card .ms-avatar.is-big { animation: none; }
+[data-motion="reduce"] .msfx-plane { display: none; }
+
+/* ─── Avatars d'inscription dans le fil (photo du compte, sinon initiales aux couleurs du rôle) ─── */
+.ms-msg { align-items: flex-end; gap: 0.5rem; max-width: min(84%, 610px); }
+.ms-msg.is-mine { flex-direction: row-reverse; }
+.ms-msg-avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  font: 700 0.68rem/1 var(--us-font);
+  color: #fff;
+  background: linear-gradient(140deg, var(--av-a, #22d3ee), var(--av-b, #0e7490));
+  box-shadow: 0 6px 14px -8px var(--av-b, #0e7490), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transform: perspective(300px) rotateY(var(--av-turn, 0deg));
+  transition: transform 0.3s ease;
+}
+.ms-msg-avatar:empty { visibility: hidden; box-shadow: none; }
+.ms-msg-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.ms-msg:hover .ms-msg-avatar { --av-turn: 18deg; }
+.ms-msg.is-mine:hover .ms-msg-avatar { --av-turn: -18deg; }
+.ms-msg.is-run-start { margin-top: 0.35rem; }
+[data-role="teacher"].ms-msg-avatar, .ms-avatar[data-role="teacher"] { --av-a: #fbbf24; --av-b: #d97706; }
+[data-role="student"].ms-msg-avatar, .ms-avatar[data-role="student"] { --av-a: #22d3ee; --av-b: #0e7490; }
+.ms-avatar[data-role] { background: linear-gradient(140deg, var(--av-a), var(--av-b)); }
+
+/* Médaillon 3D de la fiche (même rendu que la page Profil) */
+.ms-medal { width: 150px; height: 150px; display: grid; place-items: center; margin: -0.3rem auto 0; transform: translateZ(40px); }
+.ms-medal .u3d-fallback { display: grid; place-items: center; }
+.ms-info-card .ms-medal.u3d-on { cursor: grab; }
+@media (max-width: 760px) { .ms-msg-avatar { width: 26px; height: 26px; font-size: 0.6rem; } }
+@media (prefers-reduced-motion: reduce) { .ms-msg-avatar { transition: none; transform: none !important; } }

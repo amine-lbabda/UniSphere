@@ -71,14 +71,16 @@ def render_markdown(source: str) -> str:
             label = f' data-lang="{escape(lang)}"' if lang else ""
             out.append(f"<pre{label}><code>{escape(chr(10).join(block))}</code></pre>")
             continue
-        if line.strip().startswith("$$"):
+        opener = "$$" if line.strip().startswith("$$") else "\\[" if line.strip().startswith("\\[") else ""
+        if opener:
+            closer = "$$" if opener == "$$" else "\\]"
             flush()
             block = [line]
-            if not (line.strip().endswith("$$") and len(line.strip()) > 2):
+            if not (line.strip().endswith(closer) and len(line.strip()) > 2):
                 i += 1
                 while i < len(lines):
                     block.append(lines[i])
-                    if lines[i].strip().endswith("$$"):
+                    if lines[i].strip().endswith(closer):
                         break
                     i += 1
             i += 1

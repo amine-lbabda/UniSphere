@@ -1318,6 +1318,74 @@ class MessagingTests(BaseFixture):
         self.assertEqual(self.client.get(reverse("courses:messages_inbox")).status_code, 302)
 
 
+class MessagingEmailTests(BaseFixture):
+    """L'e-mail part à l'adresse du compte tenue par la gestion des utilisateurs."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        from .models import Enrollment
+
+        cache.clear()
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.teacher.email = "prof.ancien@esprit.tn"
+        self.teacher.save()
+        self.student_1a.email = "etu@esprit.tn"
+        self.student_1a.save()
+        self.url = reverse("courses:messages_email", args=[self.teacher.pk])
+
+    def post(self, **data):
+        payload = {"subject": "Question TP", "body": "Bonjour, une question."}
+        payload.update(data)
+        return self.client.post(self.url, payload, HTTP_X_REQUESTED_WITH="fetch")
+
+    def test_panel_and_mail_follow_the_user_account(self):
+        from django.core import mail
+
+        self.client.force_login(self.student_1a)
+        page = self.client.get(reverse("courses:messages_with_teacher", args=[self.teacher.pk]))
+        self.assertContains(page, "prof.ancien@esprit.tn")
+        # L'admin change l'adresse dans la gestion des utilisateurs → reprise immédiate
+        self.teacher.email = "prof.nouveau@esprit.tn"
+        self.teacher.save()
+        page = self.client.get(reverse("courses:messages_with_teacher", args=[self.teacher.pk]))
+        self.assertContains(page, "prof.nouveau@esprit.tn")
+        self.assertNotContains(page, "prof.ancien@esprit.tn")
+        resp = self.post(copy="1")
+        self.assertTrue(resp.json()["ok"])
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, ["prof.nouveau@esprit.tn"])
+        self.assertEqual(sent.reply_to, ["etu@esprit.tn"])
+        self.assertEqual(sent.cc, ["etu@esprit.tn"])
+        self.assertIn("Question TP", sent.subject)
+
+    def test_only_own_teachers_and_validation(self):
+        from django.core import mail
+
+        self.client.force_login(self.student_1a)
+        other = self.client.post(reverse("courses:messages_email", args=[self.other_teacher.pk]),
+                                 {"subject": "x", "body": "y"}, HTTP_X_REQUESTED_WITH="fetch")
+        self.assertEqual(other.status_code, 404)
+        self.assertEqual(self.post(subject="").status_code, 400)
+        self.teacher.email = ""
+        self.teacher.save()
+        self.assertEqual(self.post().status_code, 400)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_teacher_can_email_own_student_and_rate_limit(self):
+        from . import messaging
+
+        self.client.force_login(self.teacher)
+        url = reverse("courses:messages_email", args=[self.student_1a.pk])
+        ok = {"subject": "s", "body": "b"}
+        for _ in range(messaging.MAIL_PER_HOUR):
+            self.assertEqual(self.client.post(url, ok, HTTP_X_REQUESTED_WITH="fetch").status_code, 200)
+        self.assertEqual(self.client.post(url, ok, HTTP_X_REQUESTED_WITH="fetch").status_code, 429)
+        self.client.force_login(self.other_teacher)
+        self.assertEqual(self.client.post(url, ok).status_code, 404)  # pas son étudiant
+
+
 # ─── Studio : salle 3D, bibliothèque des modules, chapitres imbriqués, quiz IA ───
 class StudioBooksAndChaptersTests(BaseFixture):
     def setUp(self):
@@ -1659,6 +1727,7 @@ _AI_MEDIA = __import__("tempfile").mkdtemp(prefix="us-ai-tests-")
 
 
 @__import__("django.test", fromlist=["override_settings"]).override_settings(MEDIA_ROOT=_AI_MEDIA)
+@override_settings(OPENAI_API_KEY="")  # jamais d'appel réel, même si .env contient une clé
 class AiStudioTests(BaseFixture):
     """Atelier IA : tuteur (questions, captures, PDF) et résumés (chapitre ou fichier, 4 formats)."""
 

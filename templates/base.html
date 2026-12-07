@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="{% static 'css/main.css' %}">
   <link rel="stylesheet" href="{% static 'css/components.css' %}">
   <link rel="stylesheet" href="{% static 'css/u3d.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'css/ambient.css' %}?v=1">
   {% block extra_css %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -90,6 +91,7 @@
   {% endblock %}
 
   <script src="{% static 'js/main.js' %}"></script>
+  <script src="{% static 'js/ambient.js' %}?v=1" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>
