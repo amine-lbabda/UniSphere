@@ -1,0 +1,21 @@
+{% load unisphere %}
+{# Une section de la barre latérale — section = navigation.build_nav()[i] ; last = dernière section affichée #}
+<p class="us-nav-title">{{ section.title }}</p>
+<ul class="us-nav-list">
+  {% for it in section.items %}
+  <li>
+    <a class="us-nav-link{% if it.active %} is-active{% endif %}" href="{{ it.url }}"{% if it.active %} aria-current="page"{% endif %} data-tooltip="{{ it.label }}">
+      {% icon it.icon %}<span class="us-nav-label">{{ it.label }}</span>
+      {% if it.badge %}<span class="us-nav-badge" aria-label="{{ it.badge }} non lue{{ it.badge|pluralize }}">{{ it.badge }}</span>{% endif %}
+    </a>
+  </li>
+  {% endfor %}
+  {% if last %}
+    {% if us_space == "teacher" and is_admin %}
+    <li><a class="us-nav-link" href="{% url 'courses:admin_dashboard' %}" data-tooltip="Academic Control Center">{% icon "shield" %}<span class="us-nav-label">Control Center</span></a></li>
+    {% elif us_space == "admin" %}
+    <li><a class="us-nav-link" href="{% url 'courses:back_dashboard' %}" data-tooltip="Academic Studio">{% icon "folder" %}<span class="us-nav-label">Academic Studio</span></a></li>
+    <li><a class="us-nav-link" href="/admin/" data-tooltip="Django Admin" target="_blank" rel="noopener">{% icon "settings" %}<span class="us-nav-label">Django Admin</span></a></li>
+    {% endif %}
+  {% endif %}
+</ul>

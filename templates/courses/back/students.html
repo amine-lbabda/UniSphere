@@ -2,17 +2,17 @@
 {% load static unisphere %}
 {% block title %}Étudiants — Academic Studio{% endblock %}
 {% block page_title %}Étudiants{% endblock %}
-{% block page_sub %}{{ total }} étudiant{{ total|pluralize }} dans vos classes · {% if view == "salle" %}cliquez sur une table pour ouvrir la fiche{% else %}progression réelle par module{% endif %}{% endblock %}
-{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/desk-today.css' %}"><link rel="stylesheet" href="{% static 'css/studio-today.css' %}"><link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
+{% block page_sub %}{{ total }} étudiant{{ total|pluralize }} dans vos classes · {% if view == "salle" %}faites tourner la salle, cliquez sur une table pour ouvrir la fiche{% else %}progression réelle par module{% endif %}{% endblock %}
+{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/desk-today.css' %}"><link rel="stylesheet" href="{% static 'css/studio-today.css' %}"><link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% if view == "salle" %}<link rel="stylesheet" href="{% static 'css/classroom3d.css' %}">{% endif %}{% endblock %}
 
 {% block content %}
 <nav class="dp-chips cc-view-toggle" aria-label="Affichage">
-  <a class="dp-chip{% if view == 'tableau' %} is-on{% endif %}" href="{% url 'courses:back_students' %}"{% if view == 'tableau' %} aria-current="page"{% endif %}>{% icon "chart" %}Tableau</a>
-  <a class="dp-chip{% if view == 'salle' %} is-on{% endif %}" href="{% url 'courses:back_students' %}?vue=salle"{% if view == 'salle' %} aria-current="page"{% endif %}>{% icon "users" %}Salle de classe</a>
+  <a class="dp-chip{% if view == 'salle' %} is-on{% endif %}" href="{% url 'courses:back_students' %}"{% if view == 'salle' %} aria-current="page"{% endif %}>{% icon "users" %}Salle de classe 3D</a>
+  <a class="dp-chip{% if view == 'tableau' %} is-on{% endif %}" href="{% url 'courses:back_students' %}?vue=tableau"{% if view == 'tableau' %} aria-current="page"{% endif %}>{% icon "chart" %}Tableau</a>
 </nav>
 {% if view == "salle" %}
   {% for room in rooms %}
-    {% include "partials/control/classroom.html" with room=room viewer="teacher" %}
+    {% include "partials/studio/classroom3d.html" with room=room %}
   {% empty %}
     {% include "partials/components/empty_state.html" with icon="users" title="Aucune classe affectée" text="Vos étudiants apparaîtront ici, classe par classe, dès que l’administration vous aura affecté des classes." %}
   {% endfor %}
@@ -65,4 +65,4 @@
 {% endif %}
 {% endblock %}
 
-{% block teacher_js %}{% if view == "salle" %}<script src="{% static 'js/control-center.js' %}" defer></script>{% endif %}{% endblock %}
+{% block teacher_js %}{% if view == "salle" %}<script src="{% static 'js/control-center.js' %}" defer></script><script src="{% static 'js/classroom3d.js' %}" defer></script>{% endif %}{% endblock %}

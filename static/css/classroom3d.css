@@ -1,0 +1,263 @@
+/* Salle de classe en 3D — vue enseignant « Étudiants ».
+   Le sol est un plan incliné (rotateX) que l'on fait pivoter (rotateZ) ;
+   tables = boîtes (dessus + façade + flanc), étiquettes = panneaux toujours
+   tournés vers la caméra. La pile de livres d'une table = progression mesurée. */
+
+.c3 {
+  --rx: 54deg;
+  --rz: 0deg;
+  --desk-h: 30px;
+  --st: var(--us-subtle);
+  position: relative;
+  margin-bottom: 1.6rem;
+  border-radius: var(--us-radius-xl);
+  border: 1px solid var(--us-border);
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--cc-dept, var(--us-primary)) 10%, transparent), transparent 70%),
+    linear-gradient(180deg, #fbf8f3 0%, #f3ede4 100%);
+  overflow: hidden;
+}
+
+/* ─── En-tête ─── */
+.c3-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.4rem;
+  padding: 1.1rem 1.25rem 0.4rem;
+}
+.c3-id { min-width: 0; margin-right: auto; }
+.c3-kicker { margin: 0; font: 600 0.68rem/1 var(--us-font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--us-muted); }
+.c3-id h2 { margin: 0.2rem 0 0; font: italic 600 2rem/1 var(--us-font-display); color: var(--us-ink); }
+.c3-label { margin: 0.2rem 0 0; font-size: 0.84rem; color: var(--us-text-2); }
+.c3-facts { display: flex; gap: 0.4rem; margin: 0; }
+.c3-facts div {
+  display: grid; gap: 0.1rem; padding: 0.45rem 0.75rem; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.7); border: 1px solid var(--us-border);
+}
+.c3-facts dt { font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--us-muted); }
+.c3-facts dd { margin: 0; font: 700 1rem/1.1 var(--us-font); color: var(--us-ink); }
+.c3-cam {
+  display: inline-flex; padding: 3px; border-radius: var(--us-radius-pill);
+  background: rgba(255, 255, 255, 0.75); border: 1px solid var(--us-border);
+}
+.c3-cam button {
+  border: 0; background: none; padding: 0.38rem 0.8rem; border-radius: var(--us-radius-pill);
+  font: 600 0.76rem/1 var(--us-font); color: var(--us-text-2); cursor: pointer;
+  transition: background 0.18s var(--us-ease), color 0.18s var(--us-ease);
+}
+.c3-cam button[aria-pressed="true"] { background: var(--us-ink); color: #fff; }
+.c3-cam button:focus-visible { outline: 2px solid var(--us-primary); outline-offset: 2px; }
+
+/* ─── Scène ─── */
+.c3-stage {
+  position: relative;
+  height: 520px;
+  perspective: 1700px;
+  perspective-origin: 50% 160px;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  outline: none;
+}
+.c3-stage.is-dragging { cursor: grabbing; }
+.c3-stage:focus-visible { box-shadow: inset 0 0 0 2px var(--us-primary); border-radius: 12px; }
+.c3-room {
+  position: absolute; left: 7%; right: 7%; top: 0;
+  transform-style: preserve-3d;
+  transform-origin: 50% 0;
+  transform: translateY(var(--dy, 220px)) rotateX(var(--rx)) rotateZ(var(--rz));
+  transition: transform 0.3s var(--us-ease);
+}
+.c3-stage.is-dragging .c3-room { transition: none; }
+
+.c3-floor {
+  position: relative;
+  transform-style: preserve-3d;
+  padding: 26px 34px 40px;
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(90deg, rgba(120, 76, 36, 0.09) 0 1px, transparent 1px 64px),
+    repeating-linear-gradient(0deg, rgba(120, 76, 36, 0.06) 0 1px, transparent 1px 22px),
+    linear-gradient(180deg, #e6cfae 0%, #dcc09a 100%);
+  box-shadow: 0 0 0 10px #c9a77c, 0 30px 60px rgba(70, 45, 20, 0.25);
+}
+
+/* Mur du fond et tableau, dressés sur le bord lointain du sol */
+.c3-wall {
+  position: absolute; left: 0; right: 0; bottom: 100%; height: 230px;
+  transform-origin: 50% 100%;
+  transform: rotateX(-90deg);
+  display: grid; justify-items: center; align-items: start; padding-top: 18px;
+  background: linear-gradient(180deg, #efe8dc 0%, #e7ddcd 100%);
+  box-shadow: inset 0 -10px 0 #cdb899;
+  backface-visibility: hidden;
+}
+.c3-board {
+  display: grid; justify-items: center; gap: 0.25rem;
+  width: min(62%, 520px); padding: 1.1rem 1rem 1.2rem;
+  border-radius: 6px; border: 7px solid #8a5a33;
+  background: radial-gradient(120% 120% at 30% 20%, #2f5d4c 0%, #1f4436 70%);
+  color: #f1f5ee; text-align: center;
+  box-shadow: 0 8px 18px rgba(30, 20, 10, 0.3);
+}
+.c3-board-code { font: italic 600 2.4rem/1 var(--us-font-display); }
+.c3-board-sub { font-size: 0.82rem; opacity: 0.8; }
+
+/* ─── Boîtes (bureau, tables) ─── */
+.c3-front { display: flex; justify-content: center; margin-bottom: 34px; transform-style: preserve-3d; }
+.c3-podium { position: relative; width: min(340px, 70%); height: 60px; transform-style: preserve-3d; }
+
+.c3-seat { position: relative; height: 150px; transform-style: preserve-3d; }
+.c3-box-top {
+  position: absolute; left: 10px; right: 10px; bottom: 12px; height: 62px;
+  transform-style: preserve-3d;
+  transform: translateZ(var(--desk-h));
+  border-radius: 4px;
+  background: linear-gradient(160deg, #d9a874 0%, #c08a55 100%);
+  box-shadow: inset 0 0 0 1px rgba(110, 70, 30, 0.3);
+}
+.c3-box-front {
+  position: absolute; left: 10px; right: 10px; top: calc(100% - 12px); height: var(--desk-h);
+  transform-origin: 50% 0; transform: rotateX(90deg);
+  background: linear-gradient(0deg, #9a6638 0%, #ad7845 100%);
+  border-radius: 0 0 3px 3px;
+}
+.c3-box-side {
+  position: absolute; left: calc(100% - 10px); bottom: 12px; height: 62px; width: var(--desk-h);
+  transform-origin: 0 50%; transform: rotateY(-90deg);
+  background: #8c5b30;
+}
+.c3-podium .c3-box-top { left: 0; right: 0; bottom: 0; height: 60px; background: linear-gradient(160deg, #7c5a43 0%, #5d4231 100%); }
+.c3-podium .c3-box-front { left: 0; right: 0; top: 100%; background: linear-gradient(0deg, #3f2c20, #4f3829); }
+.c3-shadow {
+  position: absolute; left: 4px; right: 4px; bottom: 4px; height: 74px; border-radius: 10px;
+  background: radial-gradient(closest-side, rgba(60, 35, 15, 0.35), transparent);
+}
+
+/* La pile de livres (progression mesurée) */
+.c3-book {
+  --c: var(--st);
+  position: absolute; right: 12px; top: 14px; width: 48px; height: 32px;
+  transform: translateZ(calc(var(--k) * 5px + 1px));
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--c) 78%, #fff);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  transform-style: preserve-3d;
+}
+.c3-book:nth-child(even) { --c: color-mix(in srgb, var(--st) 55%, #6b4a2b); right: 15px; }
+.c3-book::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 5px;
+  transform-origin: 50% 0; transform: rotateX(90deg);
+  background: repeating-linear-gradient(90deg, #fffaf0 0 2px, #efe4d0 2px 3px);
+}
+
+/* Étiquettes face caméra */
+.c3-tent {
+  --lift: 0px;
+  position: absolute; left: 50%; bottom: 74px;
+  display: grid; justify-items: center; gap: 0.15rem;
+  width: 132px; padding: 0.45rem 0.5rem 0.5rem;
+  border: 0; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 0 0 2px var(--st), 0 10px 18px rgba(40, 25, 10, 0.18);
+  color: var(--us-ink); font: inherit; text-align: center; cursor: pointer;
+  transform-origin: 50% 100%;
+  transform: translateX(-50%) translateZ(calc(var(--desk-h) + var(--lift))) rotateZ(calc(-1 * var(--rz))) rotateX(calc(-1 * var(--rx)));
+  transition: transform 0.22s var(--us-ease), box-shadow 0.22s var(--us-ease);
+}
+.c3-stage.is-dragging .c3-tent { transition: none; }
+.c3-seat:hover .c3-tent, .c3-tent:focus-visible { --lift: 14px; }
+.c3-tent:focus-visible { outline: 3px solid var(--us-primary); outline-offset: 2px; }
+.c3-tent.is-picked { --lift: 26px; box-shadow: 0 0 0 3px var(--st), 0 18px 30px rgba(40, 25, 10, 0.3); }
+.c3-avatar {
+  display: grid; place-items: center; width: 40px; height: 40px; margin-top: -26px;
+  border-radius: 50%; overflow: hidden; border: 3px solid var(--st);
+  background: color-mix(in srgb, var(--st) 18%, #fff);
+  color: color-mix(in srgb, var(--st) 70%, var(--us-ink));
+  font: 700 0.82rem/1 var(--us-font);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.2);
+}
+.c3-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.c3-name { max-width: 100%; font-size: 0.78rem; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c3-score { font-size: 0.7rem; font-weight: 700; color: color-mix(in srgb, var(--st) 75%, var(--us-text-2)); }
+
+.c3-tent-teacher { width: auto; min-width: 180px; max-width: 320px; bottom: 34px; cursor: default; box-shadow: 0 0 0 2px #5d4231, 0 10px 18px rgba(40, 25, 10, 0.2); }
+.c3-tent-kicker { font: 600 0.64rem/1 var(--us-font); letter-spacing: 0.12em; text-transform: uppercase; color: var(--us-muted); }
+.c3-tent-sub { font-size: 0.74rem; color: var(--us-text-2); }
+.c3-mods { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem; }
+.c3-mods a {
+  padding: 0.2rem 0.5rem; border-radius: var(--us-radius-pill);
+  background: color-mix(in srgb, var(--cc-dept, var(--us-primary)) 14%, #fff);
+  color: var(--us-ink); font: 700 0.72rem/1.2 var(--us-font); text-decoration: none;
+}
+.c3-mods a:hover, .c3-mods a:focus-visible { background: color-mix(in srgb, var(--cc-dept, var(--us-primary)) 28%, #fff); }
+
+/* Grille des tables */
+.c3-desks {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 22px;
+  transform-style: preserve-3d;
+}
+/* Pas d'animation d'opacité sur les tables : elle aplatirait la 3D (opacity < 1 = groupe à plat). */
+
+/* États (mêmes couleurs que la salle de l'administration) */
+.c3 [data-state="done"] { --st: var(--us-success); }
+.c3 [data-state="active"] { --st: var(--us-primary); }
+.c3 [data-state="idle"] { --st: var(--us-warning); }
+
+/* ─── Légende et vide ─── */
+.c3-legend {
+  list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem 1rem;
+  margin: 0; padding: 0.7rem 1.25rem 1rem; font-size: 0.74rem; color: var(--us-text-2);
+}
+.c3-legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
+.c3-legend li[data-state]::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--st); }
+.c3-legend-books { width: 100%; }
+.c3-legend-books::before {
+  content: ""; width: 16px; height: 10px; border-radius: 2px;
+  background: linear-gradient(180deg, var(--us-primary) 0 33%, #fff 33% 40%, #8a6a4a 40% 70%, #fff 70% 76%, var(--us-primary) 76%);
+}
+.c3-empty { display: flex; align-items: center; gap: 0.7rem; padding: 1rem 1.25rem 1.3rem; color: var(--us-text-2); font-size: 0.88rem; }
+.c3-empty p { margin: 0; }
+
+/* ─── Mobile ─── */
+@media (max-width: 760px) {
+  .c3 { --desk-h: 22px; }
+  .c3-head { padding: 0.9rem 0.9rem 0.3rem; }
+  .c3-facts { width: 100%; }
+  .c3-facts div { flex: 1; }
+  .c3-cam { width: 100%; justify-content: space-between; }
+  .c3-cam button { flex: 1; padding-inline: 0.4rem; }
+  .c3-stage { perspective: 1100px; }
+  .c3-room { left: 3%; right: 3%; }
+  .c3-floor { padding: 18px 14px 30px; }
+  .c3-desks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+  .c3-seat { height: 132px; }
+  .c3-tent { width: 112px; }
+  .c3-wall { height: 180px; }
+  .c3-board-code { font-size: 1.8rem; }
+  .c3-legend { padding-inline: 0.9rem; }
+}
+
+/* ─── Mouvement réduit : la salle reste en 3D, sans animation ─── */
+@media (prefers-reduced-motion: reduce) {
+  .c3-room, .c3-tent, .c3-cam button { transition: none; }
+}
+
+/* ─── Mode sombre ─── */
+.theme-study .c3 {
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--cc-dept, var(--us-primary)) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, #1d2030 0%, #171a27 100%);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+.theme-study .c3-facts div, .theme-study .c3-cam { background: rgba(255, 255, 255, 0.05); border-color: rgba(148, 163, 184, 0.16); }
+.theme-study .c3-cam button[aria-pressed="true"] { background: #f8fafc; color: #0f172a; }
+.theme-study .c3-floor {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 64px),
+    linear-gradient(180deg, #4a3a2c 0%, #3d3024 100%);
+  box-shadow: 0 0 0 10px #2d241b, 0 30px 60px rgba(0, 0, 0, 0.45);
+}
+.theme-study .c3-wall { background: linear-gradient(180deg, #2a2e40 0%, #23273a 100%); box-shadow: inset 0 -10px 0 #1a1d2b; }
+.theme-study .c3-tent { background: rgba(30, 34, 50, 0.96); color: #f8fafc; }
+.theme-study .c3-mods a { background: rgba(255, 255, 255, 0.08); color: #f8fafc; }

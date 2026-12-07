@@ -383,6 +383,16 @@ class ResourceForm(forms.ModelForm):
 class CourseResourceRowForm(forms.ModelForm):
     """Une ressource ajoutée directement depuis le formulaire du module."""
 
+    # Chapitre de rangement : « c<pk> » (chapitre existant), « n<i> » (nouveau chapitre
+    # saisi dans le même formulaire) ou vide (sans chapitre).
+    chapter_key = forms.CharField(
+        required=False, max_length=20, widget=forms.HiddenInput(attrs={"data-res-chapter": ""})
+    )
+
+    def has_changed(self):
+        # Le rangement seul ne fait pas une ressource : seuls les vrais champs comptent.
+        return any(name != "chapter_key" for name in self.changed_data)
+
     class Meta:
         model = Resource
         fields = ["resource_type", "title", "file", "url"]

@@ -1,7 +1,7 @@
 from django.urls import reverse
 
 from .models import Notification, UserProfile
-from .navigation import SPACES, build_context, build_nav, detect_space
+from .navigation import SPACES, build_context, build_nav, detect_space, group_nav
 from .roles import get_profile
 
 
@@ -77,6 +77,7 @@ def shell(request):
         "us_space_icon": info["icon"],
         "us_space_url": reverse(info["home"]),
         "us_nav": nav,
+        "us_nav_blocks": group_nav(nav),
         "us_trail": trail,
         "us_current": current,
         "us_class": class_code,

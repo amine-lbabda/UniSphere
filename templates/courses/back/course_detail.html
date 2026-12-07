@@ -1,6 +1,6 @@
 {% extends "layouts/teacher.html" %}
 {% load static unisphere %}
-{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/module-book.css' %}"><link rel="stylesheet" href="{% static 'css/studio-today.css' %}"><link rel="stylesheet" href="{% static 'css/studio-module.css' %}">{% endblock %}
+{% block teacher_css %}<link rel="stylesheet" href="{% static 'css/module-book.css' %}"><link rel="stylesheet" href="{% static 'css/studio-today.css' %}"><link rel="stylesheet" href="{% static 'css/studio-module.css' %}"><link rel="stylesheet" href="{% static 'css/module-hub.css' %}">{% endblock %}
 
 {% block title %}{{ course.title }} — Academic Studio{% endblock %}
 
@@ -33,12 +33,13 @@
     <div class="sd-actions">
       <a href="{% url 'courses:back_course_builder' course.pk %}" class="us-btn us-btn-primary">{% icon "book" %}Éditeur de module</a>
       <a href="{% url 'courses:back_course_preview' course.pk %}" class="us-btn us-btn-ghost">{% icon "eye" %}Aperçu étudiant</a>
+      <a href="#chapitres" class="us-btn us-btn-ghost">{% icon "book" %}Chapitres</a>
       <a href="#resources" class="us-btn us-btn-ghost">{% icon "plus" %}Ressource</a>
       <a href="{% url 'courses:back_quiz_create' course.pk %}" class="us-btn us-btn-ghost">{% icon "plus" %}Quiz</a>
       <details class="studio-menu sd-more">
         <summary class="us-btn us-btn-ghost" aria-label="Plus d’actions">Plus ⋯</summary>
         <div class="studio-menu-panel">
-          <form method="post" action="{% url 'courses:back_generate_quiz' course.pk %}">{% csrf_token %}<button type="submit">Générer un quiz (IA)</button></form>
+          <form method="post" action="{% url 'courses:back_generate_quiz' course.pk %}" data-aiq data-aiq-chapter="tout le module" data-aiq-ai="{% llm_ready as ai_ready %}{{ ai_ready|yesno:'1,0' }}">{% csrf_token %}<button type="submit">Générer un quiz sur tout le module</button></form>
           <a href="{% url 'courses:back_course_submissions' course.pk %}">Rendus d’exercices</a>
           <a href="{% url 'courses:back_course_analytics' course.pk %}">Statistiques</a>
           <a href="{% url 'courses:back_course_edit' course.pk %}">Modifier les informations</a>
@@ -61,23 +62,43 @@
   </div>
 </header>
 
-{# ─── Suivi de la classe, chapitre par chapitre ─── #}
-<section class="sd-follow" id="suivi" aria-labelledby="sd-follow-title">
-  <header class="sd-follow-head">
-    <h2 id="sd-follow-title">Suivi de la classe {{ course.level }}</h2>
-    <p>Pour chaque élément : combien des {{ follow.enrolled }} étudiant{{ follow.enrolled|pluralize }} inscrit{{ follow.enrolled|pluralize }} l’ont ouvert, réussi ou rendu.</p>
+{# ─── Les chapitres du livre : ressources, quiz IA et suivi de la classe ─── #}
+<section class="sd-follow mh" id="chapitres" aria-labelledby="mh-title" data-dept="{{ course|dept_slot }}">
+  <header class="mh-head">
+    <div>
+      <h2 id="mh-title">Chapitres du module</h2>
+      <p>Ajoutez des ressources dans chaque chapitre et générez un quiz sur ce chapitre précis. Pour chaque élément : combien des {{ follow.enrolled }} étudiant{{ follow.enrolled|pluralize }} inscrit{{ follow.enrolled|pluralize }} l’ont ouvert, réussi ou rendu.</p>
+    </div>
+    <a class="us-btn us-btn-ghost" href="{% url 'courses:back_course_builder' course.pk %}">{% icon "book" %}Réorganiser</a>
   </header>
-  {% if follow.has_content %}
-    {% for b in follow.chapters %}{% if b.items %}
-    <section class="sd-chapter" aria-labelledby="sd-ch-{{ forloop.counter }}">
-      <h3 id="sd-ch-{{ forloop.counter }}"><span>{% if b.index %}{{ b.index }}{% else %}·{% endif %}</span>{{ b.title }}</h3>
+
+  {% url 'courses:back_course_detail' course.pk as hub_url %}
+  <ol class="mh-chapters" role="list">
+    {% for b in follow.chapters %}{% if b.chapter or b.items %}
+    <li class="mh-chapter{% if not b.chapter %} is-loose{% endif %}" {% if b.chapter %}id="ch-{{ b.chapter.pk }}"{% endif %} style="--i: {{ forloop.counter0 }}">
+      <header class="mh-ch-head">
+        <span class="mh-ch-num" aria-hidden="true">{% if b.index %}{{ b.index }}{% else %}·{% endif %}</span>
+        <div class="mh-ch-id">
+          <h3>{% if b.index %}<span class="us-sr">Chapitre {{ b.index }} : </span>{% endif %}{{ b.title }}</h3>
+          <small>{% if b.total %}{{ b.total }} élément{{ b.total|pluralize }}{% else %}Chapitre vide{% endif %}{% if b.chapter.summary %} · résumé prêt{% endif %}</small>
+        </div>
+        {% if b.chapter %}
+        <div class="mh-ch-actions">
+          <a class="mh-act" href="{% url 'courses:back_chapter_edit' b.chapter.pk %}">{% icon "edit" %}<span>Modifier</span></a>
+          <a class="mh-act" href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ b.chapter.pk }}&next={{ hub_url|urlencode }}%23ch-{{ b.chapter.pk }}">{% icon "plus" %}<span>Ressource</span></a>
+          {% include "partials/studio/ai_quiz.html" with course=course chapter=b.chapter %}
+          <a class="mh-act is-quiet" href="{% url 'courses:back_chapter_detail' b.chapter.pk %}" aria-label="Ouvrir le chapitre « {{ b.title }} »">{% icon "chevron-right" %}</a>
+        </div>
+        {% endif %}
+      </header>
+      {% if b.items %}
       <ul class="sd-items">
         {% for it in b.items %}
         <li data-kind="{{ it.kind }}">
           <span class="sd-glyph" aria-hidden="true">{% if it.kind == "resource" %}{% icon it.obj.resource_type|resource_icon %}{% elif it.kind == "quiz" %}{% icon "quiz" %}{% else %}{% icon "exercise" %}{% endif %}</span>
           <a class="sd-item-main" href="{{ it.edit_url }}">
             <strong>{{ it.label }}</strong>
-            <small>{% if it.kind == "resource" %}{{ it.obj.get_resource_type_display }}{% elif it.kind == "quiz" %}Quiz · {{ it.obj.question_count }} question{{ it.obj.question_count|pluralize }}{% else %}Série d’exercices{% endif %}{% if it.obj.due_date %} · échéance {{ it.obj.due_date|date:"j M" }}{% endif %}{% if not it.visible %} · <em>non visible par les étudiants</em>{% endif %}</small>
+            <small>{% if it.kind == "resource" %}{{ it.obj.get_resource_type_display }}{% elif it.kind == "quiz" %}Quiz · {{ it.obj.question_count }} question{{ it.obj.question_count|pluralize }}{% if it.obj.generation_source == "llm" %} · généré par l’IA{% endif %}{% else %}Série d’exercices{% endif %}{% if it.obj.due_date %} · échéance {{ it.obj.due_date|date:"j M" }}{% endif %}{% if not it.visible %} · <em>non visible par les étudiants</em>{% endif %}</small>
           </a>
           <span class="sd-stat">
             <span class="sd-bar" aria-hidden="true"><i style="width:{{ it.ratio }}%"></i></span>
@@ -87,12 +108,23 @@
         </li>
         {% endfor %}
       </ul>
-    </section>
+      {% else %}
+      <p class="mh-empty">Ajoutez un PDF, une vidéo, une présentation ou un lien à ce chapitre : le quiz IA s’appuiera sur ce contenu.</p>
+      {% endif %}
+    </li>
     {% endif %}{% endfor %}
-  {% else %}
-    {% url 'courses:back_course_builder' course.pk as builder_url %}
-    {% include "partials/components/empty_state.html" with icon="book" title="Ce livre est encore vierge" text="Ajoutez des chapitres, des documents et un quiz dans l’éditeur : le suivi de la classe apparaîtra ici." action_url=builder_url action_label="Ouvrir l’éditeur" %}
+  </ol>
+  {% if not follow.chapters %}
+  <p class="mh-empty is-first">Ce livre n’a pas encore de chapitre. Commencez par le premier : vous y ajouterez ensuite ressources et quiz.</p>
   {% endif %}
+
+  <form class="mh-add" method="post" action="{% url 'courses:back_chapter_create' course.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ hub_url }}">
+    <label class="us-sr" for="mh-new-chapter">Titre du nouveau chapitre</label>
+    <input id="mh-new-chapter" class="form-control" type="text" name="title" maxlength="200" placeholder="Titre du chapitre {{ follow.chapters|length|add:1 }}…" required>
+    <button type="submit" class="us-btn us-btn-primary">{% icon "plus" %}Ajouter un chapitre</button>
+  </form>
 </section>
 
 <div class="detail-layout" style="margin:1.5rem 0 2rem;" id="overview">
@@ -589,3 +621,5 @@
 
 {% endblock %}
 
+
+{% block teacher_js %}<script src="{% static 'js/ai-quiz.js' %}" defer></script>{% endblock %}

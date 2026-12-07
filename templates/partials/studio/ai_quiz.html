@@ -1,0 +1,24 @@
+{% load unisphere %}
+{% comment %}
+Générer un quiz par l'IA pour un chapitre précis — course + chapter (objet) ou chapter_id/chapter_title.
+Le quiz créé reste en brouillon : l'enseignant le relit puis le publie.
+Si aucun modèle n'est configuré, on le dit : la génération se fait alors à partir du texte des ressources.
+{% endcomment %}
+{% llm_ready as ai_ready %}{% firstof chapter_title chapter.title as ch_title %}{% firstof chapter_id chapter.pk as ch_id %}
+<form class="aiq" method="post" action="{% url 'courses:back_generate_quiz' course.pk %}" data-aiq
+      data-aiq-chapter="{{ ch_title }}" data-aiq-ai="{{ ai_ready|yesno:'1,0' }}">
+  {% csrf_token %}
+  <input type="hidden" name="chapter" value="{{ ch_id }}">
+  <label class="aiq-n" title="Nombre de questions">
+    <span class="us-sr">Nombre de questions du quiz sur « {{ ch_title }} »</span>
+    <select name="n_questions">
+      <option value="3">3 q.</option>
+      <option value="5" selected>5 q.</option>
+      <option value="8">8 q.</option>
+      <option value="10">10 q.</option>
+    </select>
+  </label>
+  <button type="submit" class="aiq-btn" aria-label="Générer un quiz {% if ai_ready %}par l’IA {% endif %}sur le chapitre « {{ ch_title }} »">
+    {% icon "sparkle" %}<span>{% if ai_ready %}Quiz IA{% else %}Quiz auto{% endif %}</span>
+  </button>
+</form>

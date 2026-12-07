@@ -1,7 +1,8 @@
 {% load unisphere %}
 {# Une ressource saisie dans le formulaire du module (formset « res ») #}
 <li class="sf-res-row" data-res-row>
-  <span class="sf-res-num" aria-hidden="true" data-res-num>{{ forloop.counter|default:"+" }}</span>
+  {{ f.chapter_key }}
+  <span class="sf-res-num" aria-hidden="true" data-res-num>+</span>
   <div class="sf-res-fields">
     <div class="form-group sf-res-type">
       <label for="{{ f.resource_type.id_for_label }}">{{ f.resource_type.label }}</label>

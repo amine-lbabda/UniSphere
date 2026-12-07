@@ -11,20 +11,93 @@
 
 {% block teacher_css %}
 <link rel="stylesheet" href="{% static 'css/course-builder.css' %}">
+<link rel="stylesheet" href="{% static 'css/module-hub.css' %}">
 {% endblock %}
 
 {% block content %}
-<form method="post" class="form-card reveal" style="max-width:720px;">
+<form method="post" enctype="multipart/form-data" class="studio-form-shell reveal">
   {% csrf_token %}
-  <input type="hidden" name="next" value="{% url 'courses:back_chapter_detail' chapter.pk %}">
-  <h2 style="margin-top:0;font-family:var(--studio-display,Georgia,serif);">Détails du chapitre</h2>
-  <div class="form-group">
-    <label for="id_chapter_title">Titre</label>
-    <input class="form-control" type="text" name="title" id="id_chapter_title" value="{{ chapter.title }}" maxlength="200" required>
-  </div>
-  <p class="help">Les ressources restent rattachées au chapitre si vous le renommez.</p>
+  <input type="hidden" name="next" value="{% url 'courses:back_course_detail' course.pk %}#ch-{{ chapter.pk }}">
+
+  <section class="studio-form-section">
+    <h2>Le chapitre</h2>
+    <div class="form-group">
+      <label for="id_chapter_title">Titre</label>
+      <input class="form-control" type="text" name="title" id="id_chapter_title" value="{{ chapter.title }}" maxlength="200" required>
+    </div>
+    <p class="help">Les ressources restent rattachées au chapitre si vous le renommez.</p>
+  </section>
+
+  <section class="studio-form-section sf-res" aria-labelledby="ce-res-title" data-res-formset>
+    <h2 id="ce-res-title">Ressources et chapitres</h2>
+    <p class="studio-form-hint">Ajoutez des ressources dans ce chapitre, ou créez de nouveaux chapitres avec leurs propres ressources — tout est enregistré en une fois.</p>
+    {{ res_formset.management_form }}
+    {{ res_formset.non_form_errors }}
+
+    <article class="sf-chap is-existing" data-chap="c{{ chapter.pk }}">
+      <header class="sf-chap-head">
+        <span class="sf-chap-num">{{ chapter.order|default:"·" }}</span>
+        <div class="sf-chap-title"><strong>{{ chapter.title }}</strong><small>{{ resources|length }} ressource{{ resources|length|pluralize }} · {{ quizzes|length }} quiz</small></div>
+      </header>
+      {% if resources %}
+      <ul class="sf-res-existing" aria-label="Ressources de ce chapitre">
+        {% for r in resources %}
+        <li data-type="{{ r.resource_type }}">
+          <span class="sf-res-ico" aria-hidden="true">{% icon r.resource_type|resource_icon %}</span>
+          <span class="sf-res-name"><strong>{{ r.title }}</strong><small>{{ r.get_resource_type_display }} · {{ r.visibility_label }}</small></span>
+          <a href="{% url 'courses:back_resource_edit' r.pk %}?next={% url 'courses:back_chapter_edit' chapter.pk %}" class="sf-res-link">Modifier<span class="us-sr"> {{ r.title }}</span></a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <ol class="sf-res-rows" data-res-rows>
+        {% for f in res_formset.forms %}{% include "courses/back/_resource_row.html" with f=f %}{% endfor %}
+      </ol>
+      <button type="button" class="sf-res-add" data-res-add>{% icon "plus" %}<span><strong>Ressource dans ce chapitre</strong><small>Fichier (PDF, MP4, PPTX, DOCX…) ou lien</small></span></button>
+    </article>
+
+    <div class="sf-chaps" data-chaps data-chap-offset="{{ chapter_count }}" style="margin-top:0.85rem;">
+      {% for key, title in new_chapters %}
+      <article class="sf-chap is-new" data-chap="{{ key }}">
+        <header class="sf-chap-head">
+          <span class="sf-chap-num" data-chap-num>{{ chapter_count|add:forloop.counter }}</span>
+          <div class="sf-chap-title">
+            <input type="hidden" name="chap_key" value="{{ key }}">
+            <label class="us-sr" for="chap-{{ key }}">Titre du nouveau chapitre</label>
+            <input id="chap-{{ key }}" class="form-control" type="text" name="chap_title" value="{{ title }}" maxlength="200" placeholder="Titre du nouveau chapitre…" data-chap-title>
+          </div>
+          <button type="button" class="sf-chap-remove" data-chap-remove aria-label="Retirer ce chapitre et ses ressources">{% icon "close" %}</button>
+        </header>
+        <ol class="sf-res-rows" data-res-rows></ol>
+        <button type="button" class="sf-res-add" data-res-add>{% icon "plus" %}<span><strong>Ressource dans ce chapitre</strong></span></button>
+      </article>
+      {% endfor %}
+    </div>
+
+    <button type="button" class="sf-chap-add" data-chap-add>
+      {% icon "book" %}<span><strong>Ajouter un nouveau chapitre</strong><small>Il sera placé à la fin du module, avec les ressources que vous y ajoutez.</small></span>
+    </button>
+
+    <template data-res-template>{% include "courses/back/_resource_row.html" with f=res_formset.empty_form %}</template>
+    <template data-chap-template>
+      <article class="sf-chap is-new" data-chap="__key__">
+        <header class="sf-chap-head">
+          <span class="sf-chap-num" data-chap-num></span>
+          <div class="sf-chap-title">
+            <input type="hidden" name="chap_key" value="__key__">
+            <label class="us-sr" for="chap-__key__">Titre du nouveau chapitre</label>
+            <input id="chap-__key__" class="form-control" type="text" name="chap_title" value="" maxlength="200" placeholder="Titre du nouveau chapitre…" data-chap-title>
+          </div>
+          <button type="button" class="sf-chap-remove" data-chap-remove aria-label="Retirer ce chapitre et ses ressources">{% icon "close" %}</button>
+        </header>
+        <ol class="sf-res-rows" data-res-rows></ol>
+        <button type="button" class="sf-res-add" data-res-add>{% icon "plus" %}<span><strong>Ressource dans ce chapitre</strong></span></button>
+      </article>
+    </template>
+  </section>
+
   <div class="form-actions">
-    <button type="submit" class="btn btn-primary">Enregistrer le chapitre</button>
+    <button type="submit" class="btn btn-primary btn-glow">Enregistrer</button>
     <a href="{% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-secondary">Annuler</a>
   </div>
 </form>
@@ -32,57 +105,22 @@
 <section class="info-card reveal" style="margin-top:1.25rem;">
   <header class="us-section-head">
     <div>
-      <h2>Ressources de ce chapitre</h2>
-      <p>Consultez ou modifiez chaque ressource rattachée ici.</p>
+      <h2>Outils du chapitre</h2>
+      <p>Résumé et quiz s’appuient sur les ressources enregistrées de ce chapitre.</p>
     </div>
     <div class="us-section-actions">
-    <form method="post" action="{% url 'courses:back_generate_chapter_summary' chapter.pk %}" style="display:inline;">
-      {% csrf_token %}
-      <input type="hidden" name="next" value="{% url 'courses:back_chapter_edit' chapter.pk %}">
-      <button type="submit" class="btn btn-secondary btn-sm">Générer le résumé</button>
-    </form>
-    <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-primary btn-sm">+ Ajouter une ressource</a>
+      <form method="post" action="{% url 'courses:back_generate_chapter_summary' chapter.pk %}" style="display:inline;">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'courses:back_chapter_edit' chapter.pk %}">
+        <button type="submit" class="btn btn-secondary btn-sm">Générer le résumé</button>
+      </form>
+      {% include "partials/studio/ai_quiz.html" with course=course chapter=chapter %}
     </div>
   </header>
-
-  {% if resources %}
-  <div class="table-wrap" style="margin:0;">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Ordre</th>
-          <th>Titre</th>
-          <th>Type</th>
-          <th>Visibilité</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in resources %}
-        <tr>
-          <td>{{ r.order }}</td>
-          <td><span class="us-inline-ico">{% icon r.resource_type|resource_icon %}</span>{{ r.title }}</td>
-          <td>{{ r.get_resource_type_display }}</td>
-          <td>{{ r.visibility_label }}</td>
-          <td class="actions">
-            {% if r.url %}
-            <a href="{{ r.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Ouvrir</a>
-            {% elif r.file %}
-            <a href="{{ r.file.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Ouvrir</a>
-            {% endif %}
-            <a href="{% url 'courses:back_resource_preview' r.pk %}" class="btn btn-sm btn-ghost">Aperçu</a>
-            <a href="{% url 'courses:back_resource_edit' r.pk %}?next={% url 'courses:back_chapter_edit' chapter.pk %}" class="btn btn-sm btn-secondary">Modifier</a>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  {% url 'courses:back_resource_create' course.pk as create_url %}{% url 'courses:back_chapter_edit' chapter.pk as back_url %}
-  {% with chapter_id=chapter.pk|stringformat:"d" %}{% with add_url=create_url|add:"?chapter="|add:chapter_id|add:"&next="|add:back_url %}
-  {% include "partials/components/empty_state.html" with icon="document" title="Aucune ressource liée" action_url=add_url action_label="Ajouter une ressource au chapitre" %}
-  {% endwith %}{% endwith %}
-  {% endif %}
 </section>
+{% endblock %}
+
+{% block teacher_js %}
+<script src="{% static 'js/chapter-editor.js' %}" defer></script>
+<script src="{% static 'js/ai-quiz.js' %}" defer></script>
 {% endblock %}

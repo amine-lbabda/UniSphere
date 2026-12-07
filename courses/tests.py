@@ -423,17 +423,17 @@ class ShellContextTests(BaseFixture):
         resp = self.client.get(reverse("courses:back_course_detail", args=[self.course_1a.pk]))
         self.assertEqual(resp.context["us_space"], "teacher")
         labels = [c["label"] for c in resp.context["us_trail"]]
-        self.assertEqual(labels, ["Mes classes", "1A"])
+        self.assertEqual(labels, ["Modules", "1A"])
         self.assertEqual(resp.context["us_current"], self.course_1a.title)
         active = [it["label"] for s in resp.context["us_nav"] for it in s["items"] if it["active"]]
-        self.assertEqual(active, ["Mes classes"])
+        self.assertEqual(active, ["Modules"])
         self.assertEqual(resp.context["us_quick_action"]["label"], "Créer un module en 1A")
         self.assertContains(resp, 'class="us-context"')
 
     def test_teacher_section_inside_course(self):
         self.client.force_login(self.teacher)
         resp = self.client.get(reverse("courses:back_course_builder", args=[self.course_1a.pk]))
-        self.assertEqual([c["label"] for c in resp.context["us_trail"]], ["Mes classes", "1A", self.course_1a.title])
+        self.assertEqual([c["label"] for c in resp.context["us_trail"]], ["Modules", "1A", self.course_1a.title])
         self.assertEqual(resp.context["us_current"], "Éditeur")
 
     def test_quick_action_without_class_points_to_my_classes(self):
@@ -704,7 +704,7 @@ class StudioTests(BaseFixture):
 
     def test_students_grouped_by_class_with_progress(self):
         self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_students"))
+        resp = self.client.get(reverse("courses:back_students") + "?vue=tableau")
         cl = resp.context["classes"][0]
         self.assertEqual(cl["code"], "1A")
         self.assertEqual([r["student"].username for r in cl["rows"]], ["student_1a"])
@@ -727,7 +727,7 @@ class StudioPagesTests(BaseFixture):
         items = {it["label"]: it["stat"]["label"] for b in resp.context["follow"]["chapters"] for it in b["items"]}
         self.assertEqual(items["Cours"], "1/1 l’ont ouvert")
         self.assertTrue(items["QCM"].startswith("1/1 réussi"))
-        self.assertContains(resp, 'id="suivi"')
+        self.assertContains(resp, 'id="chapitres"')
 
     def test_library_grouped_class_then_module(self):
         resp = self.client.get(reverse("courses:back_resource_library"))
@@ -1203,7 +1203,7 @@ class CourseFormResourcesTests(BaseFixture):
 
     def test_form_shows_resource_section(self):
         resp = self.client.get(reverse("courses:back_course_edit", args=[self.course_1a.pk]))
-        self.assertContains(resp, "Ressources du module")
+        self.assertContains(resp, "Chapitres et ressources")
         self.assertContains(resp, 'name="res-TOTAL_FORMS"')
 
 
@@ -1316,3 +1316,189 @@ class MessagingTests(BaseFixture):
         self.assertContains(page, reverse("courses:messages_inbox"))  # entrée du menu
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(reverse("courses:messages_inbox")).status_code, 302)
+
+
+# ─── Studio : salle 3D, bibliothèque des modules, chapitres imbriqués, quiz IA ───
+class StudioBooksAndChaptersTests(BaseFixture):
+    def setUp(self):
+        from .models import Enrollment
+
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.client.force_login(self.teacher)
+
+    def rows(self, *rows):
+        data = {"res-TOTAL_FORMS": str(len(rows)), "res-INITIAL_FORMS": "0",
+                "res-MIN_NUM_FORMS": "0", "res-MAX_NUM_FORMS": "30"}
+        for i, row in enumerate(rows):
+            for k, v in row.items():
+                data[f"res-{i}-{k}"] = v
+        return data
+
+    def test_students_default_is_3d_classroom_with_real_book_piles(self):
+        resp = self.client.get(reverse("courses:back_students"))
+        self.assertEqual(resp.context["view"], "salle")
+        self.assertContains(resp, "data-c3-stage")
+        s = resp.context["rooms"][0]["students"][0]
+        # aucune activité : progression 0 % mesurée → aucun livre, jamais de chiffre inventé
+        self.assertEqual(len(s["books"]), round(s["average"] / 10) if s["average"] is not None else 0)
+        self.assertContains(resp, 'data-card="st-%d"' % self.student_1a.pk)
+
+    def test_modules_page_is_a_library_of_class_shelves(self):
+        resp = self.client.get(reverse("courses:back_course_list"))
+        self.assertContains(resp, "data-ml-library")
+        shelf = resp.context["class_cards"][0]
+        self.assertEqual(shelf["code"], "1A")
+        self.assertEqual([c.pk for c in shelf["books"]], [self.course_1a.pk])
+        self.assertContains(resp, reverse("courses:back_course_detail", args=[self.course_1a.pk]))
+        self.assertNotContains(resp, reverse("courses:back_course_detail", args=[self.course_2a.pk]))
+        nav = [it["label"] for s in resp.context["us_nav"] for it in s["items"] if it["active"]]
+        self.assertEqual(nav, ["Modules"])
+
+    def test_create_module_with_chapters_and_resources_inside(self):
+        data = self.course_post_data()
+        data.update({"chap_key": ["n1", "n2", "n3"], "chap_title": ["Bases", "", "Boucles"]})
+        data.update(self.rows(
+            {"resource_type": "link", "title": "Cours 1", "url": "https://example.com/1", "chapter_key": "n1"},
+            {"resource_type": "link", "title": "Plan", "url": "https://example.com/p", "chapter_key": ""},
+            {"resource_type": "document", "title": "", "url": "", "chapter_key": "n3"},  # ligne vide ignorée
+        ))
+        resp = self.client.post(reverse("courses:back_course_create") + "?level=1A", data)
+        course = Course.objects.get(code="NEW1")
+        self.assertRedirects(resp, reverse("courses:back_course_detail", args=[course.pk]) + "#chapitres",
+                             fetch_redirect_response=False)
+        # « n2 » sans titre ni ressource n'est pas créé ; l'ordre saisi est gardé
+        self.assertEqual([c.title for c in course.chapters.order_by("order")], ["Bases", "Boucles"])
+        self.assertEqual(course.resources.get(title="Cours 1").chapter.title, "Bases")
+        self.assertIsNone(course.resources.get(title="Plan").chapter)
+
+    def test_untitled_chapter_with_a_resource_gets_a_default_title(self):
+        data = self.course_post_data()
+        data.update({"chap_key": ["n1"], "chap_title": [""]})
+        data.update(self.rows({"resource_type": "link", "title": "TP", "url": "https://example.com/tp", "chapter_key": "n1"}))
+        self.client.post(reverse("courses:back_course_create") + "?level=1A", data)
+        ch = Course.objects.get(code="NEW1").chapters.get()
+        self.assertEqual(ch.title, "Chapitre 1")
+        self.assertEqual(ch.resources.get().title, "TP")
+
+    def test_edit_adds_resource_into_existing_chapter_only_for_own_chapters(self):
+        mine = self.course_1a.chapters.create(title="Existant", order=1)
+        foreign = self.course_2a.chapters.create(title="Autre", order=1)
+        data = self.course_post_data(title=self.course_1a.title, code=self.course_1a.code)
+        data.update(self.rows(
+            {"resource_type": "link", "title": "Ajout", "url": "https://example.com/a", "chapter_key": f"c{mine.pk}"},
+            {"resource_type": "link", "title": "Pirate", "url": "https://example.com/b", "chapter_key": f"c{foreign.pk}"},
+        ))
+        self.client.post(reverse("courses:back_course_edit", args=[self.course_1a.pk]), data)
+        self.assertEqual(self.course_1a.resources.get(title="Ajout").chapter, mine)
+        self.assertIsNone(self.course_1a.resources.get(title="Pirate").chapter)  # jamais rangé chez un autre
+        resp = self.client.get(reverse("courses:back_course_edit", args=[self.course_1a.pk]))
+        self.assertContains(resp, f'data-chap="c{mine.pk}"')
+
+    @override_settings(OPENAI_API_KEY="")
+    def test_ai_quiz_targets_the_chapter_and_respects_question_count(self):
+        ch = self.course_1a.chapters.create(title="Variables", order=1)
+        for i in range(6):
+            Resource.objects.create(course=self.course_1a, chapter=ch, title=f"Doc {i}", resource_type="link",
+                                    url=f"https://example.com/{i}", description="Une variable stocke une valeur. " * 3)
+        hub = self.client.get(reverse("courses:back_course_detail", args=[self.course_1a.pk]))
+        self.assertContains(hub, "data-aiq")
+        self.assertContains(hub, "Quiz auto")  # sans clé : on ne prétend pas utiliser l'IA
+        resp = self.client.post(reverse("courses:back_generate_quiz", args=[self.course_1a.pk]),
+                                {"chapter": ch.pk, "n_questions": "3"})
+        quiz = Quiz.objects.filter(course=self.course_1a).latest("id")
+        self.assertRedirects(resp, reverse("courses:back_quiz_detail", args=[quiz.pk]), fetch_redirect_response=False)
+        self.assertEqual(quiz.chapter, ch)
+        self.assertFalse(quiz.is_published)
+        self.assertLessEqual(quiz.questions.count(), 3)
+
+    def test_ai_quiz_refuses_other_teachers_module(self):
+        resp = self.client.post(reverse("courses:back_generate_quiz", args=[self.course_2a.pk]), {"n_questions": "5"})
+        self.assertEqual(resp.status_code, 404)
+
+    def test_new_chapter_from_hub_returns_to_it(self):
+        hub = reverse("courses:back_course_detail", args=[self.course_1a.pk])
+        resp = self.client.post(reverse("courses:back_chapter_create", args=[self.course_1a.pk]),
+                                {"title": "Fonctions", "next": hub})
+        ch = self.course_1a.chapters.get(title="Fonctions")
+        self.assertRedirects(resp, f"{hub}#ch-{ch.pk}", fetch_redirect_response=False)
+        evil = self.client.post(reverse("courses:back_chapter_create", args=[self.course_1a.pk]),
+                                {"title": "X", "next": "https://evil.example/"})
+        self.assertEqual(evil["Location"], reverse("courses:back_course_builder", args=[self.course_1a.pk]))
+
+
+class ChapterEditNestedTests(BaseFixture):
+    def setUp(self):
+        self.client.force_login(self.teacher)
+        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
+
+    def rows(self, *rows):
+        data = {"res-TOTAL_FORMS": str(len(rows)), "res-INITIAL_FORMS": "0",
+                "res-MIN_NUM_FORMS": "0", "res-MAX_NUM_FORMS": "30"}
+        for i, row in enumerate(rows):
+            for k, v in row.items():
+                data[f"res-{i}-{k}"] = v
+        return data
+
+    def test_chapter_edit_adds_resources_and_new_chapters_at_once(self):
+        url = reverse("courses:back_chapter_edit", args=[self.ch.pk])
+        page = self.client.get(url)
+        self.assertContains(page, f'data-chap="c{self.ch.pk}"')
+        self.assertContains(page, "data-chap-add")
+        data = {"title": "Bases de Python", "chap_key": ["n1"], "chap_title": ["Fonctions"]}
+        data.update(self.rows(
+            {"resource_type": "link", "title": "Doc ici", "url": "https://example.com/1", "chapter_key": f"c{self.ch.pk}"},
+            {"resource_type": "link", "title": "Doc nouveau", "url": "https://example.com/2", "chapter_key": "n1"},
+        ))
+        resp = self.client.post(url, data)
+        self.assertEqual(resp.status_code, 302)
+        self.ch.refresh_from_db()
+        self.assertEqual(self.ch.title, "Bases de Python")
+        self.assertEqual(self.course_1a.resources.get(title="Doc ici").chapter, self.ch)
+        new = self.course_1a.chapters.get(title="Fonctions")
+        self.assertGreater(new.order, self.ch.order)
+        self.assertEqual(self.course_1a.resources.get(title="Doc nouveau").chapter, new)
+
+    def test_chapter_edit_with_incomplete_resource_saves_nothing(self):
+        url = reverse("courses:back_chapter_edit", args=[self.ch.pk])
+        data = {"title": "Renommé", "chap_key": ["n1"], "chap_title": ["Fonctions"]}
+        data.update(self.rows({"resource_type": "pdf", "title": "Poly", "url": "", "chapter_key": "n1"}))
+        resp = self.client.post(url, data)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Ajoutez un fichier ou un lien.")
+        self.assertContains(resp, 'value="Fonctions"')  # le nouveau chapitre saisi est conservé
+        self.ch.refresh_from_db()
+        self.assertEqual(self.ch.title, "Bases")
+        self.assertFalse(self.course_1a.chapters.filter(title="Fonctions").exists())
+
+    def test_other_teacher_cannot_edit_chapter(self):
+        self.client.force_login(self.other_teacher)
+        resp = self.client.post(reverse("courses:back_chapter_edit", args=[self.ch.pk]), {"title": "X"})
+        self.assertEqual(resp.status_code, 404)
+
+    def test_module_form_renames_existing_chapter_and_adds_one(self):
+        data = self.course_post_data(title=self.course_1a.title, code=self.course_1a.code)
+        data.update({f"chap_rename_{self.ch.pk}": "Les bases", "chap_key": ["n1"], "chap_title": ["Boucles"]})
+        data.update(self.rows({"resource_type": "link", "title": "TP boucles", "url": "https://example.com/b", "chapter_key": "n1"}))
+        self.client.post(reverse("courses:back_course_edit", args=[self.course_1a.pk]), data)
+        self.ch.refresh_from_db()
+        self.assertEqual(self.ch.title, "Les bases")
+        self.assertEqual(self.course_1a.resources.get(title="TP boucles").chapter.title, "Boucles")
+
+
+class SidebarGroupsTests(BaseFixture):
+    def test_everything_sits_under_cours_et_ressources_except_account(self):
+        from .navigation import build_nav, group_nav
+
+        for space in ("student", "teacher", "admin"):
+            blocks = group_nav(build_nav(space, "profile"))
+            grouped = [b for b in blocks if b["group"]]
+            self.assertEqual([b["group"]["label"] for b in grouped], ["Cours et ressources"])
+            flat = [s["title"] for b in blocks if not b["group"] for s in b["sections"]]
+            self.assertEqual(flat, ["Compte"])
+
+    def test_group_open_on_its_pages_closed_elsewhere(self):
+        self.client.force_login(self.teacher)
+        resp = self.client.get(reverse("courses:back_students"))
+        self.assertContains(resp, '<details class="us-nav-group" data-group="cours" open>', html=False)
+        resp = self.client.get(reverse("courses:profile"))
+        self.assertContains(resp, '<details class="us-nav-group" data-group="cours">', html=False)

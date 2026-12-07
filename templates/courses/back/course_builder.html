@@ -12,6 +12,7 @@
 {% block teacher_css %}
 <link rel="stylesheet" href="{% static 'css/course-builder.css' %}">
 <link rel="stylesheet" href="{% static 'css/studio-builder.css' %}">
+<link rel="stylesheet" href="{% static 'css/module-hub.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -67,6 +68,7 @@
             <a class="sb-btn" href="{{ ch.view_url }}">Voir</a>
             <a class="sb-btn" href="{{ ch.edit_url }}">Modifier</a>
             <a class="sb-btn" href="{{ ch.add_resource_url }}">{% icon "plus" %}Ressource</a>
+            {% include "partials/studio/ai_quiz.html" with course=course chapter_id=ch.id chapter_title=ch.title %}
             <button type="button" class="sb-btn is-danger" data-delete-chapter>Retirer</button>
           </div>
         </div>
@@ -148,4 +150,5 @@
 
 {% block teacher_js %}
 <script src="{% static 'js/course-builder.js' %}"></script>
+<script src="{% static 'js/ai-quiz.js' %}" defer></script>
 {% endblock %}

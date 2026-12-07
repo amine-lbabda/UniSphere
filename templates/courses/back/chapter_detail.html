@@ -12,6 +12,7 @@
 
 {% block teacher_css %}
 <link rel="stylesheet" href="{% static 'css/course-builder.css' %}">
+<link rel="stylesheet" href="{% static 'css/module-hub.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -32,11 +33,7 @@
       {% csrf_token %}
       <button type="submit" class="btn btn-secondary btn-sm">Générer série d’exercices (IA)</button>
     </form>
-    <form method="post" action="{% url 'courses:back_generate_quiz' course.pk %}" style="display:inline;">
-      {% csrf_token %}
-      <input type="hidden" name="chapter" value="{{ chapter.pk }}">
-      <button type="submit" class="btn btn-secondary btn-sm">Générer quiz chapitre (IA)</button>
-    </form>
+    {% include "partials/studio/ai_quiz.html" with course=course chapter=chapter %}
     <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm">+ Ajouter une ressource</a>
   </div>
 </section>
@@ -107,3 +104,5 @@
 </section>
 {% endif %}
 {% endblock %}
+
+{% block teacher_js %}<script src="{% static 'js/ai-quiz.js' %}" defer></script>{% endblock %}
