@@ -1,7 +1,7 @@
 {% load unisphere %}
 {# Une section de la barre latérale — section = navigation.build_nav()[i] ; last = dernière section affichée #}
-<p class="us-nav-title">{{ section.title }}</p>
-<ul class="us-nav-list">
+{% if section.title %}<p class="us-nav-title">{{ section.title }}</p>{% endif %}
+<ul class="us-nav-list{% if not section.title %} us-nav-list--home{% endif %}">
   {% for it in section.items %}
   <li>
     <a class="us-nav-link{% if it.active %} is-active{% endif %}" href="{{ it.url }}"{% if it.active %} aria-current="page"{% endif %} data-tooltip="{{ it.label }}">

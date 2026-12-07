@@ -132,3 +132,22 @@ def llm_ready():
     from courses.llm import llm_configured
 
     return llm_configured()
+
+
+@register.inclusion_tag("partials/overview/band.html", takes_context=True)
+def overview(context, space):
+    """Bande « vue d'ensemble » commune, en haut des tableaux de bord : {% overview "student" %}."""
+    from ..overview import build_overview
+
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    return {"ov": build_overview(user, space) if user is not None else None}
+
+
+@register.filter
+def ai_markdown(text):
+    """Réponse du tuteur IA (Markdown) → HTML sûr."""
+    from ..ai_markdown import render_markdown
+
+    return render_markdown(text)
+

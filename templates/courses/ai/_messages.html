@@ -1,0 +1,25 @@
+{% load unisphere %}
+{% for m in thread %}
+<article class="ait-msg ait-msg--{{ m.role }}{% if m.engine == 'error' %} is-error{% endif %}">
+  <span class="ait-avatar" aria-hidden="true">{% if m.role == "assistant" %}{% icon "sparkle" %}{% else %}{{ request.user.first_name|default:request.user.username|slice:":1"|upper }}{% endif %}</span>
+  <div class="ait-bubble">
+    <p class="us-sr">{% if m.role == "assistant" %}Tuteur IA{% else %}Vous{% endif %} :</p>
+    {% if m.attachment %}
+      {% if m.attachment_kind == "image" %}
+      <a class="ait-att-img" href="{% url 'courses:ai_attachment' m.pk %}" target="_blank" rel="noopener"><img src="{% url 'courses:ai_attachment' m.pk %}" alt="Capture envoyée : {{ m.attachment_name }}" loading="lazy"></a>
+      {% else %}
+      <a class="ait-att-file" href="{% url 'courses:ai_attachment' m.pk %}">{% icon "pdf" %}<span>{{ m.attachment_name }}</span>{% if m.extracted_text %}<small>{{ m.extracted_text|wordcount }} mots lus</small>{% else %}<small>aucun texte lisible</small>{% endif %}</a>
+      {% endif %}
+    {% endif %}
+    {% if m.role == "assistant" %}
+    <div class="ait-md">{{ m.content|ai_markdown }}</div>
+    <footer class="ait-msg-foot">
+      <span>{% if m.engine == "vision" %}IA · lecture de la capture{% elif m.engine == "llm" %}IA{% elif m.engine == "offline" %}IA non configurée{% else %}Réponse indisponible{% endif %}</span>
+      <button type="button" class="ait-copy" data-ait-copy aria-label="Copier la réponse">Copier</button>
+    </footer>
+    {% elif m.content %}
+    <p class="ait-user-text">{{ m.content|linebreaksbr }}</p>
+    {% endif %}
+  </div>
+</article>
+{% endfor %}

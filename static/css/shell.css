@@ -439,3 +439,20 @@
   .us-collapsed .us-nav-group-body { margin-left: 0; padding-left: 0; border-left: 0; }
   .us-collapsed .us-nav-group-head .us-nav-badge { position: absolute; top: 2px; right: 6px; min-width: 16px; padding: 0 0.25rem; font-size: 0.6rem; }
 }
+
+/* ─── Entrée « Tableau de bord » en tête (vue d'ensemble commune) ─── */
+.us-nav-list--home { margin: 0.2rem 0 0.35rem; }
+.us-nav-list--home .us-nav-link {
+  min-height: 44px;
+  border-radius: 12px;
+  color: #fff;
+  font-weight: 600;
+  background: linear-gradient(120deg, rgba(91, 92, 226, 0.32), rgba(168, 85, 247, 0.22) 60%, rgba(236, 72, 153, 0.16));
+  border: 1px solid rgba(165, 180, 252, 0.22);
+}
+.us-nav-list--home .us-nav-link:hover { background: linear-gradient(120deg, rgba(91, 92, 226, 0.45), rgba(168, 85, 247, 0.3) 60%, rgba(236, 72, 153, 0.22)); }
+.us-nav-list--home .us-nav-link.is-active {
+  background: linear-gradient(120deg, #5b5ce2, #8b5cf6 60%, #c026d3);
+  border-color: transparent;
+  box-shadow: 0 8px 20px -10px rgba(139, 92, 246, 0.8);
+}

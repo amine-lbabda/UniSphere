@@ -20,6 +20,14 @@
       <div><dt>Certificats</dt><dd>{{ s.certificates|length }}</dd></div>
     </dl>
 
+    {% if s.skills or s.interests %}
+    <section class="cc-card-sec">
+      <h3>Profil déclaré</h3>
+      {% if s.skills %}<p class="cc-chips">{% for k in s.skills %}<span class="cc-chip">{{ k }}</span>{% endfor %}</p>{% endif %}
+      {% if s.interests %}<p class="cc-small">Centres d’intérêt : {{ s.interests|join:", " }}</p>{% endif %}
+    </section>
+    {% endif %}
+
     <section class="cc-card-sec">
       <h3>Modules</h3>
       {% if s.modules %}

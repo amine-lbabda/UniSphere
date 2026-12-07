@@ -1,0 +1,106 @@
+{% extends layout %}
+{% load static unisphere %}
+{% block title %}{{ summary.title }} — Résumés IA{% endblock %}
+{% block page_title %}Résumé{% endblock %}
+{% block page_sub %}{{ summary.source_name }}{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/ai-studio.css' %}">
+
+<header class="aisd-head">
+  <div>
+    <p class="aisd-kicker">{% icon "sparkle" %}{% if summary.engine == "extractive" %}Résumé extractif · phrases de la source{% else %}Généré par IA{% endif %} · {{ summary.get_length_display }} · {{ summary.created_at|date:"j F Y" }}</p>
+    <h2>{{ data.title }}</h2>
+    {% if summary.coverage %}<p class="aisd-cov">{{ summary.coverage }}</p>{% endif %}
+  </div>
+  <div class="aisd-actions">
+    <a class="aisd-btn is-primary" href="{% url 'courses:ai_summary_pdf' summary.pk %}">{% icon "pdf" %}<span>Télécharger le PDF</span></a>
+    {% if can_publish %}
+    <form method="post" action="{% url 'courses:ai_summary_publish' summary.pk %}">{% csrf_token %}
+      <button type="submit" class="aisd-btn" title="Remplace le résumé du chapitre visible par la classe">{% icon "announcement" %}<span>Publier pour la classe</span></button>
+    </form>
+    {% endif %}
+    <form method="post" action="{% url 'courses:ai_summary_delete' summary.pk %}" onsubmit="return confirm('Supprimer ce résumé ?');">{% csrf_token %}
+      <button type="submit" class="aisd-btn is-quiet" aria-label="Supprimer ce résumé">{% icon "close" %}</button>
+    </form>
+  </div>
+</header>
+
+<nav class="aisd-tabs" aria-label="Format d’affichage">
+  {% for value, label in formats %}
+  <a href="?vue={{ value }}" class="aisd-tab{% if view == value %} is-active{% endif %}"{% if view == value %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if view == "mindmap" %}
+<section class="aimm" data-aimm aria-label="Carte mentale">
+  <div class="aimm-tools">
+    <button type="button" class="aisd-btn" data-aimm-fit>{% icon "eye" %}<span>Recentrer</span></button>
+    <button type="button" class="aisd-btn" data-aimm-expand>Tout déplier</button>
+    <button type="button" class="aisd-btn" data-aimm-png>{% icon "upload" %}<span>Exporter en image</span></button>
+    <span class="aimm-help">Cliquez sur une branche pour la replier · molette pour zoomer · glisser pour déplacer</span>
+  </div>
+  <div class="aimm-stage" data-aimm-stage tabindex="0" aria-label="Carte mentale : {{ data.title }}"></div>
+  {{ data.mindmap|json_script:"aimm-data" }}
+  {# Version texte de la carte (lecteurs d'écran, impression) #}
+  <ul class="us-sr">
+    {% for b in data.mindmap.children %}<li>{{ b.label }}<ul>{% for l in b.children %}<li>{{ l.label }}</li>{% endfor %}</ul></li>{% endfor %}
+  </ul>
+</section>
+<script defer src="{% static 'js/ai-mindmap.js' %}"></script>
+
+{% elif view == "bullets" %}
+<section class="aisd-card aisd-bullets">
+  {% if data.overview %}<p class="aisd-lead">{{ data.overview }}</p>{% endif %}
+  <ul>
+    {% for sec in data.sections %}{% for p in sec.points %}<li style="--i: {{ forloop.parentloop.counter0 }}">{{ p }}</li>{% endfor %}{% endfor %}
+  </ul>
+</section>
+
+{% elif view == "pdf" %}
+<section class="aisd-card aisd-pdf">
+  <div class="aisd-pdf-page" aria-hidden="true">
+    <b>{{ data.title|truncatechars:60 }}</b>
+    {% for sec in data.sections|slice:":3" %}<i class="h"></i>{% for p in sec.points|slice:":3" %}<i></i>{% endfor %}{% endfor %}
+  </div>
+  <div>
+    <h3>Votre résumé en PDF</h3>
+    <p>{{ data.sections|length }} section{{ data.sections|length|pluralize }}, {{ data.key_terms|length }} notion{{ data.key_terms|length|pluralize }} clé{{ data.key_terms|length|pluralize }}{% if data.formulas %}, {{ data.formulas|length }} formule{{ data.formulas|length|pluralize }}{% endif %}{% if data.review_questions %} et des questions d’auto-évaluation{% endif %} — mis en page au format A4, avec le plan de la carte mentale.</p>
+    <a class="aisd-btn is-primary" href="{% url 'courses:ai_summary_pdf' summary.pk %}">{% icon "pdf" %}<span>Télécharger le PDF</span></a>
+  </div>
+</section>
+
+{% else %}
+<article class="aisd-sheet">
+  {% if data.overview %}<p class="aisd-lead">{{ data.overview }}</p>{% endif %}
+  <div class="aisd-sections">
+    {% for sec in data.sections %}
+    <section class="aisd-sec" style="--i: {{ forloop.counter0 }}">
+      <h3><span>{{ forloop.counter }}</span>{{ sec.title }}</h3>
+      <ul>{% for p in sec.points %}<li>{{ p }}</li>{% endfor %}</ul>
+    </section>
+    {% endfor %}
+  </div>
+  {% if data.key_terms %}
+  <section class="aisd-terms">
+    <h3>Notions clés</h3>
+    <dl>{% for t in data.key_terms %}<div><dt>{{ t.term }}</dt><dd>{{ t.definition|default:"—" }}</dd></div>{% endfor %}</dl>
+  </section>
+  {% endif %}
+  {% if data.formulas %}
+  <section class="aisd-formulas">
+    <h3>Formules</h3>
+    <ul>{% for f in data.formulas %}<li><code>{{ f }}</code></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if data.review_questions %}
+  <section class="aisd-quiz">
+    <h3>Pour vérifier vos acquis</h3>
+    <ol>{% for q in data.review_questions %}<li>{{ q }}</li>{% endfor %}</ol>
+  </section>
+  {% endif %}
+</article>
+{% endif %}
+
+<p class="aisd-back"><a href="{% url 'courses:ai_summaries' %}">{% icon "chevron-left" %}Tous mes résumés</a>{% if summary.chapter %} · <a href="{% url 'courses:ai_tutor' %}?module={{ summary.course_id }}">Poser une question au tuteur sur ce module</a>{% endif %}</p>
+{% endblock %}

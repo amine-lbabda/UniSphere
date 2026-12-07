@@ -19,6 +19,21 @@
       <div><dt>Rendus à corriger</dt><dd{% if t.to_grade %} class="is-warn"{% endif %}>{{ t.to_grade }}</dd></div>
     </dl>
 
+    {% if t.pro %}
+    <section class="cc-card-sec">
+      <h3>Profil professionnel</h3>
+      <dl class="cc-idlist">
+        {% if t.pro.grade %}<div><dt>Grade</dt><dd>{{ t.pro.grade }}</dd></div>{% endif %}
+        {% if t.pro.department %}<div><dt>Département</dt><dd>{{ t.pro.department }}</dd></div>{% endif %}
+        {% if t.pro.office %}<div><dt>Bureau</dt><dd>{{ t.pro.office }}</dd></div>{% endif %}
+        {% if t.pro.office_hours %}<div class="is-wide"><dt>Permanences</dt><dd>{{ t.pro.office_hours }}</dd></div>{% endif %}
+      </dl>
+      {% if t.pro.specialties %}<p class="cc-chips">{% for s in t.pro.specialties %}<span class="cc-chip">{{ s }}</span>{% endfor %}</p>{% endif %}
+      {% if t.pro.phone %}<p class="cc-small">Téléphone : {{ t.pro.phone }}</p>{% endif %}
+      {% if t.pro.bio %}<p>{{ t.pro.bio }}</p>{% endif %}
+    </section>
+    {% endif %}
+
     <section class="cc-card-sec">
       <h3>Classes affectées</h3>
       {% if t.classes %}

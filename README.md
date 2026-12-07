@@ -1,25 +1,182 @@
 # UniSphere — Plateforme universitaire
 
-Plateforme Django (**MVT**) pour une faculté / université (type ESPRIT).
+Plateforme Django (**MVT**) pour une faculté / université (type ESPRIT) : cours et ressources,
+gestion des utilisateurs, sécurité, clubs, événements et boîte à idées, réunis dans un même portail.
 
-**Rôles séparés :**
-- **Étudiant** : consulte ses modules (affectés selon son **niveau scolaire**), passe les quiz, reçoit les notifications. **Ne peut pas** créer / modifier / supprimer de modules.
-- **Enseignant** : responsable de ses modules — CRUD, ressources, quiz, statuts.
-- **Admin** : accès Django Admin + enseignant.
+**Trois espaces, trois rôles :**
+- **Étudiant** — *Digital Student Desk* (`/etudiant/`) : ses modules (affectés selon sa **classe**), quiz, rendus, progression, certificats, clubs, événements, idées, binômes.
+- **Enseignant** — *Academic Studio* (`/back/`) : ses modules (CRUD), chapitres, ressources, quiz (dont quiz IA), corrections, suivi de **ses** étudiants. Il ne voit que les classes que l’admin lui a affectées.
+- **Admin** — *Academic Control Center* (`/console/`) : comptes, sécurité, classes, affectations, supervision des modules, validation des clubs, événements et idées, + Django Admin.
+
+---
+
+## Sommaire
+
+1. [Démarrage](#démarrage)
+2. [Vue d’ensemble commune (tableaux de bord)](#vue-densemble-commune-tableaux-de-bord)
+3. [Les parties du projet](#les-parties-du-projet)
+4. [Synchronisation Utilisateurs ↔ Cours](#synchronisation-utilisateurs--cours)
+5. [Liens d’accès](#liens-daccès)
+6. [Comptes démo](#comptes-démo-id--mot-de-passe)
+7. [Règles métier](#règles-métier-rôles)
+8. [Tests](#tests)
+9. [Structure du code](#structure-du-code)
 
 ---
 
 ## Démarrage
 
+Prérequis : Python 3.12+ (testé avec 3.14).
+
 ```bash
-pip install -r requirements.txt
+# 1. Environnement (au choix)
+uv sync                                  # crée .venv à partir de pyproject.toml / uv.lock
+# ou : python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
+
+# 2. Base de données + données de démonstration
 python manage.py migrate
-python manage.py seed_demo
+python manage.py seed_demo               # comptes, classes, modules, groupes, profils enseignants
+
+# 3. Vérifier que comptes et cours sont alignés
+python manage.py check_sync
+
+# 4. Lancer
 python manage.py runserver
 ```
 
-Ouvrir : **http://127.0.0.1:8000/**  
-Après connexion, redirection automatique selon le rôle (`/espace/`).
+Ouvrir **http://127.0.0.1:8000/** puis se connecter : redirection automatique vers l’espace du rôle (`/espace/`).
+
+Sous Windows avec l’environnement `uv`, remplacez `python` par `.venv\Scripts\python.exe`
+(ex. `.venv\Scripts\python.exe manage.py runserver 8001`).
+
+### Configuration (`.env`, facultatif)
+
+Copiez `.env.example` en `.env` à côté de `manage.py`. **Ne jamais committer `.env`.**
+
+| Variable | Rôle | Sans elle |
+|----------|------|-----------|
+| `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` (Gmail ou Brevo) | e-mails de vérification, invitations, mot de passe oublié | les e-mails s’affichent dans la console |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` (Groq / OpenRouter gratuits) | quiz IA, assistant, **tuteur IA, résumés IA** | quiz tirés du texte des ressources, résumés extractifs |
+| `OPENAI_VISION_MODEL` (facultatif) | lecture des captures par le tuteur et les résumés | modèle multimodal Groq par défaut |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | événements en ligne (visio) | la visio est indisponible |
+
+---
+
+## Vue d’ensemble commune (tableaux de bord)
+
+En haut des **trois** tableaux de bord, une même bande « Vue d’ensemble » rassemble **toutes les parties
+du projet** pour l’utilisateur connecté. Chaque tuile est un chiffre réel (aucune donnée inventée) et
+renvoie vers la page où l’on peut agir.
+
+On y accède par l’entrée **« Tableau de bord »**, en tête de la barre latérale des trois espaces.
+
+| Espace | Parties affichées |
+|--------|-------------------|
+| **Étudiant** `/etudiant/` | *Cours et ressources* (modules suivis, progression moyenne, échéances à 7 jours, certificats, messages) · *Vie étudiante* (mes clubs, mes événements à venir, mes idées, binômes actifs) · *Mon compte* (profil complété, notes non lues) |
+| **Enseignant** `/back/` | *Cours et ressources* (modules publiés, classes affectées, rendus à corriger, messages) · *Suivi des étudiants* (mes étudiants, à accompagner, séances de présence ouvertes, annonces 30 j) · *Campus et compte* (événements, profil professionnel, notifications) |
+| **Admin** `/console/` | *Utilisateurs et sécurité* (comptes, invitations en attente, inactifs 30 j, connexions du jour, échecs 24 h / comptes verrouillés) · *Cours et ressources* (modules visibles, classes sans enseignant, rendus en attente, **état de la synchronisation**) · *Vie étudiante* (clubs à valider, événements à venir, idées en attente) |
+
+- Code : `courses/overview.py` (données), tag `{% overview "student" %}` (`courses/templatetags/unisphere.py`),
+  gabarit `templates/partials/overview/band.html`, style `static/css/overview.css`, script `static/js/overview.js`.
+- Charte : une couleur par partie (indigo cours, rose vie étudiante, sarcelle suivi, violet utilisateurs, vert compte),
+  pastille d’état (vert = rien à faire, orange = à surveiller, rouge = à traiter), jauges et compteurs animés.
+- Accessibilité : animations ≤ 300 ms désactivées si « réduire les animations » est actif, navigation clavier,
+  bande repliable (« Réduire » / « Afficher », mémorisé par espace), responsive (2 colonnes sur mobile), thème sombre.
+
+---
+
+## Les parties du projet
+
+### Cours et ressources (module GestionCours)
+
+- **Academic Studio** (`/back/`) : modules rangés en bibliothèque par classe, chapitres imbriqués → ressources dans un même formulaire, quiz générés par IA pour un chapitre précis (brouillon à relire), séries d’exercices et correction, salle de classe 3D (`/back/salle-de-classe/`), messagerie avec les étudiants.
+- **Digital Student Desk** (`/etudiant/`) : journée de l’étudiant, livre du module, notes en post-it, progression réelle, résultats, certificats, vestiaire « Mes enseignants » (fiches publiques), messagerie.
+- **Academic Control Center** (`/console/`) : salle de contrôle du campus, classes, vestiaire des enseignants (`/console/vestiaire/`), affectation des classes aux enseignants depuis la fiche utilisateur.
+- **Barre latérale par grandes parties** (`courses/navigation.py`) : chaque équipe déclare sa partie dans `GROUPS` et ses rubriques dans `NAV` (« Cours et ressources », « Vie étudiante », « Suivi des étudiants », « Utilisateurs », « Sécurité »).
+
+#### Atelier IA (Tuteur IA + Résumés IA)
+
+Accessible aux étudiants et aux enseignants : barre latérale → *Cours et ressources* → **Atelier IA**,
+ou depuis un module (« Tuteur IA », « Résumé IA d’un chapitre ») et chaque chapitre du Studio (« Résumé IA »).
+
+- **Tuteur IA** (`/ia/tuteur/`) : répond à n’importe quelle question de cours.
+  - Pièces jointes : **capture d’écran** (collée avec Ctrl+V ou glissée), **PDF** (série, TD, polycopié) ou texte.
+  - Trois modes : *Expliquer*, *Résoudre pas à pas*, *Me guider (indices)* — ce dernier ne donne pas la solution.
+  - Module de référence facultatif : la réponse s’appuie alors sur ses chapitres et ressources.
+  - Historique des conversations, formules rendues (KaTeX), code coloré, copie d’une réponse ; 40 questions / heure / compte.
+- **Résumés IA** (`/ia/resumes/`) : à partir d’un **chapitre** (ressources du chapitre, y compris le texte des PDF déposés)
+  ou d’un **fichier importé** (PDF, capture, texte).
+  - Format au choix : **carte mentale** (interactive, repliable, export PNG), **fiche de révision** (sections, notions clés,
+    formules, questions d’auto-évaluation), **points clés**, **PDF** (A4, téléchargeable) — on passe ensuite d’un format à l’autre.
+  - Longueur : court, standard, détaillé.
+  - Enseignant : « **Publier pour la classe** » remplace le résumé officiel du chapitre.
+- **Sans clé IA**, rien n’est inventé : le tuteur l’indique (et cherche dans le module si un module est choisi), le résumé est
+  *extractif* (uniquement des phrases réellement présentes dans la source).
+- Captures : modèle multimodal `OPENAI_VISION_MODEL` (par défaut sur Groq : `meta-llama/llama-4-scout-17b-16e-instruct`).
+- PDF : `pypdf` est utilisé s’il est installé (`uv add pypdf`, recommandé) ; sinon un lecteur intégré lit les PDF générés
+  numériquement. Un PDF scanné n’a pas de texte : envoyez-en une capture.
+- Code : `courses/ai_studio.py` (tuteur, résumés, export PDF), `courses/ai_files.py` (lecture des fichiers),
+  `courses/ai_markdown.py`, `courses/ai_views.py`, gabarits `templates/courses/ai/`, `static/js/ai-*.js`, `static/css/ai-studio.css`.
+  Les conversations et résumés sont privés (chaque compte ne voit que les siens).
+
+### Gestion des utilisateurs
+
+- **Création de comptes** par l’admin (unitaire ou import en masse), **invitation par e-mail** (le compte est activé quand l’utilisateur choisit son mot de passe), **inscription libre** des étudiants avec vérification d’e-mail (`/inscription/`).
+- **Profil** : rôle, classe (`academic_level`), matricule, téléphone, photo, compétences, centres d’intérêt, bio ; pour les enseignants : département, grade, spécialités, bureau, permanences. **Ces informations alimentent directement les fiches** de l’étudiant et de l’enseignant (voir ci-dessous).
+- **Groupes** (`/console/groupes/`) : groupes d’une classe pour une année (ex. `3IA-1`), avec étudiants et enseignants référents.
+- **Gestion des permissions** : matrice rôle × fonctionnalité modifiable (`courses/permissions.py`, `/console/permissions/`).
+- **Profil de compétences automatique**, **analyse du comportement d’apprentissage**, **étudiants à accompagner**, **recommandations personnalisées** et **matching intelligent / binômes** : moteur à règles explicables (`courses/intelligence.py`).
+- **Présences** et **annonces** côté enseignant, **assistant** (bulle 💬) sur toutes les pages (`courses/assistant.py`).
+- **Recherche et filtrage** des utilisateurs : statut, rôle, classe, compétences, tri.
+
+### Sécurité
+
+- **Historique des connexions** : connexions, échecs (dont comptes désactivés) et déconnexions, avec IP et navigateur ; alerte et **verrouillage temporaire** après des tentatives répétées.
+- **Suivi de l’activité** : middleware qui journalise pages consultées et actions (`courses/middleware.py`).
+- **Comptes inactifs** : sans connexion depuis N jours, relance ou désactivation groupée.
+- **Connexion Face ID** (facultative, `/connexion/camera/`).
+
+### Clubs, événements et idées
+
+- **Clubs** (`/clubs/`) : proposition par un étudiant, validation par l’admin, membres et bureau.
+- **Événements** (`/events/`) : création et gestion réservées aux responsables de club, inscriptions, carte, événements en ligne via LiveKit.
+- **Boîte à idées** (`/ideas/`) : propositions des utilisateurs, modération par l’admin (`/ideas/admin-panel/`).
+- Côté étudiant, clubs et événements sont aussi intégrés au bureau : `/etudiant/?section=clubs` et `/etudiant/?section=events`.
+
+---
+
+## Synchronisation Utilisateurs ↔ Cours
+
+Les comptes sont créés et modifiés par la **gestion des utilisateurs** ; la partie **Cours et ressources** s’aligne
+automatiquement, quel que soit l’écran utilisé (création admin, import, inscription, changement de classe, groupes…).
+Code : `courses/sync.py` (signaux Django chargés dans `courses/apps.py`).
+
+| Événement côté utilisateurs | Effet côté cours |
+|-----------------------------|------------------|
+| Un étudiant est créé ou son profil enregistré | il est inscrit **immédiatement** aux modules publiés de **sa** classe |
+| Un étudiant change de classe | ses inscriptions aux modules de l’ancienne classe sont retirées, celles de la nouvelle ajoutées ; son historique (quiz, rendus, certificats, documents ouverts) est conservé |
+| Un compte devient enseignant ou admin | il ne garde aucune inscription d’étudiant |
+| Un enseignant devient référent d’un groupe (ex. `3IA-1`) | la classe du groupe (`3IA`) lui est affectée dans l’Academic Studio |
+
+**Identifiants** : un seul identifiant par personne, le `User` Django (`id`). Le profil (`UserProfile`), les inscriptions,
+les modules (`instructor`), les affectations de classes (`TeacherProgramAssignment`) et les groupes pointent tous vers lui.
+Le **matricule** (`student_id`) est une donnée du profil, saisie à la création du compte.
+
+**Fiches générées à partir des comptes** :
+- fiche **enseignant** (vestiaire admin et « Mes enseignants » côté étudiant) : grade, département, bureau, permanences, spécialités, bio — tels que saisis dans la gestion des utilisateurs ;
+- fiche **étudiant** : classe, matricule, compétences et centres d’intérêt déclarés, plus l’activité réelle dans les modules.
+
+**Vérifier / réparer** :
+
+```bash
+python manage.py check_sync          # liste les écarts (✓ ou !) — « Tout est synchronisé. » si rien
+python manage.py check_sync --fix    # répare ce qui ne demande aucune décision humaine
+```
+
+Contrôles effectués : comptes sans profil, étudiants sans classe valide ou sans matricule, enseignants/admins inscrits comme
+étudiants, étudiants non inscrits à un module de leur classe ou inscrits dans une autre classe, modules d’un enseignant hors
+de ses classes, référents de groupe sans la classe du groupe, étudiants placés dans le groupe d’une autre classe, classes
+affectées à un compte non enseignant. Le résultat apparaît aussi dans la tuile **« Synchro comptes ↔ cours »** du tableau de bord admin.
 
 ---
 
@@ -31,50 +188,21 @@ Après connexion, redirection automatique selon le rôle (`/espace/`).
 | Connexion | http://127.0.0.1:8000/connexion/ |
 | Redirection selon rôle | http://127.0.0.1:8000/espace/ |
 | **Inscription étudiant** (choix filière/spécialité) | http://127.0.0.1:8000/inscription/ |
-| **Espace étudiant** (sidebar + Chart.js) | http://127.0.0.1:8000/etudiant/ |
-| Quiz étudiant | http://127.0.0.1:8000/etudiant/quiz/ |
-| Résultats étudiant | http://127.0.0.1:8000/etudiant/resultats/ |
-| **Espace enseignant** (sidebar + Chart.js) | http://127.0.0.1:8000/back/ |
-| Étudiants de l’enseignant | http://127.0.0.1:8000/back/etudiants/ |
-| **Console admin** (gère tout + Chart.js) | http://127.0.0.1:8000/console/ |
-| Utilisateurs (admin) | http://127.0.0.1:8000/console/utilisateurs/ |
-| Modules globaux (admin) | http://127.0.0.1:8000/console/modules/ |
-| Django Admin | http://127.0.0.1:8000/admin/ |
-| Permissions par rôle (admin) | http://127.0.0.1:8000/console/permissions/ |
-| Historique des connexions (admin) | http://127.0.0.1:8000/console/connexions/ |
-| Suivi d’activité (admin) | http://127.0.0.1:8000/console/activite/ |
-| Comptes inactifs (admin) | http://127.0.0.1:8000/console/inactifs/ |
+| **Espace étudiant** | http://127.0.0.1:8000/etudiant/ |
+| Quiz / résultats étudiant | http://127.0.0.1:8000/etudiant/quiz/ · http://127.0.0.1:8000/etudiant/resultats/ |
+| Compétences / recommandations / matching | http://127.0.0.1:8000/etudiant/competences/ · http://127.0.0.1:8000/etudiant/recommandations/ · http://127.0.0.1:8000/etudiant/matching/ |
+| Binômes | http://127.0.0.1:8000/etudiant/binomes/ |
+| **Tuteur IA · Résumés IA** | http://127.0.0.1:8000/ia/tuteur/ · http://127.0.0.1:8000/ia/resumes/ |
+| **Espace enseignant** | http://127.0.0.1:8000/back/ |
+| Étudiants / à accompagner (enseignant) | http://127.0.0.1:8000/back/etudiants/ · http://127.0.0.1:8000/back/accompagnement/ |
+| Salle de classe 3D | http://127.0.0.1:8000/back/salle-de-classe/ |
+| **Console admin** | http://127.0.0.1:8000/console/ |
+| Utilisateurs · groupes · permissions | http://127.0.0.1:8000/console/utilisateurs/ · http://127.0.0.1:8000/console/groupes/ · http://127.0.0.1:8000/console/permissions/ |
+| Modules · classes · vestiaire (admin) | http://127.0.0.1:8000/console/modules/ · http://127.0.0.1:8000/console/classes/ · http://127.0.0.1:8000/console/vestiaire/ |
+| Connexions · activité · inactifs | http://127.0.0.1:8000/console/connexions/ · http://127.0.0.1:8000/console/activite/ · http://127.0.0.1:8000/console/inactifs/ |
 | Étudiants à accompagner (admin) | http://127.0.0.1:8000/console/accompagnement/ |
-| Étudiants à accompagner (enseignant) | http://127.0.0.1:8000/back/accompagnement/ |
-| Profil de compétences (étudiant) | http://127.0.0.1:8000/etudiant/competences/ |
-| Recommandations (étudiant) | http://127.0.0.1:8000/etudiant/recommandations/ |
-| Matching entre étudiants | http://127.0.0.1:8000/etudiant/matching/ |
-| Clubs | http://127.0.0.1:8000/clubs/ |
-| Événements | http://127.0.0.1:8000/events/ |
-
-### Gestion des utilisateurs — fonctionnalités avancées
-
-- **Gestion des permissions** : matrice rôle × fonctionnalité modifiable (`courses/permissions.py`).
-- **Historique des connexions** : connexions, échecs (dont comptes désactivés) et déconnexions, avec IP et navigateur ; alerte sur les tentatives répétées.
-- **Suivi de l’activité** : middleware qui journalise pages consultées et actions (`courses/middleware.py`).
-- **Détection des comptes inactifs** : sans connexion depuis N jours, relance ou désactivation groupée.
-- **Profil de compétences automatique**, **analyse du comportement d’apprentissage**, **détection des étudiants à accompagner**, **recommandations personnalisées** et **matching intelligent** : moteur à règles explicables dans `courses/intelligence.py`.
-- **Assistant** : bulle d’aide (💬) sur toutes les pages, réponses selon le rôle (`courses/assistant.py`).
-- **Recherche et filtrage** des utilisateurs : statut, parcours, compétences, tri.
-
-### Cours et ressources (module GestionCours)
-
-- **Academic Studio** (`/back/`) : modules rangés en bibliothèque par classe, chapitres → ressources dans un même formulaire, quiz générés par IA pour un chapitre précis (brouillon à relire), séries d’exercices et correction, salle de classe 3D (`/back/salle-de-classe/`).
-- **Digital Student Desk** (`/etudiant/`) : journée de l’étudiant, livre du module, progression réelle, résultats, certificats, messagerie avec l’enseignant.
-- **Academic Control Center** (`/console/`) : salle de contrôle du campus, classes, vestiaire des enseignants (`/console/vestiaire/`), affectation des classes aux enseignants depuis la fiche utilisateur.
-- **Barre latérale par grandes parties** (`courses/navigation.py`) : chaque équipe déclare sa partie dans `GROUPS` et ses rubriques dans `NAV` (« Cours et ressources », « Vie étudiante », « Suivi des étudiants », « Utilisateurs », « Sécurité »).
-- **IA** : clé compatible OpenAI (Groq gratuit par défaut) dans `.env`, voir `.env.example` ; sans clé, les quiz sont tirés du texte des ressources.
-
-### Clubs et événements
-
-- Les clubs sont accessibles depuis `/clubs/`; les utilisateurs connectés peuvent proposer un club.
-- Les événements sont accessibles depuis `/events/`; leur création et leur gestion sont réservées aux responsables de club.
-- Les événements en ligne nécessitent un serveur LiveKit. Ajoutez `LIVEKIT_URL`, `LIVEKIT_API_KEY` et `LIVEKIT_API_SECRET` à l'environnement du serveur (ou au fichier `.env` placé à côté de `manage.py`). Ces valeurs ne doivent pas être publiées.
+| Clubs · événements · idées | http://127.0.0.1:8000/clubs/ · http://127.0.0.1:8000/events/ · http://127.0.0.1:8000/ideas/ |
+| Django Admin | http://127.0.0.1:8000/admin/ |
 
 ---
 
@@ -192,15 +320,53 @@ Contenu d’exemple : quelques ressources (liens publics réels : docs Python, D
 
 ## Règles métier (rôles)
 
-| Action | Étudiant | Enseignant |
-|--------|----------|------------|
-| Voir modules de son niveau | Oui | — |
-| Créer / modifier / supprimer un module | **Non** | Oui (ses modules) |
-| Gérer ressources & quiz | **Non** | Oui |
-| Passer un quiz | Oui | Non (espace enseignant) |
-| Notifications | Oui | Oui |
+| Action | Étudiant | Enseignant | Admin |
+|--------|----------|------------|-------|
+| Voir les modules de sa classe | Oui | — | Tous |
+| Créer / modifier / supprimer un module | **Non** | Oui (ses modules, dans ses classes) | Oui |
+| Gérer ressources, quiz, exercices | **Non** | Oui | Oui |
+| Passer un quiz, rendre un exercice | Oui | Non | Non |
+| Voir des étudiants | Ses binômes | Ceux de ses classes et groupes | Tous |
+| Créer / modifier des comptes, affecter des classes | Non | Non | Oui |
+| Proposer un club / une idée | Oui | Oui | Oui |
+| Valider clubs et idées | Non | Non | Oui |
+| Notifications, messagerie | Oui | Oui | Oui |
 
-L’affectation des modules se fait **automatiquement** selon `academic_level` de l’étudiant = `level` du module publié.
+L’affectation des modules est **automatique** : `academic_level` de l’étudiant = `level` du module publié (voir *Synchronisation*).
+Un enseignant ne voit que les classes que l’admin lui a affectées (ou celles des groupes dont il est référent).
+
+---
+
+## Tests
+
+```bash
+python manage.py test courses ClubsApp EventsApp IdeasApp --parallel 1
+```
+
+- `courses/tests.py` : gestion des utilisateurs, sécurité, intelligence, binômes, groupes.
+- `courses/tests_gestion_cours.py` : cours et ressources, navigation, **synchronisation comptes ↔ cours** (`UserCoursesSyncTests`) **vue d’ensemble** (`OverviewBandTests`) et **Atelier IA** (`AiStudioTests`).
+- `ClubsApp/tests.py`, `EventsApp/tests.py` : clubs et événements.
+
+---
+
+## Structure du code
+
+```
+edu_platform/          réglages, URLs racine
+courses/               cours et ressources + gestion des utilisateurs + sécurité
+  models.py            UserProfile, Course, Chapter, Resource, Quiz, Enrollment, StudentGroup, …
+  sync.py              synchronisation comptes ↔ cours (signaux + rapport check_sync)
+  overview.py          vue d’ensemble commune des tableaux de bord
+  ai_studio.py         Atelier IA : tuteur, résumés, export PDF (+ ai_files, ai_markdown, ai_views)
+  navigation.py        barre latérale par grandes parties
+  intelligence.py      compétences, accompagnement, recommandations, matching
+  management/commands/ seed_demo, check_sync
+ClubsApp/              clubs (namespace « clubs »)
+EventsApp/             événements (namespace « events »)
+IdeasApp/              boîte à idées (namespace « ideas »)
+templates/             gabarits (layouts par espace, partials partagés)
+static/                CSS, JS, icônes (static/img/icons.svg)
+```
 
 ---
 
@@ -208,4 +374,9 @@ L’affectation des modules se fait **automatiquement** selon `academic_level` d
 
 ```bash
 python manage.py seed_demo
+python manage.py check_sync
 ```
+
+`seed_demo` crée aussi un groupe `<classe>-1` par classe pour l’année en cours (étudiants de la classe + enseignants
+affectés) et renseigne le département des enseignants quand il se déduit sans ambiguïté de leurs classes
+(sans jamais écraser une valeur déjà saisie).

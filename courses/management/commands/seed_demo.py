@@ -122,6 +122,9 @@ class Command(BaseCommand):
         self.stdout.write("Contenu pédagogique (ressources, quiz, séries, prérequis)…")
         self.seed_course_content(courses)
 
+        self.stdout.write("Groupes et profils enseignants (gestion des utilisateurs)…")
+        self.seed_groups_and_teacher_profiles(students)
+
         self.notify(
             students[0], "Bienvenue en 1A",
             "Les modules du tronc commun 1A vous ont été affectés automatiquement.",
@@ -141,6 +144,43 @@ class Command(BaseCommand):
         ))
 
     # ─── helpers ───────────────────────────────────────────
+
+    def seed_groups_and_teacher_profiles(self, students):
+        """
+        Aligne la gestion des utilisateurs sur les classes : un groupe « <classe>-1 »
+        par classe pour l'année en cours, avec ses étudiants et les enseignants
+        affectés à la classe ; le département d'un enseignant est déduit de ses
+        classes quand il n'y en a qu'un (jamais écrasé s'il est déjà renseigné).
+        """
+        from courses.models import StudentGroup
+        from courses.programs import department_slug_for_level
+
+        year = StudentGroup.current_year()
+        # Classe lue en base : le profil mis en cache sur l'objet User peut être
+        # le profil par défaut (1A) créé avant que le seed ne fixe la classe.
+        by_level = {}
+        levels = dict(UserProfile.objects.filter(user__in=students).values_list("user_id", "academic_level"))
+        for student in students:
+            by_level.setdefault(levels.get(student.pk, ""), []).append(student)
+        by_level.pop("", None)
+        for level, members in by_level.items():
+            group, _ = StudentGroup.objects.get_or_create(
+                name=f"{level}-1", academic_year=year, defaults={"program": level}
+            )
+            group.students.add(*members)
+            teacher_ids = TeacherProgramAssignment.objects.filter(program_code=level).values_list("teacher_id", flat=True)
+            group.teachers.add(*teacher_ids)
+
+        to_profile_dept = {"informatique": "info", "em": "em", "gc": "gc"}
+        for teacher_id in TeacherProgramAssignment.objects.values_list("teacher_id", flat=True).distinct():
+            profile = UserProfile.objects.get(user_id=teacher_id)
+            if profile.department:
+                continue
+            codes = TeacherProgramAssignment.objects.filter(teacher_id=teacher_id).values_list("program_code", flat=True)
+            depts = {to_profile_dept.get(department_slug_for_level(c)) for c in codes} - {None}
+            if len(depts) == 1:
+                profile.department = depts.pop()
+                profile.save(update_fields=["department"])
 
     def upsert_user(self, username, password, first, last, *, role, program="",
                     student_id="", staff=False, superuser=False, groups=None):

@@ -32,6 +32,12 @@ def _item(label, url_name, icon, match, badge=None, query="", perm=None):
 # Chaque équipe range ses rubriques sous SA partie, repliable : déclarez-la ici
 # (libellé + icône), puis donnez sa clé en 3ᵉ élément des sections de NAV.
 # Une section sans partie (ex. « Compte ») reste affichée à plat, en bas.
+# Entrée « Tableau de bord » commune aux trois espaces, en tête de la barre :
+# section sans titre ni partie, affichée à part (vue d'ensemble de toutes les parties).
+def _home(url_name):
+    return ("", [_item("Tableau de bord", url_name, "dashboard", [url_name])])
+
+
 GROUPS = {
     "cours": {"label": "Cours et ressources", "icon": "books"},
     "vie": {"label": "Vie étudiante", "icon": "star"},
@@ -43,8 +49,8 @@ GROUPS = {
 
 NAV = {
     "student": [
+        _home("student_dashboard"),
         ("Mon bureau", [
-            _item("Aujourd’hui", "student_dashboard", "home", ["student_dashboard"]),
             _item("Mes modules", "front_catalog", "books",
                   ["front_catalog", "front_detail", "front_enroll", "student_series_detail",
                    "student_course_assistant", "student_generate_practice_quiz"]),
@@ -57,6 +63,10 @@ NAV = {
             _item("Mes enseignants", "student_teachers", "users", ["student_teachers"]),
             _item("Certificats", "student_certificates", "certificate",
                   ["student_certificates", "student_certificate_detail"]),
+        ], "cours"),
+        ("Atelier IA", [
+            _item("Tuteur IA", "ai_tutor", "sparkle", ["ai_tutor", "ai_tutor_"]),
+            _item("Résumés IA", "ai_summaries", "document", ["ai_summaries", "ai_summary_"]),
         ], "cours"),
         ("Campus", [
             _item("Clubs", "student_dashboard", "star", ["student_dashboard"], query="section=clubs"),
@@ -76,8 +86,8 @@ NAV = {
         ]),
     ],
     "teacher": [
+        _home("back_dashboard"),
         ("Studio", [
-            _item("Tableau de bord", "back_dashboard", "dashboard", ["back_dashboard"]),
             _item("Modules", "back_course_list", "books",
                   ["back_course_list", "back_course_create", "back_course_detail", "back_course_edit",
                    "back_course_builder", "back_course_analytics", "back_course_submissions",
@@ -90,6 +100,10 @@ NAV = {
                    "back_question_create"]),
             _item("Salle de classe", "back_classroom", "users", ["back_classroom"]),
             _item("Messages", "messages_inbox", "chat", ["messages_inbox", "messages_thread", "messages_with_teacher"], badge="messages"),
+        ], "cours"),
+        ("Atelier IA", [
+            _item("Tuteur IA", "ai_tutor", "sparkle", ["ai_tutor", "ai_tutor_"]),
+            _item("Résumés IA", "ai_summaries", "document", ["ai_summaries", "ai_summary_"]),
         ], "cours"),
         ("Mes étudiants", [
             _item("Étudiants", "back_students", "user", ["back_students", "back_student_detail", "back_student_status"]),
@@ -105,8 +119,8 @@ NAV = {
         ]),
     ],
     "admin": [
+        _home("admin_dashboard"),
         ("Supervision", [
-            _item("Vue d’ensemble", "admin_dashboard", "dashboard", ["admin_dashboard"]),
             _item("Classes", "admin_classes", "folder", ["admin_classes", "admin_class_"]),
             _item("Vestiaire des enseignants", "admin_teacher_lockers", "user", ["admin_teacher_lockers"]),
             _item("Modules", "admin_courses", "books", ["admin_courses", "admin_course_"]),

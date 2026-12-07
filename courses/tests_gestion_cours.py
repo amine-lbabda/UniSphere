@@ -1499,7 +1499,7 @@ class SidebarGroupsTests(BaseFixture):
             grouped = [b for b in blocks if b["group"]]
             self.assertEqual([b["group"]["label"] for b in grouped], parts)
             flat = [s["title"] for b in blocks if not b["group"] for s in b["sections"]]
-            self.assertEqual(flat, ["Compte"])
+            self.assertEqual(flat, ["", "Compte"])  # « Tableau de bord » en tête, puis Compte
 
     def test_section_entries_are_active_only_on_their_section(self):
         from .navigation import build_nav
@@ -1508,7 +1508,7 @@ class SidebarGroupsTests(BaseFixture):
             nav = build_nav("student", "student_dashboard", params=params)
             return [it["label"] for s in nav for it in s["items"] if it["active"]]
 
-        self.assertEqual(active({}), ["Aujourd’hui"])
+        self.assertEqual(active({}), ["Tableau de bord"])
         self.assertEqual(active({"section": "clubs"}), ["Clubs"])
         self.assertEqual(active({"section": "events"}), ["Événements"])
 
@@ -1518,3 +1518,329 @@ class SidebarGroupsTests(BaseFixture):
         self.assertContains(resp, '<details class="us-nav-group" data-group="cours" open>', html=False)
         resp = self.client.get(reverse("courses:profile"))
         self.assertContains(resp, '<details class="us-nav-group" data-group="cours">', html=False)
+
+
+class UserCoursesSyncTests(BaseFixture):
+    """Comptes gérés par la gestion des utilisateurs ↔ inscriptions et classes des cours."""
+
+    def test_admin_created_student_is_enrolled_in_their_class_at_once(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("courses:admin_user_create"), {
+            "first_name": "Nour", "last_name": "Test", "email": "nour.test@esprit.tn", "role": "student",
+            "academic_level": "2A", "password": "Etu@UniSphere2026", "password_confirm": "Etu@UniSphere2026",
+            "is_active": "on",
+        })
+        user = User.objects.get(email="nour.test@esprit.tn")
+        self.assertEqual(list(user.enrollments.values_list("course__code", flat=True)), ["BD2"])
+
+    def test_admin_created_teacher_has_no_student_enrollment(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("courses:admin_user_create"), {
+            "first_name": "Sami", "last_name": "Prof", "email": "sami.prof@esprit.tn", "role": "teacher",
+            "password": "Prof@UniSphere2026", "password_confirm": "Prof@UniSphere2026", "is_active": "on",
+        })
+        self.assertFalse(User.objects.get(email="sami.prof@esprit.tn").enrollments.exists())
+
+    def test_class_change_moves_modules_and_keeps_history(self):
+        from .models import Enrollment
+
+        Enrollment.objects.create(student=self.student_1a, course=self.course_1a)
+        profile = self.student_1a.profile
+        profile.academic_level = "2A"
+        profile.save()
+        self.assertEqual(list(self.student_1a.enrollments.values_list("course__code", flat=True)), ["BD2"])
+
+    def test_group_referent_gets_the_class_in_the_studio(self):
+        from .models import StudentGroup, teacher_assigned_program_codes
+
+        group = StudentGroup.objects.create(name="3IA-1", program="3IA", academic_year=StudentGroup.current_year())
+        group.teachers.add(self.teacher)
+        self.assertIn("3IA", teacher_assigned_program_codes(self.teacher))
+
+    def test_check_sync_reports_and_fixes(self):
+        from .models import Enrollment
+        from .sync import sync_report
+
+        Enrollment.objects.create(student=self.student_1a, course=self.course_2a)  # autre classe
+        Enrollment.objects.create(student=self.teacher, course=self.course_1a)  # enseignant inscrit
+        bad = {e["code"]: e["items"] for e in sync_report()}
+        self.assertTrue(bad["foreign_enrollment"])
+        self.assertTrue(bad["staff_enrolled"])
+        self.assertTrue(bad["missing_enrollment"])  # student_1a n'a pas ALG1
+        sync_report(fix=True)
+        after = {e["code"]: e["items"] for e in sync_report()}
+        for code in ("foreign_enrollment", "staff_enrolled", "missing_enrollment"):
+            self.assertEqual(after[code], [], code)
+
+    def test_teacher_public_card_shows_professional_profile(self):
+        p = self.teacher.profile
+        p.department, p.grade, p.office, p.specialties = "info", "ma", "Bloc E 204", "IA, BD"
+        p.save()
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:student_teachers"))
+        self.assertContains(resp, "Maître assistant")
+        self.assertContains(resp, "Bloc E 204")
+
+
+class OverviewBandTests(BaseFixture):
+    """Vue d'ensemble commune en haut des trois tableaux de bord : chiffres réels, par rôle."""
+
+    def _tiles(self, user, space):
+        from .overview import build_overview
+
+        ov = build_overview(user, space)
+        return {t["label"]: t for part in ov["parts"] for t in part["tiles"]}, [p["key"] for p in ov["parts"]]
+
+    def test_student_overview_counts_their_class_modules_only(self):
+        from .models import assign_modules_for_student
+
+        assign_modules_for_student(self.student_1a)
+        tiles, parts = self._tiles(self.student_1a, "student")
+        self.assertEqual(parts, ["cours", "vie", "compte"])
+        self.assertEqual(tiles["Modules suivis"]["value"], 1)
+        self.assertEqual(tiles["Mes clubs"]["value"], 0)
+
+    def test_teacher_overview_lists_assigned_classes_and_students(self):
+        from .models import assign_modules_for_student
+
+        assign_modules_for_student(self.student_1a)
+        tiles, parts = self._tiles(self.teacher, "teacher")
+        self.assertEqual(parts, ["cours", "suivi", "compte"])
+        self.assertEqual(tiles["Classes affectées"]["value"], 1)
+        self.assertEqual(tiles["Mes étudiants"]["value"], 1)
+        self.assertEqual(tiles["Modules publiés"]["meter"], 100)
+
+    def test_admin_overview_reports_sync_state(self):
+        tiles, parts = self._tiles(self.admin, "admin")
+        self.assertEqual(parts, ["utilisateurs", "cours", "vie"])
+        self.assertEqual(tiles["Comptes"]["value"], User.objects.count())
+        # student_1a et student_2a ne sont pas encore inscrits : écart signalé.
+        self.assertNotEqual(tiles["Synchro comptes ↔ cours"]["value"], "OK")
+        from .sync import sync_report
+
+        # Le matricule ne s'invente pas : on le renseigne, le reste se répare seul.
+        UserProfile.objects.filter(user=self.student_1a).update(student_id="231JMT0001")
+        UserProfile.objects.filter(user=self.student_2a).update(student_id="231JMT0002")
+        sync_report(fix=True)
+        tiles, _ = self._tiles(self.admin, "admin")
+        self.assertEqual(tiles["Synchro comptes ↔ cours"]["value"], "OK")
+
+    def test_band_is_rendered_on_the_three_dashboards(self):
+        for user, url, title in [
+            (self.student_1a, "courses:student_dashboard", "Votre semaine"),
+            (self.teacher, "courses:back_dashboard", "Votre studio"),
+            (self.admin, "courses:admin_dashboard", "Le campus"),
+        ]:
+            self.client.force_login(user)
+            html = self.client.get(reverse(url)).content.decode()
+            self.assertIn('data-ov', html, url)
+            self.assertIn(title, html, url)
+
+    def test_band_hidden_on_student_clubs_section(self):
+        self.client.force_login(self.student_1a)
+        html = self.client.get(reverse("courses:student_dashboard") + "?section=clubs").content.decode()
+        self.assertNotIn("data-ov-space", html)
+
+
+def _pdf_bytes(paragraphs):
+    import io
+
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate
+
+    buf = io.BytesIO()
+    ss = getSampleStyleSheet()
+    SimpleDocTemplate(buf, pagesize=A4).build([Paragraph(t, ss["Normal"]) for t in paragraphs])
+    return buf.getvalue()
+
+
+_AI_MEDIA = __import__("tempfile").mkdtemp(prefix="us-ai-tests-")
+
+
+@__import__("django.test", fromlist=["override_settings"]).override_settings(MEDIA_ROOT=_AI_MEDIA)
+class AiStudioTests(BaseFixture):
+    """Atelier IA : tuteur (questions, captures, PDF) et résumés (chapitre ou fichier, 4 formats)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from .models import CourseChapter, assign_modules_for_student
+
+        cls.chapter_1a = CourseChapter.objects.create(course=cls.course_1a, title="Piles et files", order=1)
+        cls.chapter_2a = CourseChapter.objects.create(course=cls.course_2a, title="Jointures SQL", order=1)
+        assign_modules_for_student(cls.student_1a)
+        cls.pdf = _pdf_bytes([
+            f"Une pile est une structure LIFO : le dernier élément empilé est le premier dépilé (exemple {i}). "
+            "La complexité de push et de pop est constante. Une file est une structure FIFO utilisée pour "
+            "ordonnancer des tâches." for i in range(12)
+        ])
+
+    def upload(self, name="serie.pdf", content=None, ctype="application/pdf"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        return SimpleUploadedFile(name, self.pdf if content is None else content, ctype)
+
+    # ─── Rendu Markdown ───
+    def test_markdown_is_escaped_and_keeps_formulas(self):
+        from .ai_markdown import render_markdown
+
+        html = render_markdown("<script>alert(1)</script> **gras** et $a*b*c$\n\n```python\nx = 1 < 2\n```")
+        self.assertNotIn("<script>", html)
+        self.assertIn("<strong>gras</strong>", html)
+        self.assertIn("$a*b*c$", html)
+        self.assertIn('<pre data-lang="python"><code>x = 1 &lt; 2</code></pre>', html)
+
+    # ─── Lecture des PDF ───
+    def test_pdf_text_is_extracted(self):
+        import io
+
+        from .ai_files import extract_pdf_text
+
+        text, pages = extract_pdf_text(io.BytesIO(self.pdf))
+        self.assertGreaterEqual(pages, 1)
+        self.assertIn("structure LIFO", text)
+        self.assertIn("dépilé", text)
+
+    # ─── Tuteur ───
+    def test_tutor_without_key_says_so_and_reads_the_pdf(self):
+        from .models import AiConversation
+
+        self.client.force_login(self.student_1a)
+        r = self.client.post(reverse("courses:ai_tutor_send"), {
+            "message": "Aide-moi pour l’exercice 1", "mode": "hint", "attachment": self.upload(),
+        }, HTTP_X_REQUESTED_WITH="fetch")
+        self.assertEqual(r.status_code, 200)
+        conv = AiConversation.objects.get(user=self.student_1a)
+        user_msg, reply = conv.messages.all()
+        self.assertEqual(conv.mode, "hint")
+        self.assertIn("structure LIFO", user_msg.extracted_text)
+        self.assertEqual(reply.engine, "offline")
+        self.assertIn("OPENAI_API_KEY", reply.content)
+        self.assertIn("ait-msg--assistant", r.json()["html"])
+
+    def test_tutor_rejects_unsupported_files(self):
+        self.client.force_login(self.student_1a)
+        r = self.client.post(reverse("courses:ai_tutor_send"), {
+            "message": "?", "attachment": self.upload("virus.exe", b"MZ...", "application/octet-stream"),
+        }, HTTP_X_REQUESTED_WITH="fetch")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Formats acceptés", r.json()["error"])
+
+    def test_tutor_with_llm_sends_mode_history_and_image(self):
+        from unittest import mock
+
+        from PIL import Image
+
+        from .models import AiConversation
+
+        calls = []
+
+        def fake(messages, **kw):
+            calls.append((messages, kw))
+            return "**Étape 1** : poser $x = 2$."
+
+        img = __import__("io").BytesIO()
+        Image.new("RGB", (40, 30), "white").save(img, "PNG")
+        self.client.force_login(self.student_1a)
+        with mock.patch("courses.llm.llm_configured", return_value=True), \
+                mock.patch("courses.llm.chat_messages", side_effect=fake):
+            self.client.post(reverse("courses:ai_tutor_send"), {
+                "message": "Résous l’exercice", "mode": "solve", "course": self.course_1a.pk,
+                "attachment": self.upload("capture.png", img.getvalue(), "image/png"),
+            })
+            conv = AiConversation.objects.get(user=self.student_1a)
+            self.client.post(reverse("courses:ai_tutor_send"), {"message": "Et la suite ?", "conversation": conv.pk})
+        first, second = calls
+        system = first[0][0]["content"]
+        self.assertIn("RÉSOUDRE PAS À PAS", system)
+        self.assertIn("ALG1", system)  # module de référence dans le contexte
+        self.assertEqual(first[0][-1]["content"][1]["type"], "image_url")
+        self.assertTrue(first[1]["model"])  # modèle multimodal
+        self.assertEqual([m["role"] for m in second[0][1:]], ["user", "assistant", "user"])
+        self.assertEqual(conv.messages.last().engine, "llm")
+
+    def test_conversations_are_private(self):
+        from .models import AiConversation
+
+        conv = AiConversation.objects.create(user=self.student_1a, title="x")
+        self.client.force_login(self.student_2a)
+        self.assertEqual(self.client.get(reverse("courses:ai_tutor_thread", args=[conv.pk])).status_code, 404)
+
+    # ─── Résumés ───
+    def test_pdf_summary_offline_is_extractive_and_downloads(self):
+        from .models import AiSummary
+
+        self.client.force_login(self.student_1a)
+        r = self.client.post(reverse("courses:ai_summaries"), {
+            "source": "file", "fmt": "pdf", "length": "short", "file": self.upload("cours.pdf"),
+        })
+        summary = AiSummary.objects.get(owner=self.student_1a)
+        self.assertRedirects(r, reverse("courses:ai_summary_detail", args=[summary.pk]))
+        self.assertEqual(summary.engine, "extractive")
+        self.assertTrue(summary.data["sections"])
+        self.assertTrue(summary.data["mindmap"]["children"])
+        # chaque point est une phrase réelle de la source
+        self.assertTrue(all("structure" in p or "complexité" in p or "file" in p
+                            for sec in summary.data["sections"] for p in sec["points"]))
+        for view in ("mindmap", "sheet", "bullets", "pdf"):
+            self.assertEqual(self.client.get(reverse("courses:ai_summary_detail", args=[summary.pk]), {"vue": view}).status_code, 200)
+        pdf = self.client.get(reverse("courses:ai_summary_pdf", args=[summary.pk]))
+        self.assertEqual(pdf["Content-Type"], "application/pdf")
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+
+    def test_chapter_summary_with_llm_is_normalized(self):
+        import json
+        from unittest import mock
+
+        from .models import AiSummary
+
+        payload = {
+            "title": "Piles et files", "overview": "Deux structures linéaires.",
+            "sections": [{"title": "Piles", "points": ["LIFO", "push / pop en O(1)"]}, {"title": "Files", "points": ["FIFO"]}],
+            "key_terms": [{"term": "LIFO", "definition": "Last In, First Out"}],
+            "formulas": [], "review_questions": ["Qu’est-ce qu’une pile ?"],
+            "mindmap": {"label": "Structures", "children": [{"label": "Piles", "children": [{"label": "LIFO", "children": [{"label": "trop profond"}]}]}]},
+        }
+        self.client.force_login(self.student_1a)
+        with mock.patch("courses.llm.llm_configured", return_value=True), \
+                mock.patch("courses.llm.chat_messages", return_value=json.dumps(payload)) as chat:
+            self.client.post(reverse("courses:ai_summaries"), {
+                "source": "chapter", "chapter": self.chapter_1a.pk, "fmt": "mindmap", "length": "standard",
+            })
+        summary = AiSummary.objects.get(owner=self.student_1a)
+        self.assertEqual(summary.engine, "llm")
+        self.assertEqual(summary.chapter, self.chapter_1a)
+        self.assertIn("Piles et files", chat.call_args[0][0][1]["content"])
+        leaf = summary.data["mindmap"]["children"][0]["children"][0]
+        self.assertEqual(leaf["children"], [])  # profondeur bornée à 3 niveaux
+
+    def test_student_cannot_summarize_another_class_chapter(self):
+        from .models import AiSummary
+
+        self.client.force_login(self.student_1a)
+        self.client.post(reverse("courses:ai_summaries"), {"source": "chapter", "chapter": self.chapter_2a.pk, "fmt": "sheet"})
+        self.assertFalse(AiSummary.objects.exists())
+
+    def test_teacher_publishes_summary_to_own_chapter_only(self):
+        from .models import AiSummary
+
+        data = {"title": "Piles", "overview": "Résumé.", "sections": [{"title": "Piles", "points": ["LIFO"]}], "key_terms": []}
+        mine = AiSummary.objects.create(owner=self.teacher, source_kind="chapter", chapter=self.chapter_1a,
+                                        course=self.course_1a, source_name="x", title="Piles", data=data)
+        self.client.force_login(self.teacher)
+        self.client.post(reverse("courses:ai_summary_publish", args=[mine.pk]))
+        self.chapter_1a.refresh_from_db()
+        self.assertIn("• LIFO", self.chapter_1a.summary)
+        self.assertIn("1A", self.chapter_1a.summary_by_level)
+        foreign = AiSummary.objects.create(owner=self.teacher, source_kind="chapter", chapter=self.chapter_2a,
+                                           course=self.course_2a, source_name="x", title="SQL", data=data)
+        self.assertEqual(self.client.post(reverse("courses:ai_summary_publish", args=[foreign.pk])).status_code, 404)
+
+    def test_atelier_ia_in_sidebar_for_students_and_teachers(self):
+        for user in (self.student_1a, self.teacher):
+            self.client.force_login(user)
+            html = self.client.get(reverse("courses:ai_summaries")).content.decode()
+            self.assertIn("Tuteur IA", html)
+            self.assertIn("Résumés IA", html)
+

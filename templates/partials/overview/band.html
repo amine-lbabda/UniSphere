@@ -1,0 +1,42 @@
+{% load static unisphere %}
+{% comment %}
+Vue d'ensemble commune (étudiant, enseignant, admin) : une bande en haut du tableau de bord
+qui rassemble toutes les parties du projet. Chiffres réels uniquement (courses/overview.py).
+{% endcomment %}
+{% if ov %}
+<link rel="stylesheet" href="{% static 'css/overview.css' %}">
+<section class="ov" data-ov data-ov-space="{{ ov.space }}" aria-labelledby="ov-title">
+  <header class="ov-head">
+    <div>
+      <p class="ov-kicker">{% icon "sparkle" %}<span>Vue d’ensemble · {{ ov.today|date:"l j F" }}</span></p>
+      <h2 id="ov-title" class="ov-title">{{ ov.title }}</h2>
+    </div>
+    <button type="button" class="ov-toggle" data-ov-toggle aria-expanded="true" aria-controls="ov-body">
+      <span data-ov-toggle-label>Réduire</span>{% icon "chevron-right" %}
+    </button>
+  </header>
+  <div class="ov-body" id="ov-body">
+    {% for part in ov.parts %}
+    <section class="ov-part ov-part--{{ part.key }}" style="--i: {{ forloop.counter0 }}" aria-labelledby="ov-p-{{ part.key }}">
+      <h3 class="ov-part-title" id="ov-p-{{ part.key }}"><span class="ov-part-ico">{% icon part.icon %}</span>{{ part.label }}</h3>
+      <ul class="ov-tiles" role="list">
+        {% for t in part.tiles %}
+        <li class="ov-tile{% if t.tone %} is-{{ t.tone }}{% endif %}" style="--j: {{ forloop.counter0 }}">
+          {% if t.url %}<a class="ov-tile-in" href="{{ t.url }}">{% else %}<div class="ov-tile-in">{% endif %}
+            <span class="ov-ico">{% icon t.icon %}</span>
+            <span class="ov-val"><b{% if t.numeric %} data-ov-count="{{ t.value }}"{% endif %}>{{ t.value }}</b>{% if t.suffix %}<small>{{ t.suffix }}</small>{% endif %}</span>
+            <span class="ov-label">{{ t.label }}</span>
+            {% if t.meter is not None %}
+            <span class="ov-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ t.meter }}" aria-label="{{ t.label }}"><i style="--m: {{ t.meter }}%"></i></span>
+            {% endif %}
+            {% if t.hint %}<span class="ov-hint">{{ t.hint }}</span>{% endif %}
+          {% if t.url %}</a>{% else %}</div>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </div>
+</section>
+<script src="{% static 'js/overview.js' %}" defer></script>
+{% endif %}

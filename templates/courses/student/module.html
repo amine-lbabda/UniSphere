@@ -146,6 +146,8 @@
       {% if is_preview %}
       <p class="mb-prose">Assistant, entraînement et certificat sont disponibles pour les étudiants inscrits.</p>
       {% else %}
+      <a class="mb-tool" href="{% url 'courses:ai_tutor' %}?module={{ course.pk }}">{% icon "sparkle" %}<span><strong>Tuteur IA</strong><small>Toute question, capture d’exercice ou PDF de série</small></span></a>
+      <a class="mb-tool" href="{% url 'courses:ai_summaries' %}{% if book.chapters.0.chapter %}?chapitre={{ book.chapters.0.chapter.pk }}{% endif %}">{% icon "document" %}<span><strong>Résumé IA d’un chapitre</strong><small>Carte mentale, fiche de révision, points clés ou PDF</small></span></a>
       <a class="mb-tool" href="{% url 'courses:student_course_assistant' course.slug %}">{% icon "info" %}<span><strong>Assistant pédagogique</strong><small>Questions sur le contenu du module</small></span></a>
       {% if enrolled %}
       <form method="post" action="{% url 'courses:student_generate_practice_quiz' course.slug %}" class="mb-practice">

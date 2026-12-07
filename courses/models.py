@@ -1879,3 +1879,94 @@ class AccountDeletionRequest(models.Model):
         ordering = ["-created_at"]
         verbose_name = "Demande de suppression de compte"
         verbose_name_plural = "Demandes de suppression de compte"
+
+
+# ─── Atelier IA : tuteur et résumés ────────────────────────────────────
+
+
+class AiConversation(models.Model):
+    """Fil de discussion avec le tuteur IA (éventuellement rattaché à un module)."""
+
+    class Mode(models.TextChoices):
+        EXPLAIN = "explain", "Expliquer"
+        SOLVE = "solve", "Résoudre pas à pas"
+        HINT = "hint", "Me guider (indices)"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_conversations")
+    course = models.ForeignKey("Course", on_delete=models.SET_NULL, null=True, blank=True, related_name="ai_conversations")
+    title = models.CharField("Titre", max_length=160, default="Nouvelle question")
+    mode = models.CharField("Mode", max_length=12, choices=Mode.choices, default=Mode.EXPLAIN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        verbose_name = "Conversation avec le tuteur IA"
+        verbose_name_plural = "Conversations avec le tuteur IA"
+
+    def __str__(self):
+        return self.title
+
+
+class AiMessage(models.Model):
+    class Role(models.TextChoices):
+        USER = "user", "Utilisateur"
+        ASSISTANT = "assistant", "Tuteur IA"
+
+    conversation = models.ForeignKey(AiConversation, on_delete=models.CASCADE, related_name="messages")
+    role = models.CharField(max_length=10, choices=Role.choices)
+    content = models.TextField(blank=True)
+    attachment = models.FileField(upload_to="ai/tuteur/%Y/%m/", blank=True)
+    attachment_name = models.CharField(max_length=200, blank=True)
+    attachment_kind = models.CharField(max_length=10, blank=True)  # image | pdf | text
+    extracted_text = models.TextField(blank=True)
+    engine = models.CharField(max_length=20, blank=True)  # llm | vision | offline | error
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return f"{self.get_role_display()} — {self.content[:40]}"
+
+
+class AiSummary(models.Model):
+    """Résumé généré à partir d'un chapitre ou d'un fichier, dans le format choisi."""
+
+    class Source(models.TextChoices):
+        CHAPTER = "chapter", "Chapitre"
+        FILE = "file", "Fichier importé"
+
+    class Format(models.TextChoices):
+        MINDMAP = "mindmap", "Carte mentale"
+        SHEET = "sheet", "Fiche de révision"
+        BULLETS = "bullets", "Points clés"
+        PDF = "pdf", "PDF à télécharger"
+
+    class Length(models.TextChoices):
+        SHORT = "short", "Court"
+        STANDARD = "standard", "Standard"
+        DETAILED = "detailed", "Détaillé"
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_summaries")
+    source_kind = models.CharField(max_length=10, choices=Source.choices)
+    course = models.ForeignKey("Course", on_delete=models.SET_NULL, null=True, blank=True, related_name="ai_summaries")
+    chapter = models.ForeignKey("CourseChapter", on_delete=models.SET_NULL, null=True, blank=True, related_name="ai_summaries")
+    source_name = models.CharField(max_length=200)
+    source_file = models.FileField(upload_to="ai/resumes/%Y/%m/", blank=True)
+    fmt = models.CharField("Format", max_length=10, choices=Format.choices, default=Format.SHEET)
+    length = models.CharField("Longueur", max_length=10, choices=Length.choices, default=Length.STANDARD)
+    title = models.CharField(max_length=200)
+    data = models.JSONField(default=dict)
+    engine = models.CharField(max_length=20, blank=True)  # llm | vision | extractive
+    coverage = models.CharField(max_length=240, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Résumé IA"
+        verbose_name_plural = "Résumés IA"
+
+    def __str__(self):
+        return self.title
+

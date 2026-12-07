@@ -39,7 +39,7 @@
         <div class="us-nav-group-body">
           {% for section in block.sections %}
             {% include "partials/shell/nav_section.html" with section=section %}
-            {% if forloop.first and forloop.parentloop.first and us_quick_action %}
+            {% if forloop.first and block.group.key == "cours" and us_quick_action %}
             <p class="us-nav-title">Action rapide</p>
             <a class="us-quick" href="{{ us_quick_action.url }}" data-tooltip="{{ us_quick_action.label }}"{% if us_quick_action.hint %} title="{{ us_quick_action.hint }}"{% endif %}>
               {% icon "plus" %}<span class="us-nav-label">{{ us_quick_action.label }}</span>

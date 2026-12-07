@@ -92,6 +92,45 @@ def chat_json(system: str, user: str, *, temperature: float = 0.4) -> dict[str, 
     return _parse_json_object(content)
 
 
+def vision_model() -> str:
+    """
+    Modèle utilisé quand un message contient une image (capture d'énoncé…).
+    OPENAI_VISION_MODEL l'impose ; sinon, sur Groq, un modèle multimodal gratuit,
+    ailleurs le modèle principal.
+    """
+    explicit = getattr(settings, "OPENAI_VISION_MODEL", "").strip()
+    if explicit:
+        return explicit
+    if "groq.com" in settings.OPENAI_BASE_URL:
+        return "meta-llama/llama-4-scout-17b-16e-instruct"
+    return settings.OPENAI_MODEL
+
+
+def chat_messages(messages: list[dict[str, Any]], *, temperature: float = 0.3,
+                  model: str | None = None, json_mode: bool = False) -> str | None:
+    """
+    Conversation complète (historique, contenu multimodal). Renvoie le texte
+    de la réponse ou None (clé absente, erreur API — détail dans chat_json.last_error).
+    """
+    if not llm_configured():
+        return None
+    body = _chat_completions(messages, temperature=temperature, json_mode=json_mode, model=model)
+    if body is None and json_mode:
+        body = _chat_completions(messages, temperature=temperature, json_mode=False, model=model)
+    if body is None:
+        return None
+    try:
+        content = body["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        return None
+    text = (content or "").strip()
+    return text or None
+
+
+def last_error() -> str:
+    return getattr(chat_json, "last_error", "") or ""
+
+
 def _request_headers() -> dict[str, str]:
     """
     Cloudflare (error 1010) often blocks the default Python-urllib User-Agent.
@@ -106,13 +145,14 @@ def _request_headers() -> dict[str, str]:
 
 
 def _chat_completions(
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     *,
     temperature: float,
     json_mode: bool,
+    model: str | None = None,
 ) -> dict[str, Any] | None:
     payload: dict[str, Any] = {
-        "model": settings.OPENAI_MODEL,
+        "model": model or settings.OPENAI_MODEL,
         "temperature": temperature,
         "messages": messages,
     }
@@ -155,6 +195,10 @@ def _chat_completions(
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         chat_json.last_error = str(exc)  # type: ignore[attr-defined]
         return None
+
+
+def parse_json_object(content: str) -> dict[str, Any] | None:
+    return _parse_json_object(content)
 
 
 def _parse_json_object(content: str) -> dict[str, Any] | None:

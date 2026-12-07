@@ -41,6 +41,9 @@ OPENAI_MODEL = (
     or "openai/gpt-oss-20b"
 )
 
+# Modèle multimodal pour les captures envoyées au tuteur IA (facultatif).
+OPENAI_VISION_MODEL = os.environ.get("OPENAI_VISION_MODEL", "").strip()
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

@@ -10,6 +10,7 @@
 {% block admin_css %}<link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
 
 {% block content %}
+{% overview "admin" %}
 <header class="cr-hero">
   <p class="cr-kicker">{% now "l j F Y" %} · Academic Control Center</p>
   <h2>{{ greeting }}, {{ request.user.first_name|default:request.user.username }}</h2>

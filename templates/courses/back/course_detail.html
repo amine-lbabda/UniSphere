@@ -87,6 +87,7 @@
           <a class="mh-act" href="{% url 'courses:back_chapter_edit' b.chapter.pk %}">{% icon "edit" %}<span>Modifier</span></a>
           <a class="mh-act" href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ b.chapter.pk }}&next={{ hub_url|urlencode }}%23ch-{{ b.chapter.pk }}">{% icon "plus" %}<span>Ressource</span></a>
           {% include "partials/studio/ai_quiz.html" with course=course chapter=b.chapter %}
+          <a class="mh-act" href="{% url 'courses:ai_summaries' %}?chapitre={{ b.chapter.pk }}" title="Résumé du chapitre : carte mentale, fiche, points clés ou PDF">{% icon "document" %}<span>Résumé IA</span></a>
           <a class="mh-act is-quiet" href="{% url 'courses:back_chapter_detail' b.chapter.pk %}" aria-label="Ouvrir le chapitre « {{ b.title }} »">{% icon "chevron-right" %}</a>
         </div>
         {% endif %}

@@ -1,0 +1,114 @@
+{% extends layout %}
+{% load static unisphere %}
+{% block title %}Tuteur IA — UniSphere{% endblock %}
+{% block page_title %}Tuteur IA{% endblock %}
+{% block page_sub %}Posez n’importe quelle question de cours · capture, PDF de série ou texte{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/ai-studio.css' %}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+
+<div class="ait" data-ait>
+  <aside class="ait-side" aria-label="Mes conversations">
+    <a class="ait-new" href="{% url 'courses:ai_tutor' %}">{% icon "plus" %}<span>Nouvelle question</span></a>
+    {% if conversations %}
+    <ul class="ait-convs" role="list">
+      {% for c in conversations %}
+      <li>
+        <a href="{% url 'courses:ai_tutor_thread' c.pk %}" class="ait-conv{% if conversation and c.pk == conversation.pk %} is-active{% endif %}"{% if conversation and c.pk == conversation.pk %} aria-current="page"{% endif %}>
+          <strong>{{ c.title }}</strong>
+          <small>{% if c.course %}{{ c.course.code }} · {% endif %}{{ c.get_mode_display }} · {{ c.updated_at|date:"j M" }}</small>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="ait-side-empty">Vos conversations apparaîtront ici.</p>
+    {% endif %}
+  </aside>
+
+  <section class="ait-main" aria-label="Conversation">
+    <header class="ait-head">
+      <div class="ait-head-id">
+        <span class="ait-orb" aria-hidden="true">{% icon "sparkle" %}</span>
+        <div>
+          <h2>{% if conversation %}{{ conversation.title }}{% else %}Que voulez-vous comprendre aujourd’hui ?{% endif %}</h2>
+          <p>{% if conversation.course %}Module {{ conversation.course.code }} — {{ conversation.course.title }}{% elif conversation %}Question libre{% else %}Expliquez une notion, faites résoudre un exercice pas à pas, ou demandez seulement des indices.{% endif %}</p>
+        </div>
+      </div>
+      {% if conversation %}
+      <form method="post" action="{% url 'courses:ai_tutor_delete' conversation.pk %}" onsubmit="return confirm('Supprimer cette conversation ?');">
+        {% csrf_token %}<button type="submit" class="ait-icon-btn" aria-label="Supprimer la conversation" title="Supprimer">{% icon "close" %}</button>
+      </form>
+      {% endif %}
+    </header>
+
+    {% if not ai_ready %}
+    <p class="ait-banner" role="status">{% icon "info" %}<span>L’IA n’est pas activée sur ce serveur (clé <code>OPENAI_API_KEY</code> absente dans <code>.env</code>). Vos fichiers sont bien lus, mais les réponses rédigées demandent la clé — Groq est gratuit.</span></p>
+    {% endif %}
+
+    <div class="ait-thread" data-ait-thread aria-live="polite">
+      {% if thread %}
+        {% include "courses/ai/_messages.html" %}
+      {% else %}
+      <div class="ait-welcome" data-ait-welcome>
+        <p class="ait-welcome-title">Exemples</p>
+        <div class="ait-examples">
+          <button type="button" data-ait-example="Explique-moi la différence entre une pile et une file, avec un exemple en Python.">{% icon "book" %}<span>Différence pile / file, avec un exemple</span></button>
+          <button type="button" data-ait-example="Résous pas à pas : calculer la dérivée de f(x) = x² · ln(x)." data-ait-mode="solve">{% icon "exercise" %}<span>Dérivée de x² · ln(x), pas à pas</span></button>
+          <button type="button" data-ait-example="Je bloque sur l’exercice 2 de ma série : donne-moi seulement des indices." data-ait-mode="hint">{% icon "idea" %}<span>Des indices sur l’exercice 2 de ma série</span></button>
+        </div>
+        <p class="ait-welcome-tip">{% icon "attach" %}Astuce : collez une capture d’écran (<kbd>Ctrl</kbd>+<kbd>V</kbd>) ou glissez un PDF dans la zone de saisie.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <form class="ait-composer" method="post" action="{% url 'courses:ai_tutor_send' %}" enctype="multipart/form-data" data-ait-form>
+      {% csrf_token %}
+      {% if conversation %}<input type="hidden" name="conversation" value="{{ conversation.pk }}">{% endif %}
+      <div class="ait-options">
+        <div class="ait-modes" role="radiogroup" aria-label="Mode de réponse">
+          {% for value, label in modes %}
+          <label class="ait-mode">
+            <input type="radio" name="mode" value="{{ value }}"{% if conversation %}{% if conversation.mode == value %} checked{% endif %}{% elif forloop.first %} checked{% endif %}>
+            <span>{{ label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        {% if not conversation %}
+        <label class="ait-course">
+          <span class="us-sr">Module de référence</span>
+          <select name="course">
+            <option value="">Question libre (tous sujets)</option>
+            {% for c in courses %}<option value="{{ c.pk }}"{% if preset_course == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.code }} — {{ c.title|truncatechars:48 }}</option>{% endfor %}
+          </select>
+        </label>
+        {% endif %}
+      </div>
+      <div class="ait-box" data-ait-drop>
+        <div class="ait-chip" data-ait-chip hidden>
+          <img alt="" data-ait-chip-img hidden>
+          <span class="ait-chip-ico" data-ait-chip-ico>{% icon "pdf" %}</span>
+          <span class="ait-chip-name" data-ait-chip-name></span>
+          <button type="button" class="ait-chip-x" data-ait-chip-clear aria-label="Retirer la pièce jointe">{% icon "close" %}</button>
+        </div>
+        <label class="us-sr" for="ait-input">Votre question</label>
+        <textarea id="ait-input" name="message" rows="2" maxlength="6000" placeholder="Votre question… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)" data-ait-input></textarea>
+        <div class="ait-actions">
+          <label class="ait-attach" title="Joindre une capture, un PDF ou un texte (max {{ max_mb }} Mo)">
+            {% icon "attach" %}<span class="us-sr">Joindre un fichier</span>
+            <input type="file" name="attachment" accept="{{ accept }}" data-ait-file>
+          </label>
+          <span class="ait-quota" data-ait-quota>{{ quota_left }} question{{ quota_left|pluralize }} restante{{ quota_left|pluralize }} cette heure</span>
+          <button type="submit" class="ait-send" data-ait-send>{% icon "send" %}<span>Envoyer</span></button>
+        </div>
+      </div>
+      <p class="ait-disclaimer">Le tuteur peut se tromper : vérifiez avec votre cours et votre enseignant.</p>
+    </form>
+  </section>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+<script defer src="{% static 'js/ai-tutor.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,149 @@
+/* Vue d'ensemble commune — bande en haut des tableaux de bord étudiant, enseignant, admin.
+   Chaque partie du projet a sa couleur ; animations 150–300 ms, coupées si mouvement réduit. */
+
+.ov {
+  --ov-a: #5b5ce2;
+  --ov-b: #a855f7;
+  --ov-c: #ec4899;
+  position: relative;
+  isolation: isolate;
+  margin: 0 0 1.4rem;
+  padding: 1.1rem 1.2rem 1.2rem;
+  border-radius: 22px;
+  color: var(--us-ink, #0f172a);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--ov-a) 16%, transparent) 0%, transparent 55%),
+    radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--ov-c) 12%, transparent) 0%, transparent 60%),
+    linear-gradient(180deg, var(--us-surface, #fff), var(--us-surface-2, #f8fafc));
+  border: 1px solid color-mix(in srgb, var(--ov-a) 18%, var(--us-border, #e2e8f0));
+  box-shadow: 0 18px 40px -24px rgba(67, 56, 202, 0.35), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  overflow: hidden;
+  animation: ov-in 0.3s var(--us-ease, ease) both;
+}
+.ov[data-ov-space="teacher"] { --ov-a: #0d9488; --ov-b: #5b5ce2; --ov-c: #f59e0b; }
+.ov[data-ov-space="admin"] { --ov-a: #4338ca; --ov-b: #0ea5e9; --ov-c: #e11d48; }
+/* Liseré animé en haut de la bande */
+.ov::before {
+  content: "";
+  position: absolute; inset: 0 0 auto 0; height: 4px; z-index: -1;
+  background: linear-gradient(90deg, var(--ov-a), var(--ov-b), var(--ov-c), var(--ov-a));
+  background-size: 300% 100%;
+  animation: ov-flow 12s linear infinite;
+}
+@keyframes ov-in { from { opacity: 0; translate: 0 8px; } }
+@keyframes ov-flow { to { background-position: 300% 0; } }
+
+.ov-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.8rem; margin-bottom: 0.9rem; }
+.ov-kicker {
+  display: inline-flex; align-items: center; gap: 0.35rem; margin: 0 0 0.2rem;
+  font: 700 0.7rem/1 var(--us-font, system-ui); letter-spacing: 0.08em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--ov-a) 80%, var(--us-ink, #0f172a));
+}
+.ov-kicker .us-ico { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+.ov-title { margin: 0; font: 600 1.3rem/1.2 var(--us-font-display, Georgia, serif); }
+.ov-toggle {
+  display: inline-flex; align-items: center; gap: 0.3rem; flex: none;
+  height: 32px; padding: 0 0.7rem; border-radius: 999px;
+  border: 1px solid var(--us-border, #e2e8f0); background: var(--us-surface, #fff);
+  color: var(--us-text-2, #475569); font: 600 0.76rem/1 var(--us-font, system-ui); cursor: pointer;
+  transition: border-color 0.18s var(--us-ease, ease), color 0.18s var(--us-ease, ease);
+}
+.ov-toggle .us-ico { width: 14px; height: 14px; rotate: 90deg; transition: rotate 0.22s var(--us-ease, ease); }
+.ov-toggle:hover { border-color: var(--ov-a); color: var(--us-ink, #0f172a); }
+.ov-toggle:focus-visible { outline: 2px solid var(--ov-a); outline-offset: 2px; }
+.ov.is-collapsed .ov-toggle .us-ico { rotate: -90deg; }
+.ov.is-collapsed .ov-body { display: none; }
+.ov.is-collapsed .ov-head { margin-bottom: 0; }
+
+.ov-body { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+
+/* ─── Parties : une couleur par partie du projet ─── */
+.ov-part {
+  --p: #5b5ce2;
+  padding: 0.75rem 0.75rem 0.8rem;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--us-surface, #fff) 72%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  border: 1px solid color-mix(in srgb, var(--p) 16%, var(--us-border, #e2e8f0));
+  animation: ov-in 0.28s var(--us-ease, ease) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+.ov-part--cours { --p: #5b5ce2; }
+.ov-part--vie { --p: #db2777; }
+.ov-part--suivi { --p: #0d9488; }
+.ov-part--compte { --p: #059669; }
+.ov-part--utilisateurs { --p: #7c3aed; }
+
+.ov-part-title {
+  display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.6rem;
+  font: 700 0.8rem/1.2 var(--us-font, system-ui); color: color-mix(in srgb, var(--p) 75%, var(--us-ink, #0f172a));
+}
+.ov-part-ico {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px;
+  background: linear-gradient(135deg, var(--p), color-mix(in srgb, var(--p) 55%, #fff));
+  color: #fff; box-shadow: 0 4px 10px -4px var(--p);
+}
+.ov-part-ico .us-ico { width: 14px; height: 14px; }
+
+.ov-tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+.ov-tile { animation: ov-in 0.26s var(--us-ease, ease) both; animation-delay: calc(var(--i, 0) * 60ms + var(--j, 0) * 35ms); }
+.ov-tile-in {
+  position: relative;
+  display: grid; grid-template-columns: auto 1fr; grid-template-areas: "ico val" "label label" "meter meter" "hint hint";
+  align-items: center; gap: 0.15rem 0.5rem; height: 100%;
+  padding: 0.6rem 0.65rem 0.6rem; border-radius: 12px;
+  background: var(--us-surface, #fff); border: 1px solid var(--us-border, #e2e8f0);
+  color: inherit; text-decoration: none;
+  transition: transform 0.2s var(--us-ease, ease), box-shadow 0.2s var(--us-ease, ease), border-color 0.2s var(--us-ease, ease);
+}
+a.ov-tile-in:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--p) 45%, transparent); box-shadow: 0 10px 22px -14px var(--p); }
+a.ov-tile-in:focus-visible { outline: 2px solid var(--p); outline-offset: 2px; }
+.ov-ico {
+  grid-area: ico; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px;
+  background: color-mix(in srgb, var(--p) 12%, transparent); color: var(--p);
+}
+.ov-ico .us-ico { width: 16px; height: 16px; }
+.ov-val { grid-area: val; justify-self: end; display: inline-flex; align-items: baseline; gap: 0.1rem; font-variant-numeric: tabular-nums; }
+.ov-val b { font: 700 1.45rem/1 var(--us-font-display, Georgia, serif); color: var(--us-ink, #0f172a); }
+.ov-val small { font: 600 0.78rem/1 var(--us-font, system-ui); color: var(--us-muted, #64748b); }
+.ov-label { grid-area: label; margin-top: 0.3rem; font: 600 0.76rem/1.25 var(--us-font, system-ui); color: var(--us-text-2, #475569); }
+.ov-hint { grid-area: hint; font-size: 0.7rem; line-height: 1.3; color: var(--us-muted, #64748b); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.ov-meter { grid-area: meter; display: block; height: 5px; margin: 0.3rem 0 0.1rem; border-radius: 99px; background: color-mix(in srgb, var(--p) 12%, transparent); overflow: hidden; }
+.ov-meter i { display: block; height: 100%; width: var(--m); border-radius: inherit; background: linear-gradient(90deg, var(--p), color-mix(in srgb, var(--p) 50%, #fff)); transform-origin: left; animation: ov-grow 0.3s 0.15s var(--us-ease, ease) both; }
+@keyframes ov-grow { from { transform: scaleX(0); } }
+
+/* Tonalités : pastille d'état en coin */
+.ov-tile.is-warn .ov-tile-in::after,
+.ov-tile.is-alert .ov-tile-in::after,
+.ov-tile.is-ok .ov-tile-in::after {
+  content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%;
+}
+.ov-tile.is-ok .ov-tile-in::after { background: #10b981; }
+.ov-tile.is-warn .ov-tile-in::after { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18); }
+.ov-tile.is-alert .ov-tile-in { border-color: color-mix(in srgb, #e11d48 35%, var(--us-border, #e2e8f0)); }
+.ov-tile.is-alert .ov-tile-in::after { background: #e11d48; box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.18); animation: ov-pulse 1.8s ease-in-out infinite; }
+.ov-tile.is-ok .ov-val { margin-right: 0.6rem; }
+.ov-tile.is-warn .ov-val, .ov-tile.is-alert .ov-val { margin-right: 0.6rem; }
+@keyframes ov-pulse { 50% { box-shadow: 0 0 0 6px rgba(225, 29, 72, 0); } }
+
+@media (max-width: 640px) {
+  .ov { padding: 0.9rem 0.8rem 0.9rem; border-radius: 18px; }
+  .ov-title { font-size: 1.1rem; }
+  .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-toggle span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov, .ov-part, .ov-tile, .ov-meter i, .ov::before, .ov-tile.is-alert .ov-tile-in::after { animation: none; }
+  .ov-tile-in, .ov-toggle, .ov-toggle .us-ico { transition: none; }
+  a.ov-tile-in:hover { transform: none; }
+}
+
+/* Thème sombre de l'espace étudiant */
+.theme-study .ov { background: radial-gradient(120% 140% at 0% 0%, rgba(91, 92, 226, 0.22), transparent 55%), #121524; border-color: rgba(148, 163, 184, 0.16); box-shadow: none; color: #f8fafc; }
+.theme-study .ov-title, .theme-study .ov-val b { color: #f8fafc; }
+.theme-study .ov-part { background: rgba(23, 26, 40, 0.7); border-color: rgba(148, 163, 184, 0.14); }
+.theme-study .ov-tile-in, .theme-study .ov-toggle { background: #171a28; border-color: rgba(148, 163, 184, 0.16); color: #e2e8f0; }
+.theme-study .ov-label { color: #cbd5e1; }
+.theme-study .ov-hint, .theme-study .ov-val small { color: #94a3b8; }
+.theme-study .ov-part-title { color: color-mix(in srgb, var(--p) 55%, #fff); }

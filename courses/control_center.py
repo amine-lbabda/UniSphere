@@ -225,6 +225,9 @@ def student_card(student, courses, *, progress_fn=None, include_private=True):
         "initials": initials(student),
         "photo_url": profile.photo_url if profile and profile.photo else "",
         "matricule": getattr(profile, "student_id", "") or "",
+        # Compétences et centres d'intérêt déclarés dans le profil (gestion des utilisateurs)
+        "skills": [s.strip() for s in (getattr(profile, "skills", "") or "").split(",") if s.strip()],
+        "interests": [s.strip() for s in (getattr(profile, "interests", "") or "").split(",") if s.strip()],
         "class_code": getattr(profile, "academic_level", "") or "",
         "email": student.email if include_private else "",
         "phone": (getattr(profile, "phone", "") or "") if include_private else "",
@@ -246,6 +249,22 @@ def student_card(student, courses, *, progress_fn=None, include_private=True):
 
 
 # ─── Vestiaire des enseignants ──────────────────────────────
+
+
+def professional_profile(profile):
+    """Profil professionnel saisi dans la gestion des utilisateurs (vide si rien n'est renseigné)."""
+    if not profile:
+        return {}
+    data = {
+        "grade": profile.get_grade_display() if profile.grade else "",
+        "department": profile.get_department_display() if profile.department else "",
+        "specialties": [s.strip() for s in (profile.specialties or "").split(",") if s.strip()],
+        "office": profile.office or "",
+        "office_hours": profile.office_hours or "",
+        "bio": profile.bio or "",
+        "phone": profile.phone or "",
+    }
+    return data if any(data.values()) else {}
 
 
 def teacher_card(teacher):
@@ -298,6 +317,7 @@ def teacher_card(teacher):
         "students_reached": reached,
         "to_grade": to_grade,
         "quiz_count": official_quizzes,
+        "pro": professional_profile(profile),
         "slot": slot,
         "departments": depts,
     }
@@ -401,6 +421,7 @@ def student_teachers(student):
             "next_deadline": deadlines[0] if deadlines else None,
             "slot": slot,
             "departments": departments,
+            "pro": professional_profile(tprofile),
         })
     coats.sort(key=lambda c: (-len(c["modules"]), c["last_name"].lower(), c["name"].lower()))
     return {"coats": coats, "level": level, "level_label": PROGRAM_LABELS.get(level, level)}

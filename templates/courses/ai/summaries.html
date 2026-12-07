@@ -1,0 +1,112 @@
+{% extends layout %}
+{% load static unisphere %}
+{% block title %}Résumés IA — UniSphere{% endblock %}
+{% block page_title %}Résumés IA{% endblock %}
+{% block page_sub %}Un chapitre ou votre PDF, résumé dans le format de votre choix{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/ai-studio.css' %}">
+
+{% if not ai_ready %}
+<p class="ait-banner" role="status">{% icon "info" %}<span>L’IA n’est pas activée sur ce serveur : les résumés seront <strong>extractifs</strong> (les phrases essentielles de la source, sans reformulation). Ajoutez <code>OPENAI_API_KEY</code> dans <code>.env</code> pour des résumés rédigés.</span></p>
+{% endif %}
+
+<form class="ais-form" method="post" enctype="multipart/form-data" data-ais-form>
+  {% csrf_token %}
+  <fieldset class="ais-step">
+    <legend><span class="ais-num">1</span>Que voulez-vous résumer ?</legend>
+    <div class="ais-sources" role="radiogroup">
+      <label class="ais-source">
+        <input type="radio" name="source" value="chapter"{% if chapters or preset_chapter %} checked{% endif %}{% if not chapters %} disabled{% endif %} data-ais-source>
+        <span class="ais-source-card">{% icon "books" %}<strong>Un chapitre de mes modules</strong><small>{% if chapters %}Ressources du chapitre, y compris le texte des PDF déposés{% else %}Aucun chapitre accessible pour le moment{% endif %}</small></span>
+      </label>
+      <label class="ais-source">
+        <input type="radio" name="source" value="file"{% if not chapters %} checked{% endif %} data-ais-source>
+        <span class="ais-source-card">{% icon "upload" %}<strong>Mon propre fichier</strong><small>PDF, capture ou texte · {{ max_mb }} Mo max</small></span>
+      </label>
+    </div>
+    <div class="ais-pane" data-ais-pane="chapter">
+      <label class="ais-label" for="ais-chapter">Chapitre</label>
+      <select id="ais-chapter" name="chapter" class="ais-select">
+        {% regroup chapters by course as by_course %}
+        {% for group in by_course %}
+        <optgroup label="{{ group.grouper.code }} — {{ group.grouper.title }}">
+          {% for ch in group.list %}<option value="{{ ch.pk }}"{% if preset_chapter == ch.pk|stringformat:"s" %} selected{% endif %}>{{ ch.title }}</option>{% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="ais-pane" data-ais-pane="file" hidden>
+      <label class="ais-drop" data-ais-drop>
+        <input type="file" name="file" accept="{{ accept }}" data-ais-file>
+        {% icon "upload" %}
+        <strong data-ais-file-name>Glissez votre PDF ici ou cliquez pour choisir</strong>
+        <small>Cours, polycopié, série de TD, capture de tableau…</small>
+      </label>
+    </div>
+  </fieldset>
+
+  <fieldset class="ais-step">
+    <legend><span class="ais-num">2</span>Choisissez le format</legend>
+    <div class="ais-formats" role="radiogroup">
+      {% for value, label in formats %}
+      <label class="ais-format ais-format--{{ value }}">
+        <input type="radio" name="fmt" value="{{ value }}"{% if forloop.first %} checked{% endif %}>
+        <span class="ais-format-card">
+          <span class="ais-format-art" aria-hidden="true">
+            {% if value == "mindmap" %}<svg viewBox="0 0 80 48"><circle cx="40" cy="24" r="7"/><circle cx="12" cy="10" r="4"/><circle cx="12" cy="38" r="4"/><circle cx="68" cy="10" r="4"/><circle cx="68" cy="38" r="4"/><path d="M33 22 16 11M33 26 16 37M47 22 64 11M47 26 64 37"/></svg>
+            {% elif value == "sheet" %}<svg viewBox="0 0 80 48"><rect x="16" y="4" width="48" height="40" rx="4"/><path d="M24 14h32M24 22h24M24 30h28M24 38h16"/></svg>
+            {% elif value == "bullets" %}<svg viewBox="0 0 80 48"><circle cx="20" cy="12" r="3"/><circle cx="20" cy="24" r="3"/><circle cx="20" cy="36" r="3"/><path d="M30 12h32M30 24h26M30 36h30"/></svg>
+            {% else %}<svg viewBox="0 0 80 48"><path d="M24 4h24l12 12v28H24z"/><path d="M48 4v12h12"/><path d="M31 30h18M31 36h12"/></svg>{% endif %}
+          </span>
+          <strong>{{ label }}</strong>
+          <small>{% if value == "mindmap" %}Interactive, exportable en image{% elif value == "sheet" %}Sections, notions clés, formules{% elif value == "bullets" %}L’essentiel en une liste{% else %}Mis en page, prêt à imprimer{% endif %}</small>
+        </span>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="ais-length">
+      <span class="ais-label">Longueur</span>
+      <div class="ais-seg" role="radiogroup" aria-label="Longueur du résumé">
+        {% for value, label in lengths %}
+        <label><input type="radio" name="length" value="{{ value }}"{% if value == "standard" %} checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+    </div>
+  </fieldset>
+
+  <div class="ais-submit">
+    <button type="submit" class="ais-go" data-ais-go>{% icon "sparkle" %}<span>Générer le résumé</span></button>
+    <small>Vous pourrez ensuite passer d’un format à l’autre et télécharger le PDF.</small>
+  </div>
+</form>
+
+<section class="ais-history" aria-labelledby="ais-history-title">
+  <h2 id="ais-history-title">Mes résumés</h2>
+  {% if summaries %}
+  <ul class="ais-list" role="list">
+    {% for s in summaries %}
+    <li>
+      <a class="ais-item" href="{% url 'courses:ai_summary_detail' s.pk %}">
+        <span class="ais-item-ico ais-item-ico--{{ s.fmt }}">{% if s.fmt == "mindmap" %}{% icon "module" %}{% elif s.fmt == "pdf" %}{% icon "pdf" %}{% elif s.fmt == "bullets" %}{% icon "menu" %}{% else %}{% icon "document" %}{% endif %}</span>
+        <span class="ais-item-text"><strong>{{ s.title }}</strong><small>{{ s.source_name }} · {{ s.get_fmt_display }} · {{ s.created_at|date:"j M Y" }}</small></span>
+        <span class="ais-tag{% if s.engine == 'extractive' %} is-plain{% endif %}">{% if s.engine == "extractive" %}Extractif{% else %}IA{% endif %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="ais-empty">Aucun résumé pour l’instant : générez le premier ci-dessus.</p>
+  {% endif %}
+</section>
+
+<div class="ais-veil" data-ais-veil hidden>
+  <div class="ais-veil-card" role="status" aria-live="assertive">
+    <div class="aiq-orb" aria-hidden="true"><i></i><i></i><i></i></div>
+    <p class="ais-veil-title">Lecture et résumé en cours…</p>
+    <p class="ais-veil-sub">Cela peut prendre une vingtaine de secondes pour un long PDF.</p>
+  </div>
+</div>
+<link rel="stylesheet" href="{% static 'css/module-hub.css' %}">
+<script defer src="{% static 'js/ai-summaries.js' %}"></script>
+{% endblock %}

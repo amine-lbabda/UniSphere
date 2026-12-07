@@ -34,6 +34,7 @@
       <button type="submit" class="btn btn-secondary btn-sm">Générer série d’exercices (IA)</button>
     </form>
     {% include "partials/studio/ai_quiz.html" with course=course chapter=chapter %}
+    <a href="{% url 'courses:ai_summaries' %}?chapitre={{ chapter.pk }}" class="btn btn-secondary btn-sm">Résumé IA (carte mentale, fiche, PDF)</a>
     <a href="{% url 'courses:back_resource_create' course.pk %}?chapter={{ chapter.pk }}&next={% url 'courses:back_chapter_detail' chapter.pk %}" class="btn btn-primary btn-sm">+ Ajouter une ressource</a>
   </div>
 </section>
