@@ -1,11 +1,14 @@
 
 from django.db import transaction
 from django.utils import timezone
+from django.urls import reverse
 
 from collaboration.models import (
     MeetingAttendance,
     GroupMember
 )
+from collaboration.services.meeting_service import record_meeting_activity
+from collaboration.services.audit_service import record_audit_event
 
 
 @transaction.atomic
@@ -17,16 +20,22 @@ def initialize_meeting_attendance(meeting, requester):
 
     # Get all active members of the project's group
     active_members = GroupMember.objects.filter(
-        group=meeting.project.group,
+        group=meeting.related_group,
         status='active'
     )
 
     # Create one pending attendance record per member
     for member in active_members:
-        MeetingAttendance.objects.get_or_create(
+        attendance, created = MeetingAttendance.objects.get_or_create(
             meeting=meeting,
             group_member=member
         )
+        if created and member.user_id != requester.id:
+            from collaboration.services.notification_service import create_notification
+            create_notification(member.user, 'meeting', f'Invitation : {meeting.title}',
+                f'{meeting.date:%d/%m/%Y} à {meeting.start_time:%H:%M}.', related_object=meeting,
+                related_url=reverse('meeting-detail', args=[meeting.pk]),
+                event_key=f'meeting-invitation:{meeting.pk}:{member.pk}')
 
     return MeetingAttendance.objects.filter(meeting=meeting)
 
@@ -39,7 +48,7 @@ def respond_to_meeting(meeting, requester, response):
 
     # Find the requester's active group membership
     membership = GroupMember.objects.filter(
-        group=meeting.project.group,
+        group=meeting.related_group,
         user=requester,
         status='active'
     ).first()
@@ -58,9 +67,18 @@ def respond_to_meeting(meeting, requester, response):
     if not attendance:
         raise ValueError("No attendance record exists for this meeting.")
 
+    old_status = attendance.status
     attendance.status = response
     attendance.responded_at = timezone.now()
     attendance.save(update_fields=['status', 'responded_at'])
+    record_meeting_activity(meeting, requester, 'meeting_updated',
+        f'{requester.get_username()} a répondu : {attendance.get_status_display()} pour « {meeting.title} ».')
+    record_audit_event(
+        requester, 'meeting_attendance_changed', attendance,
+        f'{requester.get_username()} a répondu pour la réunion {meeting.title}.',
+        previous_value={'status': old_status},
+        new_value={'status': response},
+    )
 
     return attendance
 

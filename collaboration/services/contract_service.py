@@ -2,12 +2,23 @@
 
 from django.db import transaction
 from django.utils import timezone
+from django.urls import reverse
 
 from collaboration.models import (
     TeamContract,
     ContractAcceptance,
     GroupMember
 )
+from collaboration.services.audit_service import record_audit_event
+
+
+def _notify_pending_acceptances(contract):
+    from collaboration.services.notification_service import create_notification
+    for acceptance in contract.acceptances.filter(accepted=False).select_related('member__user'):
+        create_notification(acceptance.member.user, 'contract', f'Contrat à accepter : {contract.group.name}',
+            'Une nouvelle version de la charte d’équipe attend votre acceptation.',
+            related_object=contract, related_url=reverse('group-contract', args=[contract.group_id]),
+            event_key=f'contract-acceptance:{acceptance.pk}:{contract.updated_at.isoformat()}')
 
 
 @transaction.atomic
@@ -47,6 +58,13 @@ def create_contract(group, requester, rules, objectives):
             member=member
         )
 
+    _notify_pending_acceptances(contract)
+    record_audit_event(
+        requester, 'contract_created', contract,
+        f'Contrat créé pour le groupe {group.name}.',
+        new_value={'created': True},
+    )
+
     return contract
 
 
@@ -70,7 +88,7 @@ def accept_contract(contract, user):
     ).first()
 
     if not acceptance:
-        raise ValueError("No acceptance record found.")
+        acceptance = ContractAcceptance.objects.create(contract=contract, member=member)
 
     if acceptance.accepted:
         raise ValueError("You have already accepted this contract.")
@@ -78,6 +96,13 @@ def accept_contract(contract, user):
     acceptance.accepted = True
     acceptance.accepted_at = timezone.now()
     acceptance.save()
+    record_audit_event(
+        user, 'contract_accepted', acceptance,
+        f'{user.get_username()} a accepté le contrat du groupe {contract.group.name}.',
+        previous_value={'accepted': False},
+        new_value={'accepted': True},
+        group=contract.group,
+    )
 
     return acceptance
 
@@ -95,7 +120,10 @@ def update_contract(contract, requester, rules, objectives):
     if not leader:
         raise ValueError("Only the group leader can update the contract.")
 
-    # Update contract information
+    previous_value = {
+        'rules_changed': contract.rules != rules,
+        'objectives_changed': contract.objectives != objectives,
+    }
     contract.rules = rules
     contract.objectives = objectives
     contract.save()
@@ -117,6 +145,18 @@ def update_contract(contract, requester, rules, objectives):
         acceptance.accepted_at = None
         acceptance.save()
 
+    ContractAcceptance.objects.filter(contract=contract).exclude(
+        member__in=active_members
+    ).delete()
+
+    _notify_pending_acceptances(contract)
+    record_audit_event(
+        requester, 'contract_modified', contract,
+        f'{requester.get_username()} a modifié le contrat du groupe {contract.group.name}.',
+        previous_value=previous_value,
+        new_value=previous_value.copy(),
+    )
+
     return contract
 
 def is_contract_fully_accepted(contract):
@@ -137,3 +177,18 @@ def is_contract_fully_accepted(contract):
             return False
 
     return True
+
+
+@transaction.atomic
+def delete_contract(contract, requester):
+    is_leader = GroupMember.objects.filter(
+        group=contract.group, user=requester, role='leader', status='active'
+    ).exists()
+    if not is_leader:
+        raise ValueError("Only the group leader can delete the team contract.")
+    record_audit_event(
+        requester, 'contract_deleted', contract,
+        f'{requester.get_username()} a supprimé le contrat du groupe {contract.group.name}.',
+        previous_value={'deleted': True},
+    )
+    contract.delete()

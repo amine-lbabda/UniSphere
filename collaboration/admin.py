@@ -2,9 +2,12 @@
 from django.contrib import admin
 
 from .models import (
+    AuditLog,
     Group,
     GroupMember,
     GroupInvitation,
+    GroupJoinRequest,
+    GroupActivity,
     TeamContract,
     ContractAcceptance,
     Project,
@@ -16,8 +19,49 @@ from .models import (
     MeetingAttendance,
     MeetingMinutes,
     Decision,
+    Notification,
+    SharedFile,
     ContributionEvaluation,
 )
+
+
+@admin.register(AuditLog)
+class AuditLogAdmin(admin.ModelAdmin):
+    list_display = ('action', 'entity_label', 'actor', 'group', 'project', 'created_at')
+    list_filter = ('action', 'created_at')
+    search_fields = ('summary', 'entity_label', 'actor__username', 'group__name', 'project__title')
+    list_select_related = ('actor', 'group', 'project', 'entity_type')
+    readonly_fields = (
+        'actor', 'action', 'entity_type', 'object_id', 'entity_label', 'summary',
+        'previous_value', 'new_value', 'group', 'project', 'created_at',
+    )
+    ordering = ('-created_at',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return True
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ('title', 'recipient', 'category', 'created_at', 'read_at')
+    list_filter = ('category', 'created_at', 'read_at')
+    search_fields = ('title', 'description', 'recipient__username', 'event_key')
+
+
+@admin.register(SharedFile)
+class SharedFileAdmin(admin.ModelAdmin):
+    list_display = ('original_name', 'owner', 'group', 'project', 'visibility', 'size', 'created_at', 'deleted_at')
+    list_filter = ('visibility', 'created_at', 'deleted_at')
+    search_fields = ('original_name', 'owner__username', 'group__name', 'project__title')
 
 
 @admin.register(Group)
@@ -49,7 +93,7 @@ class GroupAdmin(admin.ModelAdmin):
 
     ordering = ('-created_at',)
 
-    @admin.display(description='Active Members')
+    @admin.display(description='Membres actifs')
     def active_members(self, obj):
         return f"{obj.get_active_members_count()} / {obj.max_members}"
 
@@ -112,7 +156,24 @@ class GroupInvitationAdmin(admin.ModelAdmin):
     readonly_fields = (
         'created_at',
         'responded_at',
+        'expires_at',
     )
+
+
+@admin.register(GroupJoinRequest)
+class GroupJoinRequestAdmin(admin.ModelAdmin):
+    list_display = ('group', 'user', 'status', 'created_at', 'responded_at', 'reviewed_by')
+    list_filter = ('status', 'created_at')
+    search_fields = ('group__name', 'user__username')
+    readonly_fields = ('created_at', 'responded_at')
+
+
+@admin.register(GroupActivity)
+class GroupActivityAdmin(admin.ModelAdmin):
+    list_display = ('group', 'event_type', 'actor', 'subject', 'created_at')
+    list_filter = ('event_type', 'created_at')
+    search_fields = ('group__name', 'description', 'actor__username', 'subject__username')
+    readonly_fields = ('created_at',)
 
     list_select_related = (
         'group',
@@ -147,16 +208,16 @@ class TeamContractAdmin(admin.ModelAdmin):
     ordering = ('-created_at',)
 
     fieldsets = (
-        ('Group Information', {
+        ('Informations du groupe', {
             'fields': ('group',)
         }),
-        ('Team Rules', {
+        ("Règles de l'équipe", {
             'fields': ('rules',)
         }),
-        ('Project Objectives', {
+        ('Objectifs du projet', {
             'fields': ('objectives',)
         }),
-        ('Contract History', {
+        ('Historique de la charte', {
             'fields': ('created_at', 'updated_at')
         }),
     )
@@ -188,11 +249,11 @@ class ContractAcceptanceAdmin(admin.ModelAdmin):
         'contract__group',
     )
 
-    @admin.display(description='Member')
+    @admin.display(description='Membre')
     def member_name(self, obj):
         return obj.member.user
 
-    @admin.display(description='Group')
+    @admin.display(description='Groupe')
     def group_name(self, obj):
         return obj.contract.group.name
 
@@ -231,21 +292,21 @@ class ProjectAdmin(admin.ModelAdmin):
     ordering = ('-created_at',)
 
     fieldsets = (
-        ('Project Information', {
+        ('Informations du projet', {
             'fields': ('title', 'description', 'group')
         }),
-        ('Project Timeline', {
+        ('Calendrier du projet', {
             'fields': ('start_date', 'deadline')
         }),
-        ('Project Status', {
+        ('Statut du projet', {
             'fields': ('status', 'project_progress')
         }),
-        ('History', {
+        ('Historique', {
             'fields': ('created_at', 'updated_at')
         }),
     )
 
-    @admin.display(description='Progress')
+    @admin.display(description='Avancement')
     def project_progress(self, obj):
         from collaboration.services.project_progress_service import (
             calculate_project_progress
@@ -320,11 +381,11 @@ class ProjectMemberAdmin(admin.ModelAdmin):
 
     ordering = ('project__title', 'role__name')
 
-    @admin.display(description='Member')
+    @admin.display(description='Participant')
     def member_name(self, obj):
         return obj.group_member.user
 
-    @admin.display(description='Group')
+    @admin.display(description='Groupe')
     def group_name(self, obj):
         return obj.group_member.group.name
 
@@ -369,20 +430,20 @@ class TaskAdmin(admin.ModelAdmin):
     ordering = ('deadline',)
 
     fieldsets = (
-        ('Task Information', {
+        ('Informations de la tâche', {
             'fields': ('title', 'description', 'project')
         }),
-        ('Task Progress', {
+        ('Avancement de la tâche', {
             'fields': ('status', 'priority')
         }),
-        ('Task Schedule', {
+        ('Calendrier de la tâche', {
             'fields': (
                 'start_date',
                 'deadline',
                 'estimated_hours',
             )
         }),
-        ('Creation Information', {
+        ('Informations de création', {
             'fields': ('created_by', 'created_at', 'updated_at')
         }),
     )
@@ -416,11 +477,11 @@ class TaskAssignmentAdmin(admin.ModelAdmin):
 
     ordering = ('task__deadline',)
 
-    @admin.display(description='Assigned Member')
+    @admin.display(description='Participant assigné')
     def member_name(self, obj):
         return obj.project_member.group_member.user
 
-    @admin.display(description='Project')
+    @admin.display(description='Projet')
     def project_name(self, obj):
         return obj.task.project.title
 @admin.register(Meeting)
@@ -459,19 +520,19 @@ class MeetingAdmin(admin.ModelAdmin):
     ordering = ('-date', '-start_time')
 
     fieldsets = (
-        ('Meeting Information', {
+        ('Informations de la réunion', {
             'fields': ('title', 'description', 'project')
         }),
-        ('Meeting Schedule', {
+        ('Horaire de la réunion', {
             'fields': ('date', 'start_time', 'end_time')
         }),
-        ('Meeting Location', {
+        ('Lieu de la réunion', {
             'fields': ('location', 'meeting_link')
         }),
-        ('Organization', {
+        ('Organisation', {
             'fields': ('organizer', 'status')
         }),
-        ('History', {
+        ('Historique', {
             'fields': ('created_at',)
         }),
     )
@@ -510,11 +571,11 @@ class MeetingAttendanceAdmin(admin.ModelAdmin):
 
     ordering = ('meeting__date', 'meeting__start_time')
 
-    @admin.display(description='Member')
+    @admin.display(description='Membre')
     def member_name(self, obj):
         return obj.group_member.user
 
-    @admin.display(description='Group')
+    @admin.display(description='Groupe')
     def member_group(self, obj):
         return obj.group_member.group.name
 
@@ -554,19 +615,19 @@ class MeetingMinutesAdmin(admin.ModelAdmin):
     ordering = ('-created_at',)
 
     fieldsets = (
-        ('Meeting Information', {
+        ('Informations de la réunion', {
             'fields': ('meeting', 'created_by')
         }),
-        ('Discussion Summary', {
+        ('Résumé des échanges', {
             'fields': ('discussion_summary',)
         }),
-        ('Decisions', {
+        ('Décisions', {
             'fields': ('decisions',)
         }),
-        ('Action Items', {
+        ('Actions à suivre', {
             'fields': ('action_items',)
         }),
-        ('History', {
+        ('Historique', {
             'fields': ('created_at', 'updated_at')
         }),
     )
@@ -610,21 +671,21 @@ class DecisionAdmin(admin.ModelAdmin):
     ordering = ('deadline', '-created_at')
 
     fieldsets = (
-        ('Decision Information', {
+        ('Informations sur la décision', {
             'fields': ('meeting', 'title', 'description')
         }),
-        ('Responsibility', {
+        ('Responsable', {
             'fields': ('responsible_member', 'deadline')
         }),
-        ('Progress', {
+        ('Avancement', {
             'fields': ('status',)
         }),
-        ('Creation Information', {
+        ('Informations de création', {
             'fields': ('created_by', 'created_at', 'updated_at')
         }),
     )
 
-    @admin.display(description='Responsible Member')
+    @admin.display(description='Membre responsable')
     def responsible_member_name(self, obj):
         if obj.responsible_member:
             return obj.responsible_member.user
@@ -671,10 +732,10 @@ class ContributionEvaluationAdmin(admin.ModelAdmin):
     ordering = ('-created_at',)
 
     fieldsets = (
-        ('Evaluation Information', {
+        ("Informations sur l'évaluation", {
             'fields': ('project', 'project_member', 'evaluated_by')
         }),
-        ('Performance Scores', {
+        ('Notes de performance', {
             'fields': (
                 'task_completion_score',
                 'work_quality_score',
@@ -683,18 +744,58 @@ class ContributionEvaluationAdmin(admin.ModelAdmin):
                 'overall_score_display',
             )
         }),
-        ('Feedback', {
+        ('Commentaire', {
             'fields': ('feedback',)
         }),
-        ('History', {
+        ('Historique', {
             'fields': ('created_at', 'updated_at')
         }),
     )
 
-    @admin.display(description='Member')
+    @admin.display(description='Membre')
     def member_name(self, obj):
         return obj.project_member.group_member.user
 
-    @admin.display(description='Overall Score')
+    @admin.display(description='Note globale')
     def overall_score_display(self, obj):
         return f"{obj.overall_score}/5"
+
+
+# Keep the admin landing page grouped by the workflows users manage.
+_get_default_app_list = admin.site.get_app_list
+_workflow_models = {
+    "Gestion des groupes": {
+        "Group", "GroupMember", "GroupInvitation", "GroupJoinRequest", "GroupActivity",
+        "TeamContract", "ContractAcceptance",
+    },
+    "Gestion des projets et tâches": {
+        "Project", "ProjectRole", "ProjectMember", "Task", "TaskAssignment",
+    },
+    "Organisation et suivi": {
+        "Meeting", "MeetingAttendance", "MeetingMinutes", "Decision", "ContributionEvaluation", "AuditLog",
+    },
+}
+
+
+def _get_workflow_app_list(request, app_label=None):
+    app_list = _get_default_app_list(request, app_label)
+    if app_label:
+        return app_list
+
+    collaboration_app = next(
+        (app for app in app_list if app["app_label"] == "collaboration"), None
+    )
+    if collaboration_app is None:
+        return app_list
+
+    workflow_apps = []
+    for title, model_names in _workflow_models.items():
+        models = [model for model in collaboration_app["models"] if model["object_name"] in model_names]
+        if models:
+            workflow_apps.append({**collaboration_app, "name": title, "models": models})
+
+    remaining = [app for app in app_list if app is not collaboration_app]
+    return workflow_apps + remaining
+
+
+admin.site.get_app_list = _get_workflow_app_list

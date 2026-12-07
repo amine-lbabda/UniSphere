@@ -1,0 +1,32 @@
+{% extends 'collaboration/base.html' %}{% block title %}Kanban des tâches · UniSphere{% endblock %}{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><div class="eyebrow">Suivi du travail</div><h1 class="h2">Tableau Kanban</h1><p class="text-secondary mb-0">Déplacez une carte; le changement est enregistré dans le projet.</p></div><div><a class="btn btn-outline-primary" href="{% url 'task-list' %}">Liste</a> <a class="btn btn-outline-primary" href="{% url 'task-list' %}?view=calendar">Calendrier</a> <a class="btn btn-primary" href="{% url 'task-create' %}">Créer une tâche</a></div></div>
+<form method="get" class="card p-3 mb-3"><input type="hidden" name="view" value="kanban"><div class="row g-2"><div class="col-lg-3"><input name="q" value="{{ filters.q }}" class="form-control" placeholder="Rechercher"></div><div class="col-md-4 col-lg-2"><select name="project" class="form-select"><option value="">Tous les projets</option>{% for project in projects %}<option value="{{ project.pk }}" {% if filters.project == project.pk|stringformat:'s' %}selected{% endif %}>{{ project.title }}</option>{% endfor %}</select></div><div class="col-md-4 col-lg-2"><select name="status" class="form-select"><option value="">Tous les statuts</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div><div class="col-md-4 col-lg-2"><select name="priority" class="form-select"><option value="">Toutes les priorités</option>{% for value,label in priority_choices %}<option value="{{ value }}" {% if filters.priority == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div><div class="col-md-4 col-lg-2"><select name="label" class="form-select"><option value="">Toutes les étiquettes</option>{% for label in task_labels %}<option value="{{ label.pk }}" {% if filters.label == label.pk|stringformat:'s' %}selected{% endif %}>{{ label.name }}</option>{% endfor %}</select></div><div class="col-md-4 col-lg-1"><button class="btn btn-primary w-100">Filtrer</button></div></div></form>
+<div class="row g-3 flex-nowrap overflow-auto pb-3" id="kanban-board">{% for value,label,tasks in kanban_columns %}<div class="col-10 col-md-6 col-xl-3"><section class="card p-3 h-100 kanban-column" data-status="{{ value }}"><div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h6 mb-0">{{ label }}</h2><span class="badge text-bg-light task-count">{{ tasks.count }}</span></div><div class="kanban-dropzone" data-status="{{ value }}">{% for task in tasks %}<article class="card border p-3 mb-2 kanban-card" draggable="true" data-task="{{ task.pk }}" data-status="{{ value }}"><a class="fw-semibold text-decoration-none" href="{% url 'task-detail' task.pk %}">{{ task.title }}</a><div class="small text-secondary mt-1">{{ task.project.title }} · {{ task.deadline|date:'d/m/Y' }}</div><div class="d-flex justify-content-between align-items-center mt-2"><span class="badge text-bg-light">{{ task.get_priority_display }}</span><span>{% for tag in task.labels.all %}<span class="badge me-1" style="background-color:{{ tag.color }}">{{ tag.name }}</span>{% endfor %}</span></div><div class="small text-secondary">{{ task.assignments.count }} affectation(s)</div></article>{% empty %}<div class="small text-secondary py-3 empty-note">Aucune tâche dans cette colonne.</div>{% endfor %}</div></section></div>{% endfor %}</div><div id="kanban-error" class="alert alert-danger d-none" role="alert"></div>
+<div class="visually-hidden">{% csrf_token %}</div><script>
+(() => {
+ const board=document.getElementById('kanban-board'), errorBox=document.getElementById('kanban-error');
+ let dragged=null, origin=null;
+ const cookie=(name)=>document.cookie.split('; ').find(row=>row.startsWith(name+'='))?.split('=')[1];
+ board.querySelectorAll('.kanban-card').forEach(card=>card.addEventListener('dragstart',()=>{dragged=card;origin=card.parentElement;card.classList.add('opacity-50')}));
+ board.querySelectorAll('.kanban-card').forEach(card=>card.addEventListener('dragend',()=>card.classList.remove('opacity-50')));
+ board.querySelectorAll('.kanban-dropzone').forEach(zone=>{
+  zone.addEventListener('dragover',event=>event.preventDefault());
+  zone.addEventListener('drop',async event=>{
+   event.preventDefault(); if(!dragged)return;
+   const oldStatus=dragged.dataset.status,newStatus=zone.dataset.status;if(oldStatus===newStatus){dragged=null;return}
+   const oldColumn=origin.closest('.kanban-column'),newColumn=zone.closest('.kanban-column');
+   zone.querySelector('.empty-note')?.remove();zone.appendChild(dragged);dragged.dataset.status=newStatus;
+   const body=new URLSearchParams({status:newStatus});
+   try{
+    const response=await fetch(`/tasks/${dragged.dataset.task}/status/`,{method:'POST',headers:{'X-CSRFToken':decodeURIComponent(cookie('csrftoken')||''),'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body});
+    const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||'La mise à jour a échoué.');
+    oldColumn.querySelector('.task-count').textContent=oldColumn.querySelectorAll('.kanban-card').length;
+    newColumn.querySelector('.task-count').textContent=newColumn.querySelectorAll('.kanban-card').length;
+    if(!oldColumn.querySelector('.kanban-card')){const note=document.createElement('div');note.className='small text-secondary py-3 empty-note';note.textContent='Aucune tâche dans cette colonne.';oldColumn.querySelector('.kanban-dropzone').appendChild(note)}
+    errorBox.classList.add('d-none');
+   }catch(error){origin.appendChild(dragged);dragged.dataset.status=oldStatus;if(!zone.querySelector('.kanban-card')){const note=document.createElement('div');note.className='small text-secondary py-3 empty-note';note.textContent='Aucune tâche dans cette colonne.';zone.appendChild(note)}errorBox.textContent=error.message+' La carte a été replacée.';errorBox.classList.remove('d-none')}
+   dragged=null;origin=null;
+  });
+ });
+})();
+</script>{% endblock %}
