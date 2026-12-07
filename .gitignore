@@ -68,3 +68,4 @@ media/
 
 # Local code-quality assessment
 /REPORT.MD
+django-stub-gen
