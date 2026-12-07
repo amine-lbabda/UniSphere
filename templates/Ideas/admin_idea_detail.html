@@ -1,0 +1,66 @@
+{% extends "layouts/admin.html" %}
+{% load static %}
+
+{% block title %}{{ idea.title }} — UniSphere{% endblock %}
+{% block page_title %}Idées{% endblock %}
+{% block page_sub %}Suggestions et réclamations des étudiants{% endblock %}
+
+{% block admin_css %}
+<link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">
+<style>
+  .feature-page > .container { max-width: none !important; width: 100% !important; margin: 0 !important; padding-left: 1rem; padding-right: 1rem; }
+
+  .ideas-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1rem; }
+  .ideas-actions form { margin: 0; }
+  .ideas-actions .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    box-sizing: border-box; height: 44px; padding: 0 1.2rem;
+    font: inherit; font-weight: 700; line-height: 1; white-space: nowrap;
+  }
+  .btn-success-soft { background: #e6f6ec; color: #17803d; border: 1px solid #b7e2c6; }
+  .btn-danger-soft { background: #fdecee; color: #b8050f; border: 1px solid #f3b9be; }
+
+  /* Retour : même taille, bleu, à droite */
+  .ideas-actions .btn-back {
+    margin-left: auto; text-decoration: none;
+    background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; border: 1px solid transparent;
+  }
+  .ideas-actions .btn-back:hover { filter: brightness(1.08); }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="section feature-page">
+  <div class="container">
+    <header class="feature-heading">
+      <div><h1 class="idea-open">{{ idea.title }}</h1></div>
+    </header>
+    <div class="feature-card feature-card-body">
+      <p><strong>Étudiant :</strong> {{ idea.author.get_full_name|default:idea.author.username }}</p>
+      <p><strong>Matricule :</strong> {{ idea.author.profile.student_id|default:"—" }}</p>
+      <p><strong>Type :</strong> {{ idea.get_type_display }}</p>
+      <p><strong>Statut :</strong>
+        <span class="feature-badge {% if idea.status == 'accepted' %}is-success{% elif idea.status == 'rejected' %}is-danger{% else %}is-warning{% endif %}">{{ idea.get_status_display }}</span>
+      </p>
+      <p><strong>Soumise le :</strong> {{ idea.created_at|date:"d/m/Y H:i" }}</p>
+      <div>{{ idea.content|linebreaks }}</div>
+
+      <div class="ideas-actions">
+        <form method="post" action="{% url 'ideas:idea_set_status' idea.pk 'accepted' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-success-soft">Valider</button>
+        </form>
+        <form method="post" action="{% url 'ideas:idea_set_status' idea.pk 'rejected' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger-soft">Rejeter</button>
+        </form>
+        <form method="post" action="{% url 'ideas:idea_set_status' idea.pk 'pending' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-secondary">En attente</button>
+        </form>
+        <a class="btn btn-back" href="{% url 'ideas:admin_idea_list' %}">Retour</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

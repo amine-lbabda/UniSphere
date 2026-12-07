@@ -1,0 +1,443 @@
+{% extends shell_layout %}
+{% load static %}
+{% block title %}Paramètres — UniSphere{% endblock %}
+{% block page_title %}Paramètres{% endblock %}
+{% block page_sub %}{% if is_admin %}Sécurité de votre compte administrateur, préférences de la console, apparence et données{% elif is_teacher %}Sécurité, enseignement, apparence et données personnelles{% elif profile.is_student %}Sécurité, apparence, binômes et données personnelles{% else %}Sécurité, apparence et données personnelles{% endif %}{% endblock %}
+
+{% block content %}
+<div class="st-page">
+  <nav class="st-tabs" aria-label="Sections des paramètres">
+    <a href="#security">🛡️ Sécurité</a>
+    {% if is_teacher %}<a href="#teaching">🎓 Enseignement</a>{% endif %}
+    {% if is_admin %}<a href="#admin">🛠️ Administration</a>{% endif %}
+    <a href="#appearance">🎨 Apparence</a>
+    <a href="#accessibility">♿ Accessibilité</a>
+    {% if not is_admin %}<a href="#absence">🏖️ Absence</a>{% endif %}
+    {% if profile.is_student %}<a href="#privacy">🤝 Binômes &amp; confidentialité</a>{% endif %}
+    <a href="#data">📦 Mes données</a>
+    <a href="{% url 'courses:profile_edit' %}" style="margin-left:auto;">✏️ Modifier mon profil →</a>
+  </nav>
+
+  {# ═══ SÉCURITÉ ═══ #}
+  <section class="st-section" id="security">
+    <h2>🛡️ Sécurité du compte</h2>
+    <p class="st-lead">Votre score de sécurité et les actions pour l’améliorer.</p>
+
+    <div class="st-shield">
+      <div class="u3d st-shield3d" data-u3d="shield" data-score="{{ security.score }}" data-tone="{{ security.tone }}" role="img" aria-label="Score de sécurité {{ security.score }} sur 100 — {{ security.level }}">
+        <div class="u3d-fallback st-ring {{ security.tone }}" style="--p:{{ security.score }};">
+          <div><div><strong>{{ security.score }}</strong><small>/ 100<br>{{ security.level }}</small></div></div>
+        </div>
+        <p class="st-shield3d-score" aria-hidden="true"><strong>{{ security.score }}</strong>/100 · {{ security.level }}</p>
+      </div>
+      <ul class="st-checks">
+        {% for c in security.checks %}
+        <li class="{% if not c.ok %}ko{% endif %}">
+          <span class="ic" aria-hidden="true">{% if c.ok %}✔{% else %}!{% endif %}</span>
+          <div>
+            <strong>{{ c.label }}</strong>
+            {% if not c.ok %}<small>{{ c.tip }} <a href="{{ c.url }}">Corriger →</a></small>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="st-grid" style="margin-top:1.25rem;">
+      <div class="st-box" id="password">
+        <h3>🔑 Changer mon mot de passe</h3>
+        <form method="post" novalidate>
+          {% csrf_token %}
+          <input type="hidden" name="section" value="password">
+          {% for field in password_form %}
+          <div class="form-group">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% for e in field.errors %}<p class="help" style="color:#b91c1c;">{{ e }}</p>{% endfor %}
+          </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary btn-sm">Mettre à jour</button>
+          <p class="help">Vos autres appareils seront déconnectés automatiquement.</p>
+        </form>
+      </div>
+
+      <div class="st-box" id="devices">
+        <h3>💻 Mes appareils connectés</h3>
+        <ul class="st-devices">
+          {% for s in sessions %}
+          <li>
+            <span class="dev-ic" aria-hidden="true">{{ s.icon }}</span>
+            <div class="dev-body">
+              <strong>{{ s.label }}</strong>{% if s.current %}<span class="st-badge">Cet appareil</span>{% endif %}
+              <small>IP {{ s.ip }}{% if s.since %} · connecté le {{ s.since|date:"d/m/Y à H:i" }}{% endif %}</small>
+            </div>
+            {% if not s.current %}
+            <form method="post" action="{% url 'courses:settings_logout_device' %}" data-confirm="Déconnecter cet appareil ?">
+              {% csrf_token %}<input type="hidden" name="key" value="{{ s.key }}">
+              <button type="submit" class="btn btn-sm btn-ghost">Déconnecter</button>
+            </form>
+            {% endif %}
+          </li>
+          {% empty %}
+          <li class="us-muted">Aucun appareil détecté.</li>
+          {% endfor %}
+        </ul>
+        {% if sessions|length > 1 %}
+        <form method="post" action="{% url 'courses:settings_logout_others' %}" data-confirm="Déconnecter tous les autres appareils ?">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-secondary">🚪 Déconnecter tous les autres appareils</button>
+        </form>
+        {% endif %}
+
+        <h3 style="margin-top:1rem;">🕒 Dernières activités de connexion</h3>
+        <ul class="st-devices">
+          {% for h in recent_logins %}
+          <li>
+            <span class="dev-ic" aria-hidden="true">{% if h.event == "failed" %}⛔{% elif h.event == "logout" %}👋{% else %}✅{% endif %}</span>
+            <div class="dev-body"><strong>{{ h.get_event_display }}</strong><small>{{ h.created_at|date:"d/m/Y H:i" }} · {{ h.browser_label }} · IP {{ h.ip_address|default:"—" }}</small></div>
+          </li>
+          {% empty %}<li class="us-muted">Aucun historique.</li>{% endfor %}
+        </ul>
+      </div>
+
+      <div class="st-box" id="alerts">
+        <h3>🔔 Alertes de connexion</h3>
+        <p class="us-muted" style="margin-top:0;">Nouvel appareil, nouvelle adresse IP ou heure inhabituelle : vous recevez un email « Est-ce bien vous ? ».</p>
+        <ul class="st-devices">
+          {% for x in alerts %}
+          <li>
+            <span class="dev-ic" aria-hidden="true">{% if x.a.status == "blocked" %}🚫{% elif x.a.status == "confirmed" %}👍{% else %}⚠️{% endif %}</span>
+            <div class="dev-body">
+              <strong>{{ x.device }}</strong> <span class="st-badge {% if x.a.status == 'pending' %}warn{% elif x.a.status == 'blocked' %}danger{% endif %}">{{ x.a.get_status_display }}</span>
+              <small>{{ x.a.created_at|date:"d/m/Y H:i" }} · IP {{ x.a.ip_address|default:"—" }} · {{ x.a.reasons|join:" ; " }}</small>
+            </div>
+          </li>
+          {% empty %}
+          <li class="us-muted">Aucune connexion inhabituelle détectée 👌</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      {% if profile.can_use_face_login %}
+      <div class="st-box">
+        <h3>📷 Face ID</h3>
+        {% if profile.face_login_enabled %}
+          <p>✅ Activé depuis le {{ profile.face_enabled_at|date:"d/m/Y" }}. Vous pouvez vous connecter avec la caméra.</p>
+          <a href="{% url 'courses:face_enroll' %}" class="btn btn-sm btn-secondary">Réenregistrer mon visage</a>
+          <form method="post" action="{% url 'courses:face_disable' %}" style="display:inline;" data-confirm="Désactiver Face ID et supprimer votre signature faciale ?">
+            {% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Désactiver</button>
+          </form>
+        {% else %}
+          <p class="us-muted">Connectez-vous en un regard, sans taper votre mot de passe.</p>
+          <a href="{% url 'courses:face_enroll' %}" class="btn btn-sm btn-primary">Activer Face ID</a>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  {# ═══ APPARENCE ═══ #}
+  <section class="st-section" id="appearance">
+    <h2>🎨 Apparence</h2>
+    <p class="st-lead">Personnalisez UniSphere : l’aperçu se met à jour en direct, puis enregistrez.</p>
+    <form method="post" id="st-appearance">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="appearance">
+      <div class="st-grid">
+        <div>
+          <h3 style="font-size:.95rem;">Thème</h3>
+          <div class="st-themes">
+            {% for val, label in themes %}
+            <label class="st-theme">
+              <input type="radio" name="theme" value="{{ val }}" {% if prefs.theme == val %}checked{% endif %}>
+              <div class="st-mini {{ val }}"><i></i><i></i></div>
+              {% if val == "light" %}☀️ Clair{% elif val == "study" %}🌙 Étude{% else %}🌗 Auto{% endif %}
+            </label>
+            {% endfor %}
+          </div>
+          <p class="help">« Auto » passe en mode étude (sombre) de 19 h à 7 h.</p>
+
+          <h3 style="font-size:.95rem;margin-top:1rem;">Couleur principale</h3>
+          <div class="st-swatches">
+            {% for val, label in accents %}
+            <label class="st-swatch" data-color="{% if val == 'teal' %}#0d9488{% elif val == 'rose' %}#e11d48{% elif val == 'amber' %}#d97706{% elif val == 'emerald' %}#059669{% else %}#6366f1{% endif %}">
+              <input type="radio" name="accent" value="{{ val }}" {% if prefs.accent == val %}checked{% endif %}>
+              <span style="background:{% if val == 'teal' %}#0d9488{% elif val == 'rose' %}#e11d48{% elif val == 'amber' %}#d97706{% elif val == 'emerald' %}#059669{% else %}#6366f1{% endif %};"></span>
+              {{ label }}
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div>
+          <h3 style="font-size:.95rem;">Taille du texte</h3>
+          <div class="st-seg">
+            {% for val, label in text_sizes %}
+            <label><input type="radio" name="text_size" value="{{ val }}" {% if prefs.text_size == val %}checked{% endif %}>{{ label }}</label>
+            {% endfor %}
+          </div>
+
+          <label class="st-switch" style="margin-top:.75rem;">
+            <span><strong>Réduire les animations</strong><small>Confort visuel, moins de mouvements à l’écran.</small></span>
+            <input type="checkbox" name="reduce_motion" {% if prefs.reduce_motion %}checked{% endif %}>
+          </label>
+
+          <div class="st-preview" id="st-preview" style="margin-top:.75rem;">
+            <strong>Aperçu</strong>
+            <p>Voici à quoi ressembleront vos boutons et vos titres.</p>
+            <span class="btn-demo">Bouton principal</span>
+          </div>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="margin-top:1rem;">Enregistrer l’apparence</button>
+    </form>
+  </section>
+
+  {# ═══ BINÔMES & CONFIDENTIALITÉ ═══ #}
+  {% if profile.is_student %}
+  <section class="st-section" id="privacy">
+    <h2>🤝 Binômes &amp; confidentialité</h2>
+    <p class="st-lead">Choisissez qui peut vous trouver et quand vous êtes disponible pour travailler à deux.</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="privacy">
+      <div class="st-grid">
+        <div>
+          <label class="st-switch">
+            <span><strong>Apparaître dans le matching</strong><small>Les autres étudiants peuvent vous voir dans « Binômes d’étude ».</small></span>
+            <input type="checkbox" name="matching_visible" {% if prefs.matching_visible %}checked{% endif %}>
+          </label>
+          <label class="st-switch">
+            <span><strong>Accepter les invitations de binôme</strong><small>Désactivé : personne ne peut vous envoyer de nouvelle invitation.</small></span>
+            <input type="checkbox" name="accept_pair_invites" {% if prefs.accept_pair_invites %}checked{% endif %}>
+          </label>
+          <label class="st-switch">
+            <span><strong>Montrer ma présence</strong><small>Votre binôme voit 🟢 quand vous êtes dans l’espace commun.</small></span>
+            <input type="checkbox" name="show_presence" {% if prefs.show_presence %}checked{% endif %}>
+          </label>
+          <label class="st-switch">
+            <span><strong>Notifications d’activité du binôme</strong><small>Réunion lancée, tâche assignée, séance planifiée.</small></span>
+            <input type="checkbox" name="notify_pair_activity" {% if prefs.notify_pair_activity %}checked{% endif %}>
+          </label>
+        </div>
+
+        <div>
+          <h3 style="font-size:.95rem;margin:0 0 .25rem;">🗓️ Mes disponibilités pour travailler à deux</h3>
+          <p class="help" style="margin-top:0;">Cliquez sur les créneaux. Le matching met en avant les camarades disponibles aux mêmes moments.</p>
+          <div class="st-avail" role="group" aria-label="Disponibilités">
+            <span></span>{% for d, dl in days %}<span class="hd">{{ dl }}</span>{% endfor %}
+            {% for s, sl in slots %}
+              <span class="rw">{{ sl }}</span>
+              {% for d, dl in days %}
+                {% with code=d|add:"-"|add:s %}
+                <label class="st-cell" title="{{ dl }} — {{ sl }}">
+                  <input type="checkbox" name="slots" value="{{ code }}" {% if code in prefs.availability %}checked{% endif %} aria-label="{{ dl }} {{ sl }}">
+                  <span></span>
+                </label>
+                {% endwith %}
+              {% endfor %}
+            {% endfor %}
+          </div>
+          <p class="help" id="st-avail-count"></p>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="margin-top:1rem;">Enregistrer</button>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if is_teacher %}
+  {# ═══ ENSEIGNEMENT (enseignants) ═══ #}
+  <section class="st-section" id="teaching">
+    <h2>🎓 Enseignement</h2>
+    <p class="st-lead">Réglez la façon dont vous communiquez avec vos étudiants et relevez la présence.</p>
+    <div class="st-foot st-teach-kpis">
+      <a href="{% url 'courses:back_students' %}"><strong>{{ teaching.students }}</strong><span>étudiants</span></a>
+      <a href="{% url 'courses:back_students' %}?suivi=in_progress"><strong>{{ teaching.followed }}</strong><span>suivis</span></a>
+      <a href="{% url 'courses:back_attendance' %}"><strong>{{ teaching.sessions }}</strong><span>séances relevées</span></a>
+      <a href="{% url 'courses:back_announcements' %}"><strong>{{ teaching.announcements }}</strong><span>annonces</span></a>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="teaching">
+      <div class="st-grid">
+        <div class="st-box">
+          <h3>✉️ Mes messages aux étudiants</h3>
+          <label class="st-switch">
+            <span><strong>Ajouter mes permanences et mon bureau</strong><small>À la fin des messages d’encouragement et des annonces{% if not profile.office_hours %} — <a href="{% url 'courses:profile_edit' %}">renseignez vos permanences</a>{% endif %}.</small></span>
+            <input type="checkbox" name="sign_with_office_hours" {% if prefs.sign_with_office_hours %}checked{% endif %}>
+          </label>
+          <label for="st-signature" style="font-weight:600;">Signature personnalisée</label>
+          <input id="st-signature" name="message_signature" class="form-control" maxlength="120" value="{{ prefs.message_signature }}" placeholder="Ex. Bon courage ! — M. {{ user.last_name|default:user.username }}">
+          <div class="ts-notif st-sign-preview" aria-label="Aperçu de la signature">
+            <span class="ts-notif-ico" aria-hidden="true">🔔</span>
+            <div>
+              <strong>👋 On fait le point ? — {{ user.get_full_name|default:user.username }}</strong>
+              <p class="us-muted">Je ne vous ai pas vu(e) sur la plateforme depuis un moment…<span id="st-sign-text"></span>{% if profile.office_hours or profile.office %}<span id="st-sign-hours"><br>{% if profile.office_hours %}Permanences : {{ profile.office_hours }}{% endif %}{% if profile.office_hours and profile.office %} · {% endif %}{% if profile.office %}Bureau : {{ profile.office }}{% endif %}</span>{% endif %}</p>
+            </div>
+          </div>
+        </div>
+        <div class="st-box">
+          <h3>📋 Présence & annonces</h3>
+          <label for="st-autoclose" style="font-weight:600;">Clôturer automatiquement une séance de présence après</label>
+          <select id="st-autoclose" name="attendance_autoclose_hours" class="form-control">
+            {% for h in autoclose_choices %}<option value="{{ h }}" {% if prefs.attendance_autoclose_hours == h %}selected{% endif %}>{{ h }} heures</option>{% endfor %}
+          </select>
+          <p class="help">Évite qu’une carte vérifiée plus tard soit ajoutée par erreur à une ancienne séance.</p>
+          <fieldset class="ts-levels">
+            <legend>Importance par défaut de mes annonces</legend>
+            {% for value, label in teaching.levels %}
+            <label><input type="radio" name="announcement_default_level" value="{{ value }}" {% if prefs.announcement_default_level == value %}checked{% endif %}> {{ label }}</label>
+            {% endfor %}
+          </fieldset>
+          <p class="help">🔒 Vos notes privées de suivi ({{ teaching.notes }}) ne sont visibles que par vous.</p>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="margin-top:1rem;">Enregistrer</button>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if is_admin %}
+  {# ═══ ADMINISTRATION (admins) ═══ #}
+  <section class="st-section" id="admin">
+    <h2>🛠️ Administration</h2>
+    <p class="st-lead">Réglez la console à votre façon et choisissez les alertes que vous recevez.</p>
+    <div class="st-foot st-teach-kpis">
+      <a href="{% url 'courses:admin_users' %}"><strong>{{ admin.users }}</strong><span>comptes</span></a>
+      <a href="{% url 'courses:admin_teachers' %}"><strong>{{ admin.invitations }}</strong><span>invitation{{ admin.invitations|pluralize }} en attente</span></a>
+      <a href="{% url 'courses:admin_security' %}"><strong>{{ admin.locked }}</strong><span>compte{{ admin.locked|pluralize }} verrouillé{{ admin.locked|pluralize }}</span></a>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="admin">
+      <div class="st-grid">
+        <div class="st-box">
+          <h3>👥 Console</h3>
+          <label for="st-per-page" style="font-weight:600;">Utilisateurs affichés par page</label>
+          <select id="st-per-page" name="admin_users_per_page" class="form-control">
+            {% for n in per_page_choices %}<option value="{{ n }}" {% if prefs.admin_users_per_page == n %}selected{% endif %}>{{ n }} par page</option>{% endfor %}
+          </select>
+          <label class="st-switch" style="margin-top:.75rem;">
+            <span><strong>Invitation par email par défaut</strong><small>À la création d’un compte, la case « Envoyer une invitation » est cochée : la personne choisit elle-même son mot de passe.</small></span>
+            <input type="checkbox" name="admin_invite_by_default" {% if prefs.admin_invite_by_default %}checked{% endif %}>
+          </label>
+        </div>
+        <div class="st-box">
+          <h3>🔔 Mes alertes</h3>
+          <label class="st-switch">
+            <span><strong>Comptes verrouillés</strong><small>Notification quand un compte est bloqué après 5 mots de passe incorrects.</small></span>
+            <input type="checkbox" name="admin_notify_lockouts" {% if prefs.admin_notify_lockouts %}checked{% endif %}>
+          </label>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="margin-top:1rem;">Enregistrer</button>
+    </form>
+
+    <div class="st-box" style="margin-top:1rem;">
+      <h3>🧾 Mes dernières actions d’administration</h3>
+      <ul class="st-devices">
+        {% for log in admin.recent %}
+        <li>
+          <span class="dev-ic" aria-hidden="true">•</span>
+          <div class="dev-body"><strong>{{ log.summary }}</strong><small>{{ log.created_at|date:"d/m/Y H:i" }} · {{ log.get_action_display }}{% if log.target_label %} · {{ log.target_label }}{% endif %}</small></div>
+        </li>
+        {% empty %}<li class="us-muted">Aucune action enregistrée pour le moment.</li>{% endfor %}
+      </ul>
+      <a href="{% url 'courses:admin_audit' %}?q=%40{{ user.username|urlencode }}" class="btn btn-sm btn-ghost">Voir dans le journal d’audit →</a>
+    </div>
+  </section>
+  {% endif %}
+
+  {# ═══ ACCESSIBILITÉ ═══ #}
+  <section class="st-section" id="accessibility">
+    <h2>♿ Accessibilité</h2>
+    <p class="st-lead">Adaptez UniSphere à votre façon de lire.</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="accessibility">
+      <div class="st-grid">
+        <div>
+          <label class="st-switch">
+            <span><strong>🔤 Police adaptée à la dyslexie</strong><small>Police OpenDyslexic, lettres plus espacées, lignes plus aérées.</small></span>
+            <input type="checkbox" name="dyslexia_font" {% if prefs.dyslexia_font %}checked{% endif %}>
+          </label>
+          <label class="st-switch">
+            <span><strong>🌗 Contraste élevé</strong><small>Texte noir sur fond blanc, liens soulignés, contours renforcés.</small></span>
+            <input type="checkbox" name="high_contrast" {% if prefs.high_contrast %}checked{% endif %}>
+          </label>
+          <label class="st-switch">
+            <span><strong>🔊 Lecture vocale des pages</strong><small>Un bouton 🔊 en bas à gauche lit la page ou le texte sélectionné (voix française du navigateur).</small></span>
+            <input type="checkbox" name="tts_enabled" {% if prefs.tts_enabled %}checked{% endif %}>
+          </label>
+        </div>
+        <div class="st-a11y-demo" id="st-a11y-demo">
+          <strong>Aperçu</strong>
+          <p>{% if is_admin %}12 comptes importés, 2 invitations en attente et 1 compte verrouillé à vérifier. Bonne lecture !{% elif is_teacher %}Le TP de jeudi est déplacé en salle A-12. Pensez à apporter votre carte étudiant. Bonne lecture !{% else %}Le binôme se retrouve mercredi soir pour réviser ensemble. Bonne lecture !{% endif %}</p>
+          <button type="button" class="btn btn-sm btn-secondary" id="st-tts-test">🔊 Tester la voix</button>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="margin-top:1rem;">Enregistrer</button>
+    </form>
+  </section>
+
+  {# ═══ MODE ABSENCE ═══ #}
+  {% if not is_admin %}
+  <section class="st-section" id="absence">
+    <h2>🏖️ Mode absence</h2>
+    {% if is_teacher %}
+    <p class="st-lead">Congé, mission, formation… Pendant votre absence : l’administration voit votre statut et votre date de retour, votre séance de présence ouverte est clôturée, et un bandeau vous le rappelle. Tout reprend automatiquement à la date de retour.</p>
+    {% elif profile.is_student %}
+    <p class="st-lead">Stage, maladie, déplacement… Pendant votre absence : vous n’apparaissez plus dans le matching, personne ne peut vous inviter, les notifications d’activité sont suspendues et l’administration voit votre statut. Tout reprend automatiquement à la date de retour.</p>
+    {% else %}
+    <p class="st-lead">Pendant votre absence, un bandeau vous le rappelle et votre statut est visible. Tout reprend automatiquement à la date de retour.</p>
+    {% endif %}
+    {% if prefs.absence_active %}
+      <div class="st-absence-on">
+        <div>
+          <strong>🏖️ Absent(e) — {{ prefs.get_absence_reason_display }}</strong>
+          <span>Retour prévu le <strong>{{ prefs.absence_until|date:"l d F Y" }}</strong> (dans {{ prefs.absence_until|timeuntil:today }})</span>
+          {% if prefs.absence_message %}<em>« {{ prefs.absence_message }} »</em>{% endif %}
+        </div>
+        <form method="post">
+          {% csrf_token %}<input type="hidden" name="section" value="absence">
+          <button type="submit" name="action" value="end" class="btn btn-primary btn-sm">👋 Je suis de retour</button>
+        </form>
+      </div>
+    {% else %}
+    <form method="post" class="ps-form-grid st-absence-form">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="absence">
+      <select name="absence_reason" class="form-control" required aria-label="Motif">
+        <option value="">— Motif —</option>
+        {% for v, l in absence_reasons %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+      </select>
+      <input type="date" name="absence_until" class="form-control" min="{{ today|date:'Y-m-d' }}" required aria-label="Date de retour">
+      <input type="text" name="absence_message" class="form-control" maxlength="200" placeholder="{% if is_teacher %}Message visible par l’administration (ex. : remplacé(e) par M. X){% elif profile.is_student %}Message visible par vos binômes (facultatif){% else %}Message (facultatif){% endif %}" style="grid-column:1/-1;">
+      <button type="submit" class="btn btn-primary">Activer le mode absence</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {# ═══ MES DONNÉES ═══ #}
+  <section class="st-section" id="data">
+    <h2>📦 Mes données</h2>
+    <p class="st-lead">Votre empreinte sur UniSphere. Vous pouvez télécharger toutes vos données à tout moment.</p>
+    <div class="st-foot">
+      <div><strong>{{ footprint.days }}</strong><span>jour{{ footprint.days|pluralize }} d’ancienneté</span></div>
+      <div><strong>{{ footprint.logins }}</strong><span>connexions</span></div>
+      <div><strong>{{ footprint.active_days_30 }}</strong><span>jours actifs (30 j)</span></div>
+      <div><strong>{{ footprint.pages_30 }}</strong><span>pages consultées (30 j)</span></div>
+      {% if profile.is_student %}<div><strong>{{ footprint.pairs }}</strong><span>binômes</span></div>{% endif %}
+      {% if is_admin %}<div><strong>{{ admin.actions_30 }}</strong><span>actions d’admin (30 j)</span></div><div><strong>{{ admin.created }}</strong><span>comptes créés</span></div>{% endif %}
+      {% if is_teacher %}<div><strong>{{ teaching.sessions }}</strong><span>séances relevées</span></div><div><strong>{{ teaching.announcements }}</strong><span>annonces</span></div>{% endif %}
+    </div>
+    <a href="{% url 'courses:settings_export' %}" class="btn btn-secondary">⬇️ Télécharger mes données (PDF)</a>
+    <p class="help">Comprend votre compte, votre profil, vos paramètres, votre historique de connexion{% if is_admin %}. Les actions d’administration restent dans le journal d’audit, qui ne peut pas être modifié{% elif is_teacher %} et un résumé de votre activité d’enseignant (sans le contenu de vos notes privées){% elif profile.is_student %} et vos binômes{% endif %}. Votre signature faciale n’est jamais exportée.</p>
+  </section>
+</div>
+<script src="{% static 'js/settings.js' %}?v=3" defer></script>
+<script type="module" src="{% static 'js/3d/shield.js' %}?v=2"></script>
+{% endblock %}
+

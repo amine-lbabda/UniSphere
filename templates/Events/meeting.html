@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ event.title }} — Réunion{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+<script type="module" src="{% static 'js/livekit_meeting.js' %}"></script>
+{% endblock %}
+{% block content %}
+<section class="section meeting-page">
+  <div class="container">
+    <section id="prejoin-view" class="meeting-card">
+      <div class="meeting-preview">
+        <video id="meeting-preview" autoplay muted playsinline></video>
+        <div id="preview-placeholder" class="preview-placeholder">
+          <div class="preview-avatar">{{ user.get_username|first|upper }}</div>
+          <span>Caméra inactive</span>
+        </div>
+        <div class="meeting-preview-info">
+          <span class="meeting-status-dot"></span>
+          <span id="meeting-status" role="status" aria-live="polite">Prêt à rejoindre</span>
+        </div>
+        <div class="meeting-preview-controls">
+          <button id="toggle-camera" class="meeting-control active" type="button" title="Activer ou désactiver la caméra" aria-label="Activer ou désactiver la caméra">🎥</button>
+          <button id="toggle-microphone" class="meeting-control active" type="button" title="Activer ou désactiver le microphone" aria-label="Activer ou désactiver le microphone">🎙</button>
+        </div>
+      </div>
+      <div class="meeting-details">
+        <span class="meeting-label">Réunion en ligne</span>
+        <h1>{{ event.title }}</h1>
+        <p>{{ event.description }}</p>
+        <div class="meeting-meta">
+          <div><strong>Date</strong><span>{{ event.start_date|date:"d M Y" }}{% if event.end_date != event.start_date %} – {{ event.end_date|date:"d M Y" }}{% endif %}</span></div>
+          <div><strong>Participants</strong><span>{{ event.participants.count }} participant{{ event.participants.count|pluralize }}</span></div>
+        </div>
+        <form id="meeting-csrf-form" hidden>{% csrf_token %}</form>
+        <div id="livekit-participants" data-room-name="{{ event.room_name }}" data-token-url="{% url 'events:meeting-token' event.pk %}"></div>
+        <div class="meeting-actions">
+          <button id="join-meeting" class="btn btn-primary" type="button">Rejoindre la réunion</button>
+          <button id="leave-meeting" class="btn btn-secondary" type="button" disabled>Quitter</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="in-call-view" class="in-call-view" hidden>
+      <header class="in-call-header">
+        <div><span class="meeting-label">Réunion en ligne</span><h1>{{ event.title }}</h1></div>
+        <span id="in-call-status" class="in-call-status">Connecté</span>
+      </header>
+      <div id="livekit-video-grid" class="livekit-video-grid"></div>
+      <div class="in-call-controls" aria-label="Contrôles de la réunion">
+        <button id="in-call-camera" class="in-call-control active" type="button" title="Activer ou désactiver la caméra"><span aria-hidden="true">🎥</span><span>Caméra</span></button>
+        <button id="in-call-microphone" class="in-call-control active" type="button" title="Activer ou désactiver le microphone"><span aria-hidden="true">🎙</span><span>Micro</span></button>
+        <button id="in-call-leave" class="in-call-control leave" type="button" title="Quitter la réunion"><span aria-hidden="true">📞</span><span>Quitter</span></button>
+      </div>
+    </section>
+  </div>
+</section>
+{% endblock %}

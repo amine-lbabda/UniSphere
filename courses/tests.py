@@ -1,1504 +1,1343 @@
-"""
-Garde-fous de permissions UniSphere.
-
-Règle centrale : Admin affecte des classes (codes de parcours) aux enseignants ;
-cette affectation est la seule source de vérité pour ce qu'un enseignant voit
-et peut créer. Un cours appartient à une classe, ses ressources aussi.
-"""
+import io
+import re
+import json
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from .forms import CourseForm, ResourceForm
+from . import intelligence
 from .models import (
-    Course,
-    Resource,
-    TeacherProgramAssignment,
-    UserProfile,
-    teacher_assigned_program_codes,
-)
-from .programs import ensure_departments
-
-User = get_user_model()
-
-
-def make_user(username, role, level=""):
-    user = User.objects.create_user(username=username, password="pw-test-123")
-    profile = user.profile
-    profile.role = role
-    profile.academic_level = level
-    profile.save()
-    return user
-
-
-class BaseFixture(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.depts = ensure_departments()
-        cls.admin = make_user("admin_t", UserProfile.Role.ADMIN)
-        cls.teacher = make_user("teacher_t", UserProfile.Role.TEACHER)
-        cls.other_teacher = make_user("teacher_o", UserProfile.Role.TEACHER)
-        cls.student_1a = make_user("student_1a", UserProfile.Role.STUDENT, "1A")
-        cls.student_2a = make_user("student_2a", UserProfile.Role.STUDENT, "2A")
-        TeacherProgramAssignment.objects.create(teacher=cls.teacher, program_code="1A")
-        TeacherProgramAssignment.objects.create(
-            teacher=cls.other_teacher, program_code="2A"
-        )
-        cls.course_1a = Course.objects.create(
-            title="Algorithmique",
-            code="ALG1",
-            description="d",
-            category=cls.depts["tronc-commun"],
-            instructor=cls.teacher,
-            level="1A",
-            status=Course.Status.PUBLISHED,
-        )
-        cls.course_2a = Course.objects.create(
-            title="Bases de données",
-            code="BD2",
-            description="d",
-            category=cls.depts["tronc-commun"],
-            instructor=cls.other_teacher,
-            level="2A",
-            status=Course.Status.PUBLISHED,
-        )
-
-    def course_post_data(self, **overrides):
-        data = {
-            "title": "Nouveau cours",
-            "code": "NEW1",
-            "short_description": "",
-            "description": "desc",
-            "category": self.depts["tronc-commun"].pk,
-            "status": Course.Status.DRAFT,
-            "is_visible": "on",
-            "level": "1A",
-            "duration_hours": 21,
-            "prerequisites": "",
-        }
-        data.update(overrides)
-        return data
-
-
-class TeacherClassScopeTests(BaseFixture):
-    def setUp(self):
-        self.client.force_login(self.teacher)
-
-    def test_my_classes_lists_only_assigned_classes(self):
-        resp = self.client.get(reverse("courses:back_course_list"))
-        self.assertEqual(resp.status_code, 200)
-        codes = [c["code"] for c in resp.context["class_cards"]]
-        self.assertEqual(codes, ["1A"])
-
-    def test_opening_unassigned_class_is_refused(self):
-        resp = self.client.get(reverse("courses:back_course_list") + "?level=2A")
-        self.assertRedirects(resp, reverse("courses:back_course_list"))
-
-    def test_create_form_in_unassigned_class_is_refused(self):
-        resp = self.client.get(reverse("courses:back_course_create") + "?level=2A")
-        self.assertRedirects(resp, reverse("courses:back_course_list"))
-
-    def test_create_post_in_unassigned_class_creates_nothing(self):
-        self.client.post(
-            reverse("courses:back_course_create"),
-            self.course_post_data(level="2A"),
-        )
-        self.assertFalse(Course.objects.filter(code="NEW1").exists())
-
-    def test_create_in_current_class_sets_class_automatically(self):
-        self.client.post(
-            reverse("courses:back_course_create") + "?level=1A",
-            self.course_post_data(level="1A"),
-        )
-        course = Course.objects.get(code="NEW1")
-        self.assertEqual(course.level, "1A")
-        self.assertEqual(course.instructor, self.teacher)
-
-    def test_cannot_open_another_teachers_course(self):
-        resp = self.client.get(
-            reverse("courses:back_course_detail", args=[self.course_2a.pk])
-        )
-        self.assertEqual(resp.status_code, 404)
-
-    def test_course_in_class_no_longer_assigned_is_locked(self):
-        TeacherProgramAssignment.objects.create(teacher=self.teacher, program_code="3A")
-        TeacherProgramAssignment.objects.filter(
-            teacher=self.teacher, program_code="1A"
-        ).delete()
-        resp = self.client.get(
-            reverse("courses:back_course_detail", args=[self.course_1a.pk])
-        )
-        self.assertRedirects(resp, reverse("courses:back_course_list"))
-
-
-class AssignmentIsSourceOfTruthTests(BaseFixture):
-    def test_removing_all_classes_revokes_access(self):
-        """Sans affectation, l'enseignant ne retrouve pas ses classes via ses cours."""
-        TeacherProgramAssignment.objects.filter(teacher=self.teacher).delete()
-        self.assertEqual(teacher_assigned_program_codes(self.teacher), [])
-
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_course_list"))
-        self.assertEqual(resp.context["class_cards"], [])
-        resp = self.client.get(
-            reverse("courses:back_course_detail", args=[self.course_1a.pk])
-        )
-        self.assertRedirects(resp, reverse("courses:back_course_list"))
-
-    def test_admin_assign_programs_replaces_assignments(self):
-        self.client.force_login(self.admin)
-        self.client.post(
-            reverse("courses:admin_user_assign_programs", args=[self.teacher.pk]),
-            {"programs": ["2A", "3A"]},
-        )
-        self.assertEqual(
-            sorted(teacher_assigned_program_codes(self.teacher)), ["2A", "3A"]
-        )
-
-    def test_admin_cannot_give_teacher_a_course_outside_their_classes(self):
-        form = CourseForm(
-            data=self.course_post_data(level="2A", instructor=self.teacher.pk),
-            user=self.admin,
-            include_instructor=True,
-        )
-        self.assertFalse(form.is_valid())
-        self.assertIn("level", form.errors)
-
-    def test_admin_can_create_course_in_teachers_class(self):
-        form = CourseForm(
-            data=self.course_post_data(level="1A", instructor=self.teacher.pk),
-            user=self.admin,
-            include_instructor=True,
-        )
-        self.assertTrue(form.is_valid(), form.errors)
-
-    def test_admin_course_create_view_rejects_unassigned_class(self):
-        self.client.force_login(self.admin)
-        self.client.post(
-            reverse("courses:admin_course_create"),
-            self.course_post_data(level="2A", instructor=self.teacher.pk),
-        )
-        self.assertFalse(Course.objects.filter(code="NEW1").exists())
-
-
-class ResourceFollowsCourseClassTests(BaseFixture):
-    def resource_data(self, **overrides):
-        data = {
-            "title": "Slides",
-            "resource_type": Resource.ResourceType.LINK,
-            "description": "",
-            "url": "https://example.com/slides",
-            "target_level": "1A",
-            "order": 0,
-            "is_visible": "on",
-            "publish_mode": "visible",
-        }
-        data.update(overrides)
-        return data
-
-    def test_resource_targeting_another_class_is_rejected(self):
-        form = ResourceForm(
-            data=self.resource_data(target_level="2A"), course=self.course_1a
-        )
-        self.assertFalse(form.is_valid())
-        self.assertIn("target_level", form.errors)
-
-    def test_resource_in_course_class_is_accepted(self):
-        form = ResourceForm(data=self.resource_data(), course=self.course_1a)
-        self.assertTrue(form.is_valid(), form.errors)
-
-    def test_standalone_resource_checks_selected_course_class(self):
-        form = ResourceForm(
-            data=self.resource_data(target_level="2A", course=self.course_1a.pk),
-            include_course=True,
-            user=self.teacher,
-        )
-        self.assertFalse(form.is_valid())
-        self.assertIn("target_level", form.errors)
-
-    def test_resource_saved_with_mismatched_level_is_realigned(self):
-        res = Resource.objects.create(
-            course=self.course_1a,
-            title="r",
-            resource_type=Resource.ResourceType.LINK,
-            url="https://example.com",
-            target_level="2A",
-        )
-        self.assertEqual(res.target_level, "1A")
-
-    def test_changing_course_class_moves_its_resources(self):
-        res = Resource.objects.create(
-            course=self.course_1a,
-            title="r",
-            resource_type=Resource.ResourceType.LINK,
-            url="https://example.com",
-        )
-        self.course_1a.level = "2A"
-        self.course_1a.save()
-        res.refresh_from_db()
-        self.assertEqual(res.target_level, "2A")
-
-
-class RoleBoundaryTests(BaseFixture):
-    def test_student_is_kept_out_of_studio_and_console(self):
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:back_dashboard"))
-        self.assertRedirects(
-            resp, reverse("courses:student_dashboard"), fetch_redirect_response=False
-        )
-        resp = self.client.get(reverse("courses:admin_dashboard"))
-        self.assertRedirects(
-            resp, reverse("courses:student_dashboard"), fetch_redirect_response=False
-        )
-
-    def test_teacher_is_kept_out_of_console(self):
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:admin_users"))
-        self.assertRedirects(
-            resp, reverse("courses:back_dashboard"), fetch_redirect_response=False
-        )
-
-    def test_student_cannot_open_course_of_another_class(self):
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(
-            reverse("courses:front_detail", args=[self.course_2a.slug])
-        )
-        self.assertRedirects(
-            resp, reverse("courses:student_dashboard"), fetch_redirect_response=False
-        )
-
-    def test_anonymous_is_sent_to_login(self):
-        resp = self.client.get(reverse("courses:back_dashboard"))
-        self.assertEqual(resp.status_code, 302)
-        self.assertIn(reverse("login"), resp["Location"])
-
-
-# ─── Progression honnête & certificats ───────────────────────────────────
-from .models import (  # noqa: E402
-    Certificate,
-    Enrollment,
-    ExerciseSeries,
-    ExerciseSubmission,
+    LoginHistory,
+    Notification,
     Quiz,
     QuizAttempt,
+    RolePermission,
+    UserActivity,
+    UserProfile,
 )
-from .smart_features import maybe_issue_certificate, prerequisites_status  # noqa: E402
-from .models import ResourceView  # noqa: E402
-from .views import _module_progress  # noqa: E402
+from .permissions import has_perm
 
 
-class HonestProgressTests(BaseFixture):
-    """La progression ne reflète que l'activité réellement enregistrée."""
-
-    def setUp(self):
-        self.student = self.student_1a
-        Enrollment.objects.get_or_create(student=self.student, course=self.course_1a)
-        self.res = Resource.objects.create(
-            course=self.course_1a, title="Slides",
-            resource_type=Resource.ResourceType.LINK, url="https://example.com",
-        )
-
-    def open_resource(self):
-        ResourceView.objects.get_or_create(student=self.student, resource=self.res)
-
-    def quiz(self, **kw):
-        kw.setdefault("is_published", True)
-        return Quiz.objects.create(course=self.course_1a, title=kw.pop("title", "Q"), **kw)
-
-    def attempt(self, quiz, passed):
-        return QuizAttempt.objects.create(
-            quiz=quiz, student=self.student, score=80 if passed else 20, passed=passed
-        )
-
-    def test_module_without_any_content_is_not_measurable(self):
-        self.res.delete()
-        prog = _module_progress(self.student, self.course_1a)
-        self.assertFalse(prog["measurable"])
-        self.assertEqual(prog["percent"], 0)
-        self.assertNotEqual(prog["label"], "Terminé")
-
-    def test_opened_documents_count_but_are_not_an_assessment(self):
-        prog = _module_progress(self.student, self.course_1a)
-        self.assertTrue(prog["measurable"])
-        self.assertEqual((prog["percent"], prog["label"]), (0, "À commencer"))
-        self.open_resource()
-        prog = _module_progress(self.student, self.course_1a)
-        self.assertEqual((prog["percent"], prog["resources_opened"]), (100, 1))
-        self.assertFalse(prog["assessed"])
-
-    def test_no_activity_means_zero_progress(self):
-        self.quiz()
-        prog = _module_progress(self.student, self.course_1a)
-        self.assertTrue(prog["measurable"])
-        self.assertEqual(prog["percent"], 0)
-        self.assertEqual(prog["label"], "À commencer")
-
-    def test_progress_counts_passed_official_quizzes(self):
-        q1, q2 = self.quiz(title="Q1"), self.quiz(title="Q2")
-        self.attempt(q1, passed=True)
-        self.attempt(q2, passed=False)
-        prog = _module_progress(self.student, self.course_1a)
-        self.assertEqual(prog["percent"], 33)  # 1 élément sur 3 (document non ouvert)
-        self.assertEqual(prog["assessment_percent"], 50)
-        self.assertEqual(prog["label"], "En cours")
-
-    def test_practice_and_unpublished_quizzes_are_ignored(self):
-        official = self.quiz(title="Officiel")
-        self.quiz(title="Entraînement", is_practice=True)
-        self.quiz(title="Brouillon", is_published=False)
-        self.attempt(official, passed=True)
-        # même si l'appelant passe tous les quiz publiés, l'entraînement ne compte pas
-        prog = _module_progress(
-            self.student, self.course_1a, list(self.course_1a.quizzes.filter(is_published=True))
-        )
-        self.assertEqual(prog["assessment_percent"], 100)
-        self.assertEqual(prog["percent"], 50)  # le document n'est pas encore ouvert
-        self.assertEqual(prog["quiz_count"], 1)
-
-    def test_submitted_exercise_series_counts_returned_does_not(self):
-        ch = self.course_1a.chapters.create(title="Chapitre 1", order=1)
-        s1 = ExerciseSeries.objects.create(course=self.course_1a, chapter=ch, title="TP1", is_published=True)
-        s2 = ExerciseSeries.objects.create(course=self.course_1a, chapter=ch, title="TP2", is_published=True)
-        ExerciseSubmission.objects.create(
-            series=s1, student=self.student, status=ExerciseSubmission.Status.SUBMITTED
-        )
-        ExerciseSubmission.objects.create(
-            series=s2, student=self.student, status=ExerciseSubmission.Status.RETURNED
-        )
-        prog = _module_progress(self.student, self.course_1a)
-        self.assertEqual(prog["assessment_percent"], 50)
-        self.assertEqual(prog["series_done"], 1)
-
-    def test_not_enrolled_means_no_progress(self):
-        q = self.quiz()
-        Enrollment.objects.filter(student=self.student).delete()
-        self.attempt(q, passed=True)
-        self.assertEqual(_module_progress(self.student, self.course_1a)["percent"], 0)
-
-    def test_no_certificate_without_assessment(self):
-        self.open_resource()  # module à 100 % mais sans évaluation
-        self.assertIsNone(maybe_issue_certificate(self.student, self.course_1a))
-        self.client.force_login(self.student)
-        self.client.get(reverse("courses:student_certificates"))
-        self.assertFalse(Certificate.objects.filter(student=self.student).exists())
-
-    def test_certificate_after_all_assessments_completed(self):
-        q = self.quiz()
-        self.assertIsNone(maybe_issue_certificate(self.student, self.course_1a))
-        self.attempt(q, passed=True)
-        self.assertIsNone(maybe_issue_certificate(self.student, self.course_1a))  # document non ouvert
-        self.open_resource()
-        cert = maybe_issue_certificate(self.student, self.course_1a)
-        self.assertIsNotNone(cert)
-        self.assertEqual(cert.progress_percent, 100)
-
-    def test_student_pages_render_without_measurable_modules(self):
-        self.client.force_login(self.student)
-        for name in ("student_dashboard", "student_charts", "front_catalog"):
-            self.assertEqual(self.client.get(reverse(f"courses:{name}")).status_code, 200, name)
-        resp = self.client.get(reverse("courses:front_detail", args=[self.course_1a.slug]))
-        self.assertEqual(resp.status_code, 200)
-
-    def test_unmeasurable_prerequisite_is_satisfied_by_enrollment(self):
-        course_2 = Course.objects.create(
-            title="Suite", code="SUI1", description="d", category=self.depts["tronc-commun"],
-            instructor=self.teacher, level="1A", status=Course.Status.PUBLISHED,
-        )
-        course_2.required_courses.add(self.course_1a)
-        self.assertTrue(prerequisites_status(self.student, course_2)["ok"])
-        self.quiz()  # le prérequis devient mesurable et n'est pas encore réussi
-        self.assertFalse(prerequisites_status(self.student, course_2)["ok"])
-
-
-# ─── Phase 3 : coquille, contexte académique, composants ─────────────────
-from django.template.loader import render_to_string  # noqa: E402
-
-from .models import Notification, infer_notification_kind  # noqa: E402
-
-
-class ShellContextTests(BaseFixture):
-    def test_teacher_course_page_is_situated_in_its_class(self):
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_course_detail", args=[self.course_1a.pk]))
-        self.assertEqual(resp.context["us_space"], "teacher")
-        labels = [c["label"] for c in resp.context["us_trail"]]
-        self.assertEqual(labels, ["Modules", "1A"])
-        self.assertEqual(resp.context["us_current"], self.course_1a.title)
-        active = [it["label"] for s in resp.context["us_nav"] for it in s["items"] if it["active"]]
-        self.assertEqual(active, ["Modules"])
-        self.assertEqual(resp.context["us_quick_action"]["label"], "Créer un module en 1A")
-        self.assertContains(resp, 'class="us-context"')
-
-    def test_teacher_section_inside_course(self):
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_course_builder", args=[self.course_1a.pk]))
-        self.assertEqual([c["label"] for c in resp.context["us_trail"]], ["Modules", "1A", self.course_1a.title])
-        self.assertEqual(resp.context["us_current"], "Éditeur")
-
-    def test_quick_action_without_class_points_to_my_classes(self):
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_dashboard"))
-        self.assertEqual(resp.context["us_quick_action"]["url"], reverse("courses:back_course_list"))
-
-    def test_student_module_page_context(self):
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:front_detail", args=[self.course_1a.slug]))
-        self.assertEqual(resp.context["us_space"], "student")
-        self.assertEqual([c["label"] for c in resp.context["us_trail"]], ["Mes modules"])
-        active = [it["label"] for s in resp.context["us_nav"] for it in s["items"] if it["active"]]
-        self.assertEqual(active, ["Mes modules"])
-
-    def test_student_nav_has_no_teacher_entries(self):
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:student_dashboard"))
-        urls = [it["url"] for s in resp.context["us_nav"] for it in s["items"]]
-        self.assertFalse(any(u.startswith("/back/") or u.startswith("/console/") for u in urls))
-        self.assertIsNone(resp.context["us_quick_action"])
-
-    def test_admin_user_page_context_and_unread_badge(self):
-        Notification.objects.create(recipient=self.admin, title="Info", message="m")
-        self.client.force_login(self.admin)
-        resp = self.client.get(reverse("courses:admin_user_detail", args=[self.teacher.pk]))
-        self.assertEqual(resp.context["us_space"], "admin")
-        self.assertEqual([c["label"] for c in resp.context["us_trail"]], ["Utilisateurs"])
-        resp = self.client.get(reverse("courses:back_dashboard"))  # admin dans le Studio
-        badges = [it["badge"] for s in resp.context["us_nav"] for it in s["items"] if it["badge"]]
-        self.assertEqual(badges, [1])
-
-
-class ComponentRenderTests(BaseFixture):
-    def test_components_render_with_real_objects(self):
-        res = Resource.objects.create(
-            course=self.course_1a, title="Slides", resource_type=Resource.ResourceType.PDF,
-            url="https://example.com",
-        )
-        note = Notification.objects.create(recipient=self.student_1a, title="Nouveau quiz — ALG1", message="m")
-        html = render_to_string("partials/components/book.html", {"course": self.course_1a, "href": "/x/"})
-        self.assertIn("ALG1", html)
-        self.assertIn('data-family="grid"', html)
-        html = render_to_string("partials/components/folder.html", {
-            "card": {"code": "1A", "label": "1A", "course_count": 2, "student_count": 3,
-                     "chapter_count": 4, "readiness": 60, "spines": [0, 1]}, "href": "/y/"})
-        self.assertIn("60 % prêt", html)
-        html = render_to_string("partials/components/note.html", {"n": note})
-        self.assertIn('data-kind="quiz"', html)
-        html = render_to_string("partials/components/resource_doc.html", {"r": res, "href": "/z/"})
-        self.assertIn("Lire", html)
-        html = render_to_string("partials/components/empty_state.html", {"title": "Vide", "icon": "books"})
-        self.assertIn("Vide", html)
-        self.assertNotIn("us-btn", html)  # pas d'action fournie → pas de bouton
-
-
-class NotificationKindTests(BaseFixture):
-    def test_kind_is_inferred_from_title_prefix(self):
-        cases = {
-            "Nouveau quiz — INF101": "quiz",
-            "Résultat quiz — CC": "result",
-            "Certificat — INF101": "milestone",
-            "Nouvelle ressource — INF101": "resource",
-            "Nouveau module — INF101": "module",
-            "Bienvenue en 1A": "announcement",
-            "Autre chose": "info",
-        }
-        for title, kind in cases.items():
-            self.assertEqual(infer_notification_kind(title), kind, title)
-        n = Notification.objects.create(recipient=self.student_1a, title="Quiz publié — X", message="m")
-        self.assertEqual(n.kind, "quiz")
-
-    def test_admin_broadcast_is_an_announcement(self):
-        self.client.force_login(self.admin)
-        self.client.post(reverse("courses:admin_notifications"),
-                         {"title": "Fermeture", "message": "Campus fermé lundi", "audience": "students"})
-        kinds = set(Notification.objects.filter(title="Fermeture").values_list("kind", flat=True))
-        self.assertEqual(kinds, {"announcement"})
-
-
-# ─── Phase 4a : Digital Student Desk ─────────────────────────────────────
-from datetime import timedelta  # noqa: E402
-
-from django.utils import timezone  # noqa: E402
-
-from . import student_desk as desk  # noqa: E402
-
-
-class StudentDeskTests(BaseFixture):
-    def setUp(self):
-        self.s = self.student_1a
-        Enrollment.objects.get_or_create(student=self.s, course=self.course_1a)
-
-    def quiz(self, title, days, **kw):
-        return Quiz.objects.create(
-            course=self.course_1a, title=title, is_published=True,
-            due_date=timezone.now() + timedelta(days=days), **kw,
-        )
-
-    def test_upcoming_work_lists_only_unfinished_real_deadlines(self):
-        soon = self.quiz("Bientôt", 2)
-        done = self.quiz("Déjà réussi", 3)
-        self.quiz("Entraînement", 1, is_practice=True)
-        self.quiz("Passé", -1)
-        QuizAttempt.objects.create(quiz=done, student=self.s, score=90, passed=True)
-        work = desk.upcoming_work(self.s, [self.course_1a])
-        self.assertEqual([w["title"] for w in work], [soon.title])
-        self.assertEqual(work[0]["urgency"], "week")
-
-    def test_subtitle_follows_priorities(self):
-        self.assertIn("Rien d’urgent", desk.day_subtitle([], 0, 0)["rest"])
-        self.assertIn("note", desk.day_subtitle([], 2, 0)["lead"])
-        self.quiz("Demain", 0.5)
-        work = desk.upcoming_work(self.s, [self.course_1a])
-        sub = desk.day_subtitle(work, 5, 0)
-        self.assertIn("Demain", sub["lead"])  # l'échéance passe avant les notes
-
-    def test_curriculum_path_marks_current_class(self):
-        path = desk.curriculum_path("4A-FINTECH")
-        states = {s["title"]: s["state"] for s in path["steps"]}
-        self.assertEqual(states["4A-FINTECH"], "here")
-        self.assertEqual(states["5A-FINTECH"], "next")
-        self.assertEqual(states["1A"], "past")
-        self.assertIsNone(desk.curriculum_path(""))
-
-    def test_dashboard_renders_with_and_without_data(self):
-        self.client.force_login(self.s)
-        resp = self.client.get(reverse("courses:student_dashboard"))
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Rien à rendre")  # état vide honnête
-        self.quiz("CC1", 4)
-        resp = self.client.get(reverse("courses:student_dashboard"))
-        self.assertEqual(resp.context["focus"]["title"], "CC1")
-        self.assertContains(resp, "CC1")
-
-    def test_resources_live_in_modules_not_a_separate_page(self):
-        self.client.force_login(self.s)
-        resp = self.client.get(reverse("courses:student_resources"))
-        self.assertRedirects(resp, reverse("courses:front_catalog"))
-        resp = self.client.get(reverse("courses:student_dashboard"))
-        self.assertNotContains(resp, reverse("courses:student_resources"))
-
-    def test_notes_filter_by_kind_and_open_marks_read(self):
-        n = Notification.objects.create(recipient=self.s, title="Nouveau quiz — ALG1", message="m", link="/etudiant/")
-        Notification.objects.create(recipient=self.s, title="Bienvenue en 1A", message="m")
-        self.client.force_login(self.s)
-        resp = self.client.get(reverse("courses:front_notifications") + "?kind=quiz")
-        self.assertEqual([x.pk for x in resp.context["unread_list"]], [n.pk])
-        self.client.post(reverse("courses:front_notification_read", args=[n.pk]))
-        n.refresh_from_db()
-        self.assertTrue(n.is_read)
-
-
-
-class ResourceOpenTests(BaseFixture):
-    def setUp(self):
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.res = Resource.objects.create(
-            course=self.course_1a, title="Doc", resource_type="link", url="https://example.com/doc"
-        )
-
-    def test_open_records_view_and_redirects(self):
-        self.client.force_login(self.student_1a)
-        url = reverse("courses:student_resource_open", args=[self.res.pk])
-        resp = self.client.get(url)
-        self.assertEqual(resp.status_code, 302)
-        self.assertEqual(resp["Location"], "https://example.com/doc")
-        self.client.get(url)
-        view = ResourceView.objects.get(student=self.student_1a, resource=self.res)
-        self.assertEqual(view.open_count, 2)
-
-    def test_other_class_or_hidden_resource_is_refused(self):
-        other = Resource.objects.create(course=self.course_2a, title="2A", resource_type="link", url="https://e.com")
-        hidden = Resource.objects.create(course=self.course_1a, title="H", resource_type="link",
-                                         url="https://e.com/h", is_visible=False)
-        self.client.force_login(self.student_1a)
-        for r in (other, hidden):
-            resp = self.client.get(reverse("courses:student_resource_open", args=[r.pk]))
-            self.assertEqual(resp.status_code, 404)
-        self.assertFalse(ResourceView.objects.exists())
-
-
-# ─── Phase 4b : livre du module, quiz, progression ──────────────────────
-class ModuleBookTests(BaseFixture):
-    def setUp(self):
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
-        self.doc = Resource.objects.create(course=self.course_1a, chapter=self.ch, title="Cours",
-                                           resource_type="link", url="https://example.com/c")
-        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.ch, title="QCM", is_published=True)
-
-    def test_next_item_follows_pedagogical_order(self):
-        self.client.force_login(self.student_1a)
-        url = reverse("courses:front_detail", args=[self.course_1a.slug])
-        book = self.client.get(url).context["book"]
-        self.assertEqual(book["next_item"]["label"], "Cours")  # lire avant d'être évalué
-        self.assertEqual(book["next_item"]["url"], reverse("courses:student_resource_open", args=[self.doc.pk]))
-        self.assertEqual(book["chapters"][0]["state"], "current")
-        self.client.get(reverse("courses:student_resource_open", args=[self.doc.pk]))
-        book = self.client.get(url).context["book"]
-        self.assertEqual(book["next_item"]["label"], "QCM")
-        self.assertEqual(book["chapters"][0]["done"], 1)
-
-    def test_teacher_preview_uses_same_book_without_tracking(self):
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_course_preview", args=[self.course_1a.pk]))
-        self.assertTemplateUsed(resp, "courses/student/module.html")
-        self.assertIsNone(resp.context["book"]["next_item"])
-        self.assertNotContains(resp, "/ouvrir/")
-
-    def test_quiz_result_reports_module_progress(self):
-        attempt = QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=100, passed=True)
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:front_quiz_result", args=[self.quiz.pk, attempt.pk]))
-        self.assertEqual(resp.context["progress"]["percent"], 50)  # quiz fait, document non ouvert
-
-    def test_progression_page_lists_modules(self):
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:student_charts"))
-        self.assertEqual([r["course"].code for r in resp.context["rows"]], ["ALG1"])
-        self.assertEqual(resp.context["docs"], (0, 1))
-
-
-# ─── Phase 5a : Academic Studio ──────────────────────────────────────────
-from . import teacher_studio as studio  # noqa: E402
-
-
-class StudioTests(BaseFixture):
-    def setUp(self):
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
-
-    def test_dashboard_lists_submissions_to_grade_first(self):
-        s = ExerciseSeries.objects.create(course=self.course_1a, chapter=self.ch, title="TP", is_published=True)
-        ExerciseSubmission.objects.create(series=s, student=self.student_1a,
-                                          status=ExerciseSubmission.Status.SUBMITTED, submitted_at=timezone.now())
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_dashboard"))
-        self.assertEqual(resp.context["to_grade_count"], 1)
-        self.assertIn("rendu", resp.context["subtitle"]["lead"])
-        self.assertContains(resp, "Corriger")
-
-    def test_attention_flags_empty_quiz_and_published_empty_module(self):
-        Quiz.objects.create(course=self.course_1a, title="Vide", is_published=True)
-        kinds = {a["kind"] for a in studio.attention(self.teacher)}
-        self.assertIn("quiz", kinds)
-        Course.objects.create(title="Vide", code="VID1", description="d", category=self.depts["tronc-commun"],
-                              instructor=self.teacher, level="1A", status=Course.Status.PUBLISHED)
-        self.assertIn("empty", {a["kind"] for a in studio.attention(self.teacher)})
-
-    def test_deadline_participation_is_real(self):
-        q = Quiz.objects.create(course=self.course_1a, title="CC", is_published=True,
-                                due_date=timezone.now() + timedelta(days=2))
-        d = studio.upcoming_deadlines(self.teacher)[0]
-        self.assertEqual((d["done"], d["enrolled"]), (0, 1))
-        QuizAttempt.objects.create(quiz=q, student=self.student_1a, score=50, passed=False)
-        d = studio.upcoming_deadlines(self.teacher)[0]
-        self.assertEqual(d["done"], 1)
-
-    def test_class_folders_only_assigned_classes(self):
-        codes = [c["code"] for c in studio.class_cards(self.teacher)]
-        self.assertEqual(codes, ["1A"])
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_course_list") + "?level=1A")
-        self.assertContains(resp, 'class="st-book"')
-        self.assertContains(resp, "data-toggle-visibility")
-
-    def test_students_grouped_by_class_with_progress(self):
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_students") + "?vue=tableau")
-        cl = resp.context["classes"][0]
-        self.assertEqual(cl["code"], "1A")
-        self.assertEqual([r["student"].username for r in cl["rows"]], ["student_1a"])
-
-
-# ─── Phase 5b : page module enseignant, bibliothèque, Centre de quiz ────
-class StudioPagesTests(BaseFixture):
-    def setUp(self):
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
-        self.doc = Resource.objects.create(course=self.course_1a, chapter=self.ch, title="Cours",
-                                           resource_type="link", url="https://example.com/c")
-        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.ch, title="QCM", is_published=True)
-        self.client.force_login(self.teacher)
-
-    def test_module_page_follows_the_class(self):
-        ResourceView.objects.create(student=self.student_1a, resource=self.doc)
-        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=90, passed=True)
-        resp = self.client.get(reverse("courses:back_course_detail", args=[self.course_1a.pk]))
-        items = {it["label"]: it["stat"]["label"] for b in resp.context["follow"]["chapters"] for it in b["items"]}
-        self.assertEqual(items["Cours"], "1/1 l’ont ouvert")
-        self.assertTrue(items["QCM"].startswith("1/1 réussi"))
-        self.assertContains(resp, 'id="chapitres"')
-
-    def test_library_grouped_class_then_module(self):
-        resp = self.client.get(reverse("courses:back_resource_library"))
-        g = resp.context["groups"]
-        self.assertEqual(g[0]["code"], "1A")
-        self.assertEqual([r.title for r in g[0]["courses"][0]["resources"]], ["Cours"])
-
-    def test_quiz_center_hides_student_practice_quizzes(self):
-        Quiz.objects.create(course=self.course_1a, title="Entraînement élève", is_published=True,
-                            is_practice=True, created_by=self.student_1a)
-        resp = self.client.get(reverse("courses:back_quizzes"))
-        titles = [x.title for cl in resp.context["groups"] for c in cl["courses"] for x in c["quizzes"]]
-        self.assertEqual(titles, ["QCM"])
-
-
-class ControlCenterTests(BaseFixture):
-    """Phase 6 : salles de classe, vestiaire des enseignants, affectations par classe."""
-
-    def setUp(self):
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
-        self.doc = Resource.objects.create(course=self.course_1a, chapter=self.ch, title="Cours",
-                                           resource_type="link", url="https://example.com/c")
-        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.ch, title="QCM", is_published=True)
-
-    def test_admin_only(self):
-        self.client.force_login(self.teacher)
-        for name, args in [("admin_classes", []), ("admin_class_detail", ["1A"]), ("admin_teachers", [])]:
-            resp = self.client.get(reverse(f"courses:{name}", args=args))
-            self.assertNotEqual(resp.status_code, 200, name)
-
-    def test_classes_overview_counts_real_students(self):
-        self.client.force_login(self.admin)
-        resp = self.client.get(reverse("courses:admin_classes"))
-        self.assertEqual(resp.status_code, 200)
-        classes = {c["code"]: c for d in resp.context["departments"] for c in d["classes"]}
-        self.assertEqual(classes["1A"]["student_count"], 1)
-        self.assertEqual([t.pk for t in classes["1A"]["teachers"]], [self.teacher.pk])
-        self.assertIn("Aucun enseignant affecté", classes["3IA"]["warnings"])
-
-    def test_classroom_desk_and_student_card(self):
-        ResourceView.objects.create(student=self.student_1a, resource=self.doc)
-        self.client.force_login(self.admin)
-        resp = self.client.get(reverse("courses:admin_class_detail", args=["1A"]))
-        self.assertEqual(resp.status_code, 200)
-        room = resp.context["room"]
-        self.assertEqual([s["pk"] for s in room["students"]], [self.student_1a.pk])
-        card = room["students"][0]
-        self.assertEqual(card["average"], 50)  # 1 document ouvert sur 2 éléments publiés
-        self.assertEqual(card["state"], "active")
-        self.assertEqual(card["last_activity"]["what"], "a ouvert un document")
-        self.assertContains(resp, f'data-card="st-{self.student_1a.pk}"')
-        self.assertContains(resp, f'id="card-st-{self.student_1a.pk}"')
-        self.assertContains(resp, f'id="card-te-{self.teacher.pk}"')
-
-    def test_unknown_class_redirects(self):
-        self.client.force_login(self.admin)
-        resp = self.client.get(reverse("courses:admin_class_detail", args=["ZZZ"]))
-        self.assertRedirects(resp, reverse("courses:admin_classes"))
-
-    def test_assign_teachers_to_class(self):
-        self.client.force_login(self.admin)
-        url = reverse("courses:admin_class_assign", args=["1A"])
-        resp = self.client.post(url, {"teachers": [str(self.other_teacher.pk), str(self.student_1a.pk)]})
-        self.assertRedirects(resp, reverse("courses:admin_class_detail", args=["1A"]))
-        holders = set(TeacherProgramAssignment.objects.filter(program_code="1A").values_list("teacher", flat=True))
-        # L'étudiant est ignoré ; l'ancien enseignant est retiré, avec un avertissement (il garde ALG1)
-        self.assertEqual(holders, {self.other_teacher.pk})
-        msgs = [str(m) for m in resp.wsgi_request._messages]
-        self.assertTrue(any("garde des modules" in m for m in msgs))
-        self.assertEqual(self.client.get(url).status_code, 405)
-
-    def test_locker_room_teacher_card(self):
-        Enrollment.objects.get_or_create(student=self.student_2a, course=self.course_2a)
-        self.client.force_login(self.admin)
-        resp = self.client.get(reverse("courses:admin_teachers"))
-        self.assertEqual(resp.status_code, 200)
-        coats = {c["pk"]: c for c in resp.context["coats"]}
-        t = coats[self.teacher.pk]
-        self.assertEqual([c["code"] for c in t["classes"]], ["1A"])
-        self.assertEqual(t["students_reached"], 1)
-        self.assertEqual(t["quiz_count"], 1)
-        self.assertEqual(t["departments"], ["tronc-commun"])
-        self.assertContains(resp, 'class="cc-coat"')
-
-    def test_teacher_classroom_view_is_scoped(self):
-        Enrollment.objects.get_or_create(student=self.student_2a, course=self.course_2a)
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_students") + "?vue=salle")
-        self.assertEqual(resp.status_code, 200)
-        rooms = resp.context["rooms"]
-        self.assertEqual([r["code"] for r in rooms], ["1A"])
-        self.assertEqual([s["pk"] for s in rooms[0]["students"]], [self.student_1a.pk])
-        self.assertEqual(rooms[0]["students"][0]["email"], "")  # pas de coordonnées privées côté Studio
-        self.assertNotContains(resp, self.student_2a.username)
-
-
-class ControlRoomTests(BaseFixture):
-    """Phase 6b : vue d'ensemble admin, listes Modules et Utilisateurs."""
-
-    def setUp(self):
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.doc = Resource.objects.create(course=self.course_1a, title="Cours",
-                                           resource_type="link", url="https://example.com/c")
-        self.client.force_login(self.admin)
-
-    def test_window_lit_only_with_real_activity(self):
-        resp = self.client.get(reverse("courses:admin_dashboard"))
-        classes = {c["code"]: c for d in resp.context["departments"] for c in d["classes"]}
-        self.assertEqual(classes["1A"]["window"], "dim")
-        self.assertEqual(classes["3IA"]["window"], "empty")
-        self.assertEqual(resp.context["pulse"]["total"], 0)
-        ResourceView.objects.create(student=self.student_1a, resource=self.doc)
-        resp = self.client.get(reverse("courses:admin_dashboard"))
-        classes = {c["code"]: c for d in resp.context["departments"] for c in d["classes"]}
-        self.assertEqual(classes["1A"]["window"], "lit")
-        self.assertEqual(resp.context["kpi"]["students_active"], 1)
-        self.assertEqual(resp.context["pulse"]["days"][-1]["docs"], 1)
-
-    def test_attention_lists_classes_without_teacher(self):
-        resp = self.client.get(reverse("courses:admin_dashboard"))
-        titles = [a["title"] for a in resp.context["attention_items"]]
-        self.assertTrue(any("sans enseignant affecté" in t for t in titles))
-
-    def test_courses_grouped_and_filtered(self):
-        resp = self.client.get(reverse("courses:admin_courses") + "?classe=2A")
-        codes = [c.code for d in resp.context["groups"] for cl in d["classes"] for c in cl["courses"]]
-        self.assertEqual(codes, ["BD2"])
-        TeacherProgramAssignment.objects.filter(teacher=self.teacher).delete()
-        resp = self.client.get(reverse("courses:admin_courses"))
-        alg = [c for d in resp.context["groups"] for cl in d["classes"] for c in cl["courses"] if c.code == "ALG1"][0]
-        self.assertTrue(alg.off_assignment)
-
-    def test_status_change_keeps_filters(self):
-        nxt = reverse("courses:admin_courses") + "?classe=1A"
-        resp = self.client.post(reverse("courses:admin_course_status", args=[self.course_1a.pk]),
-                                {"status": "draft", "next": nxt})
-        self.assertRedirects(resp, nxt)
-        resp = self.client.post(reverse("courses:admin_course_status", args=[self.course_1a.pk]),
-                                {"status": "published", "next": "https://evil.example/"})
-        self.assertRedirects(resp, reverse("courses:admin_courses"))
-
-    def test_users_inactive_filter(self):
-        self.student_2a.is_active = False
-        self.student_2a.save()
-        resp = self.client.get(reverse("courses:admin_users") + "?statut=inactif")
-        self.assertEqual([u.username for u in resp.context["users"]], ["student_2a"])
-        self.assertEqual(resp.context["inactive_count"], 1)
-
-
-class StudentRecordTests(BaseFixture):
-    """Résultats (relevé de notes) et certificats : données réelles uniquement."""
-
-    def setUp(self):
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
-        self.doc = Resource.objects.create(course=self.course_1a, chapter=self.ch, title="Cours",
-                                           resource_type="link", url="https://example.com/c")
-        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.ch, title="QCM",
-                                        is_published=True, passing_score=60)
-        self.series = ExerciseSeries.objects.create(course=self.course_1a, chapter=self.ch, title="TP1",
-                                                    is_published=True, max_score=20)
-        self.client.force_login(self.student_1a)
-
-    def _record(self):
-        resp = self.client.get(reverse("courses:student_results"))
-        self.assertEqual(resp.status_code, 200)
-        return resp
-
-    def test_empty_states_are_honest(self):
-        resp = self._record()
-        m = resp.context["modules"][0]
-        self.assertEqual(m["quizzes"][0]["state"], "todo")
-        self.assertEqual(m["series"][0]["state"], "todo")
-        self.assertIsNone(resp.context["summary"]["best_avg"])
-        self.assertEqual(resp.context["history"], [])
-
-    def test_attempt_trail_and_grade(self):
-        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=40, passed=False)
-        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=80, passed=True)
-        ExerciseSubmission.objects.create(series=self.series, student=self.student_1a,
-                                          status=ExerciseSubmission.Status.GRADED, score=15,
-                                          teacher_feedback="Bien", submitted_at=timezone.now(),
-                                          graded_at=timezone.now())
-        resp = self._record()
-        q = resp.context["modules"][0]["quizzes"][0]
-        self.assertEqual((q["state"], q["best"], q["count"]), ("passed", 80, 2))
-        self.assertEqual([t["score"] for t in q["trail"]], [40, 80])
-        s = resp.context["modules"][0]["series"][0]
-        self.assertEqual((s["state"], s["percent"]), ("graded", 75))
-        self.assertEqual(resp.context["summary"]["series_avg"], 75)
-        self.assertEqual(len(resp.context["history"]), 3)
-        self.assertContains(resp, "Bien")
-
-    def test_practice_quiz_kept_out_of_official_record(self):
-        p = Quiz.objects.create(course=self.course_1a, title="Entraînement", is_published=True,
-                                is_practice=True, created_by=self.student_1a)
-        QuizAttempt.objects.create(quiz=p, student=self.student_1a, score=100, passed=True)
-        resp = self._record()
-        m = resp.context["modules"][0]
-        self.assertEqual([q["obj"].pk for q in m["practice"]], [p.pk])
-        self.assertEqual(resp.context["summary"]["quiz_passed"], 0)
-
-    def test_certificate_path_lists_what_is_missing(self):
-        resp = self.client.get(reverse("courses:student_certificates"))
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(list(resp.context["certificates"]), [])
-        path = resp.context["paths"][0]
-        self.assertEqual(path["missing"], ["1 quiz à réussir", "1 série à rendre", "1 document à ouvrir"])
-
-    def test_certificate_issued_only_when_complete(self):
-        ResourceView.objects.create(student=self.student_1a, resource=self.doc)
-        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=90, passed=True)
-        ExerciseSubmission.objects.create(series=self.series, student=self.student_1a,
-                                          status=ExerciseSubmission.Status.SUBMITTED, submitted_at=timezone.now())
-        resp = self.client.get(reverse("courses:student_certificates"))
-        certs = list(resp.context["certificates"])
-        self.assertEqual(len(certs), 1)
-        self.assertEqual(resp.context["paths"], [])
-        detail = self.client.get(reverse("courses:student_certificate_detail", args=[certs[0].pk]))
-        self.assertContains(detail, certs[0].code)
-        self.client.force_login(self.student_2a)
-        other = self.client.get(reverse("courses:student_certificate_detail", args=[certs[0].pk]))
-        self.assertEqual(other.status_code, 404)
-
-
-class StudioEditingPagesTests(BaseFixture):
-    """Pile de copies, bureau de correction, lecture d'un quiz, constructeur."""
-
-    def setUp(self):
-        from .models import Choice, Question
-
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.other = make_user("student_1b", UserProfile.Role.STUDENT, "1A")
-        Enrollment.objects.get_or_create(student=self.other, course=self.course_1a)
-        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
-        self.series = ExerciseSeries.objects.create(course=self.course_1a, chapter=self.ch, title="TP1",
-                                                    is_published=True, max_score=20,
-                                                    due_date=timezone.now() - timedelta(days=3))
-        now = timezone.now()
-        self.sub1 = ExerciseSubmission.objects.create(series=self.series, student=self.student_1a,
-                                                      status=ExerciseSubmission.Status.SUBMITTED,
-                                                      submitted_at=now - timedelta(days=1))
-        self.sub2 = ExerciseSubmission.objects.create(series=self.series, student=self.other,
-                                                      status=ExerciseSubmission.Status.SUBMITTED,
-                                                      submitted_at=now - timedelta(days=5))
-        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.ch, title="QCM", is_published=True)
-        self.q1 = Question.objects.create(quiz=self.quiz, text="2+2 ?", points=1)
-        self.good = Choice.objects.create(question=self.q1, text="4", is_correct=True)
-        self.bad = Choice.objects.create(question=self.q1, text="5", is_correct=False)
-        self.client.force_login(self.teacher)
-
-    def test_series_pile_and_late_flag(self):
-        resp = self.client.get(reverse("courses:back_series_detail", args=[self.series.pk]))
-        self.assertEqual(resp.status_code, 200)
-        st = resp.context["stats"]
-        self.assertEqual((st["enrolled"], st["handed"], st["to_grade"]), (2, 2, 2))
-        self.assertEqual(resp.context["first_to_grade"].pk, self.sub2.pk)  # le plus ancien rendu d'abord
-        self.assertTrue(resp.context["submissions"][1].late_label.startswith("en retard"))
-        self.assertEqual(resp.context["submissions"][0].late_label, "")
-
-    def test_grade_then_next_copy(self):
-        url = reverse("courses:back_submission_grade", args=[self.sub2.pk])
-        resp = self.client.get(url)
-        self.assertTrue(resp.context["has_next"])
-        resp = self.client.post(url, {"score": "14,5", "teacher_feedback": "Bien", "action": "grade", "then": "next"})
-        self.assertRedirects(resp, reverse("courses:back_submission_grade", args=[self.sub1.pk]))
-        self.sub2.refresh_from_db()
-        self.assertEqual((self.sub2.status, self.sub2.score), ("graded", 14.5))
-        resp = self.client.post(reverse("courses:back_submission_grade", args=[self.sub1.pk]),
-                                {"score": "25", "action": "grade"})
-        self.sub1.refresh_from_db()
-        self.assertEqual(self.sub1.status, "submitted")  # note hors barème refusée
-
-    def test_other_teacher_cannot_grade(self):
-        self.client.force_login(self.other_teacher)
-        resp = self.client.get(reverse("courses:back_submission_grade", args=[self.sub1.pk]))
-        self.assertEqual(resp.status_code, 404)
-
-    def test_quiz_question_reading(self):
-        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=100, passed=True,
-                                   answers={str(self.q1.pk): str(self.good.pk)})
-        QuizAttempt.objects.create(quiz=self.quiz, student=self.other, score=0, passed=False,
-                                   answers={str(self.q1.pk): str(self.bad.pk)})
-        resp = self.client.get(reverse("courses:back_quiz_detail", args=[self.quiz.pk]))
-        ins = resp.context["insights"]
-        q = ins["questions"][0]
-        self.assertEqual(q["rate"], 50)
-        self.assertEqual([c["n"] for c in q["choices"]], [1, 1])
-        self.assertEqual(ins["passed_students"], 1)
-        self.assertEqual(ins["missing"], [])
-
-    def test_builder_renders_sprite_icons(self):
-        resp = self.client.get(reverse("courses:back_course_builder", args=[self.course_1a.pk]))
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, 'data-type="quiz"')
-        self.assertNotContains(resp, "🧠")
-
-
-class StudentTeachersTests(BaseFixture):
-    """Vestiaire côté étudiant : ses enseignants seulement, fiche publique."""
-
-    def setUp(self):
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.teacher.first_name, self.teacher.last_name = "Amel", "Trabelsi"
-        self.teacher.email = "amel.trabelsi@esprit.tn"
-        self.teacher.save()
-        self.teacher.profile.phone = "+216 99 000 000"
-        self.teacher.profile.save()
-        # Enseignant affecté à 1A, sans module publié pour la classe
-        self.helper = make_user("teacher_h", UserProfile.Role.TEACHER)
-        TeacherProgramAssignment.objects.create(teacher=self.helper, program_code="1A")
-        # Module en brouillon : son enseignant ne doit pas apparaître
-        self.ghost = make_user("teacher_g", UserProfile.Role.TEACHER)
-        Course.objects.create(title="Brouillon", code="DRF1", description="d", category=self.depts["tronc-commun"],
-                              instructor=self.ghost, level="1A", status=Course.Status.DRAFT)
-
-    def test_lists_only_the_students_teachers(self):
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:student_teachers"))
-        self.assertEqual(resp.status_code, 200)
-        pks = [c["pk"] for c in resp.context["coats"]]
-        self.assertIn(self.teacher.pk, pks)
-        self.assertIn(self.helper.pk, pks)
-        self.assertNotIn(self.other_teacher.pk, pks)   # enseigne en 2A seulement
-        self.assertNotIn(self.ghost.pk, pks)           # module non publié
-        self.assertEqual(pks[0], self.teacher.pk)      # enseignants avec modules d'abord
-
-    def test_public_card_content(self):
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:student_teachers"))
-        coat = next(c for c in resp.context["coats"] if c["pk"] == self.teacher.pk)
-        self.assertEqual(coat["status"], "Enseignant")
-        self.assertTrue(coat["in_my_class"])
-        self.assertEqual([m["course"].code for m in coat["modules"]], ["ALG1"])
-        self.assertTrue(coat["modules"][0]["enrolled"])
-        self.assertContains(resp, f'data-card="prof-{self.teacher.pk}"')
-        self.assertContains(resp, f'id="card-prof-{self.teacher.pk}"')
-        self.assertContains(resp, "Amel")
-        self.assertContains(resp, "Trabelsi")
-        self.assertContains(resp, "mailto:amel.trabelsi@esprit.tn")
-        self.assertNotContains(resp, "+216 99 000 000")  # le téléphone reste privé
-        helper = next(c for c in resp.context["coats"] if c["pk"] == self.helper.pk)
-        self.assertEqual(helper["modules"], [])
-
-    def test_students_only_and_nav_entry(self):
-        self.client.force_login(self.teacher)
-        self.assertNotEqual(self.client.get(reverse("courses:student_teachers")).status_code, 200)
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:student_dashboard"))
-        self.assertContains(resp, reverse("courses:student_teachers"))
-
-    def test_empty_state_without_teachers(self):
-        lone = make_user("student_5gc", UserProfile.Role.STUDENT, "5GC")
-        self.client.force_login(lone)
-        resp = self.client.get(reverse("courses:student_teachers"))
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.context["coats"], [])
-        self.assertContains(resp, "Aucun enseignant pour l’instant")
-
-
-# ─── Ressources dans la page module · ressources au formulaire · post-it · étagère ───
-import shutil  # noqa: E402
-import tempfile  # noqa: E402
-
-from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
-from django.test import override_settings  # noqa: E402
-
-from .models import Notification  # noqa: E402
-from .module_book import resource_viewer  # noqa: E402
-
-
-_TMP_MEDIA = tempfile.mkdtemp(prefix="unisphere-test-media-")
-
-
-@override_settings(MEDIA_ROOT=_TMP_MEDIA)
-class InlineResourcesTests(BaseFixture):
+class UserManagementFeaturesTests(TestCase):
     @classmethod
-    def tearDownClass(cls):
-        super().tearDownClass()
-        shutil.rmtree(_TMP_MEDIA, ignore_errors=True)
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        User = get_user_model()
+        cls.admin = User.objects.get(username="admin")
+        cls.teacher = User.objects.get(username="enseignant")
+        cls.student = User.objects.get(username="etudiant1")
 
-    def setUp(self):
-        from .models import Enrollment
-
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.pdf = Resource.objects.create(
-            course=self.course_1a, title="Poly", resource_type="pdf",
-            file=SimpleUploadedFile("poly.pdf", b"%PDF-1.4 test", content_type="application/pdf"),
-        )
-        self.yt = Resource.objects.create(
-            course=self.course_1a, title="Cours filmé", resource_type="video",
-            url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    def _attempt(self, user, quiz, score):
+        return QuizAttempt.objects.create(
+            quiz=quiz, student=user, score=score, passed=score >= quiz.passing_score
         )
 
-    def test_viewer_kind_per_format(self):
-        self.assertEqual(resource_viewer(self.pdf)["kind"], "pdf")
-        self.assertEqual(resource_viewer(self.yt)["src"], "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ")
-        site = Resource(course=self.course_1a, title="S", resource_type="link", url="https://example.com/page")
-        self.assertEqual(resource_viewer(site)["kind"], "none")
-        deck = Resource(pk=999, course=self.course_1a, title="D", resource_type="presentation", file="resources/c.pptx")
-        self.assertEqual(resource_viewer(deck), {"kind": "none", "src": "", "ext": "pptx"})
+    # ─── Historique des connexions ────────────────────────
 
-    def test_module_page_embeds_readers(self):
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:front_detail", args=[self.course_1a.slug]))
-        self.assertContains(resp, 'aria-controls="mb-reader-%d"' % self.pdf.pk)
-        self.assertContains(resp, 'data-src="%s"' % reverse("courses:resource_file", args=[self.pdf.pk]))
-        self.assertContains(resp, "youtube-nocookie.com/embed/dQw4w9WgXcQ")
+    def test_login_success_and_failure_are_recorded(self):
+        self.client.post(
+            reverse("login"),
+            {"username": "etudiant1", "password": "wrong", "account_type": "student"},
+        )
+        self.assertTrue(
+            LoginHistory.objects.filter(
+                username="etudiant1", event=LoginHistory.Event.FAILED
+            ).exists()
+        )
+        self.client.post(
+            reverse("login"),
+            {"username": "etudiant1", "password": "etu2024", "account_type": "student"},
+        )
+        self.assertTrue(
+            LoginHistory.objects.filter(
+                user=self.student, event=LoginHistory.Event.LOGIN
+            ).exists()
+        )
+        self.client.post(reverse("logout"))
+        self.assertTrue(
+            LoginHistory.objects.filter(
+                user=self.student, event=LoginHistory.Event.LOGOUT
+            ).exists()
+        )
 
-    def test_inline_file_served_same_origin_and_seen_counts(self):
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:resource_file", args=[self.pdf.pk]))
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp["X-Frame-Options"], "SAMEORIGIN")
-        self.assertTrue(resp["Content-Disposition"].startswith("inline"))
-        resp.close()
-        self.assertFalse(ResourceView.objects.exists())  # lire le fichier ne compte pas seul
-        self.client.post(reverse("courses:student_resource_seen", args=[self.pdf.pk]))
-        self.assertEqual(ResourceView.objects.get(student=self.student_1a).resource, self.pdf)
+    def test_deactivated_account_login_is_recorded_as_failed(self):
+        self.student.is_active = False
+        self.student.save()
+        self.client.post(
+            reverse("login"),
+            {"username": "etudiant1", "password": "etu2024", "account_type": "student"},
+        )
+        self.assertTrue(
+            LoginHistory.objects.filter(
+                user=self.student, event=LoginHistory.Event.FAILED
+            ).exists()
+        )
 
-    def test_inline_file_refused_to_other_class_and_other_teacher(self):
-        self.client.force_login(self.student_2a)
-        self.assertEqual(self.client.get(reverse("courses:resource_file", args=[self.pdf.pk])).status_code, 404)
-        self.assertEqual(self.client.post(reverse("courses:student_resource_seen", args=[self.pdf.pk])).status_code, 404)
-        self.client.force_login(self.other_teacher)
-        self.assertEqual(self.client.get(reverse("courses:resource_file", args=[self.pdf.pk])).status_code, 404)
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:resource_file", args=[self.pdf.pk]))
-        self.assertEqual(resp.status_code, 200)
-        resp.close()
+    # ─── Suivi d'activité ─────────────────────────────────
 
+    def test_activity_is_tracked(self):
+        self.client.force_login(self.student)
+        self.client.get(reverse("courses:student_dashboard"))
+        self.assertTrue(UserActivity.objects.filter(user=self.student).exists())
 
-class CourseFormResourcesTests(BaseFixture):
-    def setUp(self):
-        self.client.force_login(self.teacher)
+    # ─── Pages ────────────────────────────────────────────
 
-    def rows(self, *rows):
-        data = {"res-TOTAL_FORMS": str(len(rows)), "res-INITIAL_FORMS": "0",
-                "res-MIN_NUM_FORMS": "0", "res-MAX_NUM_FORMS": "30"}
-        for i, row in enumerate(rows):
-            for k, v in row.items():
-                data[f"res-{i}-{k}"] = v
-        return data
-
-    def test_create_module_with_resources_on_same_page(self):
-        data = self.course_post_data()
-        data.update(self.rows(
-            {"resource_type": "video", "title": "Intro", "url": "https://youtu.be/dQw4w9WgXcQ"},
-            {"resource_type": "document", "title": "", "url": ""},  # ligne vide ignorée
-        ))
-        self.client.post(reverse("courses:back_course_create") + "?level=1A", data)
-        course = Course.objects.get(code="NEW1")
-        self.assertEqual([(r.title, r.target_level) for r in course.resources.all()], [("Intro", "1A")])
-
-    def test_incomplete_row_blocks_save_with_message(self):
-        data = self.course_post_data()
-        data.update(self.rows({"resource_type": "pdf", "title": "Poly", "url": ""}))
-        resp = self.client.post(reverse("courses:back_course_create") + "?level=1A", data)
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Ajoutez un fichier ou un lien.")
-        self.assertFalse(Course.objects.filter(code="NEW1").exists())
-
-    def test_edit_adds_resource_and_notifies_class(self):
-        from .models import Enrollment
-
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        data = self.course_post_data(title="Algorithmique", code="ALG1", status=Course.Status.PUBLISHED)
-        data.update(self.rows({"resource_type": "link", "title": "Visualgo", "url": "https://visualgo.net"}))
-        self.client.post(reverse("courses:back_course_edit", args=[self.course_1a.pk]), data)
-        self.assertTrue(self.course_1a.resources.filter(title="Visualgo").exists())
-        self.assertTrue(Notification.objects.filter(recipient=self.student_1a, title__startswith="Nouvelle ressource").exists())
-
-    def test_form_shows_resource_section(self):
-        resp = self.client.get(reverse("courses:back_course_edit", args=[self.course_1a.pk]))
-        self.assertContains(resp, "Chapitres et ressources")
-        self.assertContains(resp, 'name="res-TOTAL_FORMS"')
-
-
-class StickyNotesAndShelfTests(BaseFixture):
-    def test_notifications_page_is_a_sticky_board(self):
-        Notification.objects.create(recipient=self.student_1a, title="Nouveau quiz — ALG1", message="m")
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:front_notifications"))
-        self.assertContains(resp, "us-notes sn-board")
-        self.assertContains(resp, 'data-kind="quiz"')
-
-    def test_catalog_is_a_bookshelf_with_real_counts(self):
-        from .models import Enrollment
-
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        Resource.objects.create(course=self.course_1a, title="Visible", resource_type="link", url="https://e.com")
-        Resource.objects.create(course=self.course_1a, title="Masqué", resource_type="link", url="https://e.com/h", is_visible=False)
-        self.client.force_login(self.student_1a)
-        resp = self.client.get(reverse("courses:front_catalog"))
-        self.assertContains(resp, "data-bookshelf")
-        self.assertContains(resp, 'data-bs-open="bs-card-%d"' % self.course_1a.pk)
-        self.assertContains(resp, "<dt>Documents</dt><dd>1</dd>", html=False)
-        self.assertNotContains(resp, reverse("courses:back_course_list"))
-
-
-# ─── Messagerie étudiant ↔ enseignant ───────────────────────────────────
-from .models import Conversation, Message  # noqa: E402
-
-
-@override_settings(MEDIA_ROOT=_TMP_MEDIA)
-class MessagingTests(BaseFixture):
-    def setUp(self):
-        from .models import Enrollment
-
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
-        self.start_url = reverse("courses:messages_start", args=[self.teacher.pk])
-
-    def send_first(self, **extra):
-        self.client.force_login(self.student_1a)
-        data = {"body": "Bonjour, une question sur le TP 2"}
-        data.update(extra)
-        return self.client.post(self.start_url, data, HTTP_X_REQUESTED_WITH="fetch")
-
-    def test_student_writes_only_to_own_teachers(self):
-        self.client.force_login(self.student_1a)
-        ok = self.client.get(reverse("courses:messages_with_teacher", args=[self.teacher.pk]))
-        self.assertEqual(ok.status_code, 200)
-        self.assertContains(ok, "Votre premier message")
-        self.assertEqual(self.client.get(reverse("courses:messages_with_teacher", args=[self.other_teacher.pk])).status_code, 404)
-        self.assertEqual(self.client.post(reverse("courses:messages_start", args=[self.other_teacher.pk]), {"body": "x"}).status_code, 404)
-        self.assertFalse(Conversation.objects.exists())  # ouvrir la page ne crée rien
-
-    def test_first_message_creates_thread_and_one_notification(self):
-        resp = self.send_first()
-        self.assertTrue(resp.json()["ok"])
-        conv = Conversation.objects.get(student=self.student_1a, teacher=self.teacher)
-        self.client.post(reverse("courses:messages_send", args=[conv.pk]), {"body": "Et une autre"})
-        self.assertEqual(conv.messages.count(), 2)
-        notes = Notification.objects.filter(recipient=self.teacher, kind="message")
-        self.assertEqual(notes.count(), 1)  # une note non lue par conversation, pas une par message
-
-    def test_teacher_receives_replies_and_read_receipts_are_real(self):
-        self.send_first()
-        conv = Conversation.objects.get()
-        self.client.force_login(self.teacher)
-        inbox = self.client.get(reverse("courses:messages_inbox"))
-        self.assertRedirects(inbox, reverse("courses:messages_thread", args=[conv.pk]))
-        page = self.client.get(reverse("courses:messages_thread", args=[conv.pk]))
-        self.assertContains(page, "Bonjour, une question sur le TP 2")
-        self.client.post(reverse("courses:messages_send", args=[conv.pk]), {"body": "Voici la correction"})
-        # côté étudiant : 1 non lu dans le menu, et son message est marqué « Lu »
-        self.client.force_login(self.student_1a)
-        dash = self.client.get(reverse("courses:student_dashboard"))
-        self.assertContains(dash, 'aria-label="1 non lue"')
-        poll = self.client.get(reverse("courses:messages_poll", args=[conv.pk]) + "?after=0").json()
-        self.assertIn("Voici la correction", poll["html"])
-        self.assertIn('data-seen="1"', poll["html"])
-
-    def test_outsiders_cannot_read_thread_or_files(self):
-        self.send_first(attachment=SimpleUploadedFile("serie2.pdf", b"%PDF-1.4", content_type="application/pdf"))
-        conv = Conversation.objects.get()
-        msg = conv.messages.get()
-        self.assertEqual((msg.kind, msg.attachment_name), ("file", "serie2.pdf"))
-        for outsider in (self.student_2a, self.other_teacher):
-            self.client.force_login(outsider)
-            self.assertEqual(self.client.get(reverse("courses:messages_thread", args=[conv.pk])).status_code, 404)
-            self.assertEqual(self.client.get(reverse("courses:message_attachment", args=[msg.pk])).status_code, 404)
-            self.assertEqual(self.client.post(reverse("courses:messages_send", args=[conv.pk]), {"body": "x"}).status_code, 404)
-        self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:message_attachment", args=[msg.pk]))
-        self.assertEqual(resp.status_code, 200)
-        resp.close()
-
-    def test_voice_note_and_rejected_file(self):
-        resp = self.send_first(body="", voice="1", duration="12",
-                               attachment=SimpleUploadedFile("vocal.webm", b"\x1a\x45\xdf\xa3", content_type="audio/webm"))
-        self.assertTrue(resp.json()["ok"])
-        msg = Message.objects.get()
-        self.assertEqual((msg.kind, msg.duration_seconds), ("voice", 12))
-        self.assertIn("0:12", resp.json()["html"])
-        bad = self.client.post(reverse("courses:messages_send", args=[msg.conversation_id]),
-                               {"attachment": SimpleUploadedFile("virus.exe", b"MZ")}, HTTP_X_REQUESTED_WITH="fetch")
-        self.assertEqual(bad.status_code, 400)
-        self.assertEqual(Message.objects.count(), 1)
-
-    def test_entry_points_and_admin_excluded(self):
-        self.client.force_login(self.student_1a)
-        page = self.client.get(reverse("courses:student_teachers"))
-        self.assertContains(page, reverse("courses:messages_with_teacher", args=[self.teacher.pk]))
-        self.assertContains(page, reverse("courses:messages_inbox"))  # entrée du menu
+    def test_admin_pages_render(self):
         self.client.force_login(self.admin)
-        self.assertEqual(self.client.get(reverse("courses:messages_inbox")).status_code, 302)
+        for name in (
+            "admin_dashboard",
+            "admin_users",
+            "admin_login_history",
+            "admin_permissions",
+            "admin_inactive_users",
+        ):
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(f"courses:{name}")).status_code, 200)
+        r = self.client.get(reverse("courses:admin_user_detail", args=[self.student.pk]))
+        self.assertContains(r, "Besoin d’accompagnement")
+        r = self.client.get(
+            reverse("courses:admin_users"), {"status": "never", "level": "1A", "sort": "name"}
+        )
+        self.assertEqual(r.status_code, 200)
 
+    def test_student_pages_render(self):
+        quiz = Quiz.objects.filter(course__level="1A", is_published=True).first()
+        if quiz:
+            self._attempt(self.student, quiz, 40)
+        self.client.force_login(self.student)
+        for name in ("student_matching", "pair_list"):
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(f"courses:{name}")).status_code, 200)
 
-# ─── Studio : salle 3D, bibliothèque des modules, chapitres imbriqués, quiz IA ───
-class StudioBooksAndChaptersTests(BaseFixture):
-    def setUp(self):
-        from .models import Enrollment
-
-        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+    def test_teacher_pages_render(self):
         self.client.force_login(self.teacher)
+        for name in ("back_students", "back_support"):
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(f"courses:{name}")).status_code, 200)
 
-    def rows(self, *rows):
-        data = {"res-TOTAL_FORMS": str(len(rows)), "res-INITIAL_FORMS": "0",
-                "res-MIN_NUM_FORMS": "0", "res-MAX_NUM_FORMS": "30"}
-        for i, row in enumerate(rows):
-            for k, v in row.items():
-                data[f"res-{i}-{k}"] = v
+    def test_student_cannot_access_admin_pages(self):
+        self.client.force_login(self.student)
+        r = self.client.get(reverse("courses:admin_permissions"))
+        self.assertEqual(r.status_code, 302)
+
+    # ─── Permissions ──────────────────────────────────────
+
+    def test_permission_matrix_controls_access(self):
+        self.assertTrue(has_perm(self.student, "use_matching"))
+        self.client.force_login(self.admin)
+        # Enregistre la matrice sans cocher use_matching pour les étudiants.
+        data = {"student__use_assistant": "on"}
+        self.client.post(reverse("courses:admin_permissions"), data)
+        self.assertFalse(
+            RolePermission.objects.get(role="student", codename="use_matching").allowed
+        )
+        self.assertFalse(has_perm(self.student, "use_matching"))
+        self.client.force_login(self.student)
+        r = self.client.get(reverse("courses:student_matching"))
+        self.assertEqual(r.status_code, 302)
+        # L'admin ne peut jamais perdre la gestion des permissions.
+        self.assertTrue(has_perm(self.admin, "manage_permissions"))
+
+    # ─── Comptes inactifs ─────────────────────────────────
+
+    def test_inactive_detection_and_bulk_deactivate(self):
+        User = get_user_model()
+        User.objects.filter(pk=self.student.pk).update(
+            last_login=timezone.now() - timedelta(days=60)
+        )
+        ids = [r["user"].pk for r in intelligence.inactive_accounts(days=30)]
+        self.assertIn(self.student.pk, ids)
+        self.client.force_login(self.admin)
+        self.client.post(
+            reverse("courses:admin_inactive_users"),
+            {"users": [self.student.pk], "action": "deactivate"},
+        )
+        self.student.refresh_from_db()
+        self.assertFalse(self.student.is_active)
+
+    # ─── Intelligence ─────────────────────────────────────
+
+    def test_support_detection(self):
+        quiz = Quiz.objects.filter(course__level="1A", is_published=True).first()
+        self.assertIsNotNone(quiz)
+        self._attempt(self.student, quiz, 30)
+        self._attempt(self.student, quiz, 35)
+        assessment = intelligence.support_assessment(self.student)
+        self.assertTrue(assessment["needs_support"])
+        self.assertTrue(any("Moyenne faible" in r for r in assessment["reasons"]))
+
+    def test_matching_scores_complementary_students(self):
+        User = get_user_model()
+        peer = User.objects.create_user("peer1a", password="x" * 10)
+        peer.profile.academic_level = "1A"
+        peer.profile.interests = "IA, Web"
+        peer.profile.save()
+        me = self.student.profile
+        me.interests = "IA"
+        me.save()
+        quiz = Quiz.objects.filter(course__level="1A", is_published=True).first()
+        self._attempt(self.student, quiz, 30)
+        self._attempt(peer, quiz, 95)
+        matches = intelligence.match_students(self.student)
+        top = next(m for m in matches if m["user"] == peer)
+        self.assertEqual(top["kind"], "Binôme d’entraide")
+        self.assertIn("ia", top["common"])
+
+    def test_support_contact_sends_notification(self):
+        self.client.force_login(self.teacher)
+        self.client.post(
+            reverse("courses:support_contact", args=[self.student.pk]),
+            {"next": "https://evil.example.com/"},
+        )
+        self.assertTrue(Notification.objects.filter(recipient=self.student).exists())
+
+    # ─── Assistant ────────────────────────────────────────
+
+    def test_assistant_answers_by_role(self):
+        self.client.force_login(self.student)
+        r = self.client.post(
+            reverse("courses:assistant_ask"),
+            data=json.dumps({"q": "où sont mes quiz ?"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.json()["links"][0]["url"], reverse("courses:student_quizzes"))
+        self.client.force_login(self.admin)
+        r = self.client.post(
+            reverse("courses:assistant_ask"),
+            data=json.dumps({"q": "gérer les permissions"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.json()["links"][0]["url"], reverse("courses:admin_permissions"))
+
+    def test_profile_edit_saves_skills(self):
+        self.client.force_login(self.student)
+        self.client.post(
+            reverse("courses:profile_edit"),
+            {
+                "first_name": "A",
+                "last_name": "B",
+                "email": self.student.email or "etudiant1@esprit.tn",
+                "skills": "Python, SQL, python",
+                "interests": "IA",
+            },
+        )
+        p = UserProfile.objects.get(user=self.student)
+        self.assertEqual(p.skill_list, ["Python", "SQL"])
+
+
+class AuthenticationFeaturesTests(TestCase):
+    """Mot de passe oublié + connexion par caméra."""
+
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.student = User.objects.create_user(
+            "etu_face", email="etu.face@esprit.tn", password="Ancien@2024"
+        )
+        cls.student.profile.role = UserProfile.Role.STUDENT
+        cls.student.profile.save()
+        cls.admin = User.objects.create_superuser("root", "root@x.tn", "Root@2024")
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    @staticmethod
+    def _vec(base=0.1, noise=0.0):
+        return [base + (noise if i % 2 else -noise) for i in range(128)]
+
+    # ─── Mot de passe oublié ──────────────────────────────
+
+    def test_password_reset_full_flow(self):
+        import re
+
+        from django.core import mail
+
+        r = self.client.post(reverse("password_reset"), {"email": "etu.face@esprit.tn"})
+        self.assertRedirects(r, reverse("password_reset_done"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Réinitialisation", mail.outbox[0].subject)
+        link = re.search(r"http://testserver(/reinitialiser/\S+/)", mail.outbox[0].body).group(1)
+        r = self.client.get(link, follow=True)  # Django redirige vers /set-password/
+        self.assertContains(r, "Nouveau mot de passe")
+        r = self.client.post(
+            r.redirect_chain[-1][0],
+            {"new_password1": "Nouveau@2025x", "new_password2": "Nouveau@2025x"},
+        )
+        self.assertRedirects(r, reverse("password_reset_complete"))
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.check_password("Nouveau@2025x"))
+
+    def test_password_reset_unknown_email_sends_nothing_but_same_page(self):
+        from django.core import mail
+
+        r = self.client.post(reverse("password_reset"), {"email": "inconnu@esprit.tn"})
+        self.assertRedirects(r, reverse("password_reset_done"))  # pas de fuite d'info
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_login_page_has_new_links(self):
+        r = self.client.get(reverse("login"))
+        self.assertContains(r, reverse("password_reset"))
+        self.assertContains(r, reverse("face_login"))
+
+    # ─── Connexion par caméra ─────────────────────────────
+
+    def _enroll(self, base=0.1):
+        self.client.force_login(self.student)
+        r = self.client.post(
+            reverse("courses:face_enroll"),
+            data=json.dumps({"descriptors": [self._vec(base, n) for n in (0.0, 0.01, 0.02)]}),
+            content_type="application/json",
+        )
+        self.client.logout()
+        return r
+
+    def _face_login(self, username, vec):
+        return self.client.post(
+            reverse("face_login"),
+            data=json.dumps({"username": username, "descriptor": vec}),
+            content_type="application/json",
+        )
+
+    def test_enroll_then_face_login_succeeds(self):
+        self.assertTrue(self._enroll().json()["ok"])
+        self.assertTrue(UserProfile.objects.get(user=self.student).face_login_enabled)
+        r = self._face_login("etu_face", self._vec(0.1, 0.005))
+        self.assertTrue(r.json()["ok"])
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.student.pk)
+        self.assertTrue(
+            LoginHistory.objects.filter(user=self.student, event=LoginHistory.Event.LOGIN).exists()
+        )
+
+    def test_face_login_rejects_other_face_and_logs_failure(self):
+        self._enroll()
+        r = self._face_login("etu_face", self._vec(0.3))
+        self.assertEqual(r.status_code, 401)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertTrue(
+            LoginHistory.objects.filter(user=self.student, event=LoginHistory.Event.FAILED).exists()
+        )
+
+    def test_face_login_locks_after_repeated_failures(self):
+        self._enroll()
+        for _ in range(5):
+            self._face_login("etu_face", self._vec(0.3))
+        r = self._face_login("etu_face", self._vec(0.1))  # bon visage mais bloqué
+        self.assertEqual(r.status_code, 429)
+
+    def test_face_login_refused_for_deactivated_account(self):
+        self._enroll()
+        self.student.is_active = False
+        self.student.save()
+        r = self._face_login("etu_face", self._vec(0.1))
+        self.assertEqual(r.status_code, 403)
+
+    def test_enroll_rejects_inconsistent_captures(self):
+        self.client.force_login(self.student)
+        r = self.client.post(
+            reverse("courses:face_enroll"),
+            data=json.dumps({"descriptors": [self._vec(0.1), self._vec(0.1), self._vec(0.4)]}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 400)
+
+    def test_face_login_not_available_for_admin(self):
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse("courses:face_enroll"))
+        self.assertRedirects(r, reverse("courses:profile"))
+
+    def test_disable_face_login(self):
+        self._enroll()
+        self.client.force_login(self.student)
+        self.client.post(reverse("courses:face_disable"))
+        self.assertFalse(UserProfile.objects.get(user=self.student).face_login_enabled)
+
+    def test_pages_render(self):
+        self.assertEqual(self.client.get(reverse("face_login")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("password_reset")).status_code, 200)
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get(reverse("courses:profile")), "Connexion par caméra")
+        self.assertEqual(self.client.get(reverse("courses:face_enroll")).status_code, 200)
+
+
+class StudentSignupTests(TestCase):
+    """Inscription : sexe, identifiant ESPRIT, Face ID, vérification de l'email."""
+
+    @staticmethod
+    def _faces(base=0.1):
+        return json.dumps([[base + n * (1 if i % 2 else -1) for i in range(128)] for n in (0, 0.01, 0.02)])
+
+    def _data(self, **over):
+        data = {
+            "first_name": "Asma",
+            "last_name": "Test",
+            "username": "345jft7894",
+            "gender": "F",
+            "email": "asma.test@esprit.tn",
+            "filiere": "info",
+            "academic_level": "1A",
+            "password1": "Secret@2025x",
+            "password2": "Secret@2025x",
+            "face_descriptors": self._faces(),
+        }
+        data.update(over)
         return data
 
-    def test_students_default_is_3d_classroom_with_real_book_piles(self):
-        resp = self.client.get(reverse("courses:back_students"))
-        self.assertEqual(resp.context["view"], "salle")
-        self.assertContains(resp, "data-c3-stage")
-        s = resp.context["rooms"][0]["students"][0]
-        # aucune activité : progression 0 % mesurée → aucun livre, jamais de chiffre inventé
-        self.assertEqual(len(s["books"]), round(s["average"] / 10) if s["average"] is not None else 0)
-        self.assertContains(resp, 'data-card="st-%d"' % self.student_1a.pk)
+    def _link(self, message):
+        import re
 
-    def test_modules_page_is_a_library_of_class_shelves(self):
-        resp = self.client.get(reverse("courses:back_course_list"))
-        self.assertContains(resp, "data-ml-library")
-        shelf = resp.context["class_cards"][0]
-        self.assertEqual(shelf["code"], "1A")
-        self.assertEqual([c.pk for c in shelf["books"]], [self.course_1a.pk])
-        self.assertContains(resp, reverse("courses:back_course_detail", args=[self.course_1a.pk]))
-        self.assertNotContains(resp, reverse("courses:back_course_detail", args=[self.course_2a.pk]))
-        nav = [it["label"] for s in resp.context["us_nav"] for it in s["items"] if it["active"]]
-        self.assertEqual(nav, ["Modules"])
+        return re.search(r"http://testserver(/inscription/confirmer/\S+/)", message.body).group(1)
 
-    def test_create_module_with_chapters_and_resources_inside(self):
-        data = self.course_post_data()
-        data.update({"chap_key": ["n1", "n2", "n3"], "chap_title": ["Bases", "", "Boucles"]})
-        data.update(self.rows(
-            {"resource_type": "link", "title": "Cours 1", "url": "https://example.com/1", "chapter_key": "n1"},
-            {"resource_type": "link", "title": "Plan", "url": "https://example.com/p", "chapter_key": ""},
-            {"resource_type": "document", "title": "", "url": "", "chapter_key": "n3"},  # ligne vide ignorée
-        ))
-        resp = self.client.post(reverse("courses:back_course_create") + "?level=1A", data)
-        course = Course.objects.get(code="NEW1")
-        self.assertRedirects(resp, reverse("courses:back_course_detail", args=[course.pk]) + "#chapitres",
-                             fetch_redirect_response=False)
-        # « n2 » sans titre ni ressource n'est pas créé ; l'ordre saisi est gardé
-        self.assertEqual([c.title for c in course.chapters.order_by("order")], ["Bases", "Boucles"])
-        self.assertEqual(course.resources.get(title="Cours 1").chapter.title, "Bases")
-        self.assertIsNone(course.resources.get(title="Plan").chapter)
+    def test_account_created_only_after_email_confirmation(self):
+        from django.core import mail
 
-    def test_untitled_chapter_with_a_resource_gets_a_default_title(self):
-        data = self.course_post_data()
-        data.update({"chap_key": ["n1"], "chap_title": [""]})
-        data.update(self.rows({"resource_type": "link", "title": "TP", "url": "https://example.com/tp", "chapter_key": "n1"}))
-        self.client.post(reverse("courses:back_course_create") + "?level=1A", data)
-        ch = Course.objects.get(code="NEW1").chapters.get()
-        self.assertEqual(ch.title, "Chapitre 1")
-        self.assertEqual(ch.resources.get().title, "TP")
+        from .models import PendingRegistration
 
-    def test_edit_adds_resource_into_existing_chapter_only_for_own_chapters(self):
-        mine = self.course_1a.chapters.create(title="Existant", order=1)
-        foreign = self.course_2a.chapters.create(title="Autre", order=1)
-        data = self.course_post_data(title=self.course_1a.title, code=self.course_1a.code)
-        data.update(self.rows(
-            {"resource_type": "link", "title": "Ajout", "url": "https://example.com/a", "chapter_key": f"c{mine.pk}"},
-            {"resource_type": "link", "title": "Pirate", "url": "https://example.com/b", "chapter_key": f"c{foreign.pk}"},
-        ))
-        self.client.post(reverse("courses:back_course_edit", args=[self.course_1a.pk]), data)
-        self.assertEqual(self.course_1a.resources.get(title="Ajout").chapter, mine)
-        self.assertIsNone(self.course_1a.resources.get(title="Pirate").chapter)  # jamais rangé chez un autre
-        resp = self.client.get(reverse("courses:back_course_edit", args=[self.course_1a.pk]))
-        self.assertContains(resp, f'data-chap="c{mine.pk}"')
+        r = self.client.post(reverse("courses:signup"), self._data())
+        self.assertRedirects(r, reverse("verification_sent"))
+        # Aucun compte tant que l'email n'est pas confirmé
+        self.assertFalse(get_user_model().objects.filter(username="345JFT7894").exists())
+        self.assertTrue(PendingRegistration.objects.filter(email="asma.test@esprit.tn").exists())
+        self.assertEqual(mail.outbox[0].to, ["asma.test@esprit.tn"])
+        r = self.client.get(reverse("verification_sent"))
+        self.assertNotContains(r, "lien de test")
+        self.assertNotContains(r, "Aucun serveur email")
 
-    @override_settings(OPENAI_API_KEY="")
-    def test_ai_quiz_targets_the_chapter_and_respects_question_count(self):
-        ch = self.course_1a.chapters.create(title="Variables", order=1)
-        for i in range(6):
-            Resource.objects.create(course=self.course_1a, chapter=ch, title=f"Doc {i}", resource_type="link",
-                                    url=f"https://example.com/{i}", description="Une variable stocke une valeur. " * 3)
-        hub = self.client.get(reverse("courses:back_course_detail", args=[self.course_1a.pk]))
-        self.assertContains(hub, "data-aiq")
-        self.assertContains(hub, "Quiz auto")  # sans clé : on ne prétend pas utiliser l'IA
-        resp = self.client.post(reverse("courses:back_generate_quiz", args=[self.course_1a.pk]),
-                                {"chapter": ch.pk, "n_questions": "3"})
-        quiz = Quiz.objects.filter(course=self.course_1a).latest("id")
-        self.assertRedirects(resp, reverse("courses:back_quiz_detail", args=[quiz.pk]), fetch_redirect_response=False)
-        self.assertEqual(quiz.chapter, ch)
-        self.assertFalse(quiz.is_published)
-        self.assertLessEqual(quiz.questions.count(), 3)
+        # Clic sur le lien : le compte est créé et l'étudiant connecté
+        link = self._link(mail.outbox[0])
+        r = self.client.get(link)
+        self.assertRedirects(r, reverse("courses:student_dashboard"))
+        user = get_user_model().objects.get(username="345JFT7894")
+        self.assertEqual(user.profile.gender, "F")
+        self.assertTrue(user.profile.email_verified)
+        self.assertTrue(user.profile.face_login_enabled)
+        self.assertTrue(user.check_password("Secret@2025x"))
+        self.assertFalse(PendingRegistration.objects.exists())
+        self.client.logout()
+        self.assertEqual(self.client.get(link).status_code, 400)  # lien à usage unique
 
-    def test_ai_quiz_refuses_other_teachers_module(self):
-        resp = self.client.post(reverse("courses:back_generate_quiz", args=[self.course_2a.pk]), {"n_questions": "5"})
-        self.assertEqual(resp.status_code, 404)
+        r = self.client.post(
+            reverse("login"),
+            {"username": "345JFT7894", "password": "Secret@2025x", "account_type": "student"},
+        )
+        self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
 
-    def test_new_chapter_from_hub_returns_to_it(self):
-        hub = reverse("courses:back_course_detail", args=[self.course_1a.pk])
-        resp = self.client.post(reverse("courses:back_chapter_create", args=[self.course_1a.pk]),
-                                {"title": "Fonctions", "next": hub})
-        ch = self.course_1a.chapters.get(title="Fonctions")
-        self.assertRedirects(resp, f"{hub}#ch-{ch.pk}", fetch_redirect_response=False)
-        evil = self.client.post(reverse("courses:back_chapter_create", args=[self.course_1a.pk]),
-                                {"title": "X", "next": "https://evil.example/"})
-        self.assertEqual(evil["Location"], reverse("courses:back_course_builder", args=[self.course_1a.pk]))
+    def test_expired_link_creates_nothing(self):
+        from datetime import timedelta
+
+        from django.core import mail
+
+        from .models import PendingRegistration
+
+        self.client.post(reverse("courses:signup"), self._data())
+        PendingRegistration.objects.update(created_at=timezone.now() - timedelta(hours=2))
+        r = self.client.get(self._link(mail.outbox[0]))
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(get_user_model().objects.filter(username="345JFT7894").exists())
+
+    def test_legacy_unverified_account_cannot_login(self):
+        user = get_user_model().objects.create_user("old", "old@esprit.tn", "Secret@2025x")
+        user.profile.email_verified = False
+        user.profile.save()
+        r = self.client.post(
+            reverse("login"),
+            {"username": "old", "password": "Secret@2025x", "account_type": "student"},
+        )
+        self.assertContains(r, "pas encore confirmée")
+
+    def test_username_must_match_gender(self):
+        r = self.client.post(reverse("courses:signup"), self._data(username="345JMT7894"))
+        self.assertContains(r, "doit contenir JFT")
+        r = self.client.post(
+            reverse("courses:signup"), self._data(username="123JFT4567", gender="M")
+        )
+        self.assertContains(r, "doit contenir JMT")
+
+    def test_username_format_is_enforced(self):
+        for bad in ("admin", "12JFT4567", "123JFT456", "123JXT4567", "123JFT45678"):
+            with self.subTest(username=bad):
+                r = self.client.post(reverse("courses:signup"), self._data(username=bad))
+                self.assertContains(r, "Format invalide")
+
+    def test_face_is_optional_and_account_created_without_face(self):
+        from django.core import mail
+
+        r = self.client.post(reverse("courses:signup"), self._data(face_descriptors=""))
+        self.assertRedirects(r, reverse("verification_sent"))
+        self.client.get(self._link(mail.outbox[0]))
+        profile = UserProfile.objects.get(user__username="345JFT7894")
+        self.assertFalse(profile.face_login_enabled)
+
+    def test_face_must_be_unique(self):
+        self.client.post(reverse("courses:signup"), self._data())
+        r = self.client.post(
+            reverse("courses:signup"),
+            self._data(username="111JFT2222", email="autre@esprit.tn"),
+        )
+        self.assertContains(r, "déjà associé à une autre inscription")
+
+    def test_resend_gives_new_working_link(self):
+        from django.core import mail
+
+        self.client.post(reverse("courses:signup"), self._data())
+        first = self._link(mail.outbox[0])
+        mail.outbox.clear()
+        self.client.post(reverse("resend_verification"), {"email": "asma.test@esprit.tn"})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(self.client.get(first).status_code, 400)  # ancien lien invalidé
+        self.client.get(self._link(mail.outbox[0]))
+        self.assertTrue(get_user_model().objects.filter(username="345JFT7894").exists())
 
 
-class ChapterEditNestedTests(BaseFixture):
-    def setUp(self):
+class FaceEnrollmentRobustnessTests(TestCase):
+    def test_one_bad_capture_is_ignored(self):
+        from .face import build_enrollment
+
+        good = [[0.1 + n * (1 if i % 2 else -1) for i in range(128)] for n in (0, 0.01, 0.02, 0.015)]
+        bad = [0.4] * 128
+        signature = build_enrollment(good + [bad])
+        self.assertAlmostEqual(signature[0], 0.1 - 0.01125, places=4)
+
+    def test_mostly_inconsistent_captures_are_rejected(self):
+        from .face import FaceError, build_enrollment
+
+        vecs = [[v] * 128 for v in (0.1, 0.3, 0.5, 0.7, 0.9)]
+        with self.assertRaises(FaceError):
+            build_enrollment(vecs)
+
+
+class StudyPairSpaceTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        User = get_user_model()
+        cls.a = User.objects.get(username="etudiant1")
+        cls.b = User.objects.get(username="etudiant2")
+        cls.c = User.objects.get(username="etudiant3")
+
+    def _invite(self):
+        from .models import StudyPair
+
+        self.client.force_login(self.a)
+        self.client.post(reverse("courses:pair_invite", args=[self.b.pk]))
+        return StudyPair.objects.get(inviter=self.a, invitee=self.b)
+
+    def _accept(self, pair):
+        self.client.force_login(self.b)
+        self.client.post(reverse("courses:pair_respond", args=[pair.pk]), {"action": "accept"})
+        pair.refresh_from_db()
+        return pair
+
+    def test_invite_notifies_with_link_to_space(self):
+        pair = self._invite()
+        notif = Notification.objects.filter(recipient=self.b).latest("created_at")
+        self.assertEqual(notif.link, reverse("courses:pair_space", args=[pair.pk]))
+        # « Ouvrir » la notification mène à l'espace
+        self.client.force_login(self.b)
+        r = self.client.post(reverse("courses:front_notification_read", args=[notif.pk]))
+        self.assertRedirects(r, notif.link)
+        self.assertContains(self.client.get(notif.link), "Accepter")
+
+    def test_second_invite_reuses_existing_pair(self):
+        from .models import StudyPair
+
+        self._invite()
+        self.client.post(reverse("courses:pair_invite", args=[self.b.pk]))
+        self.client.force_login(self.b)
+        self.client.post(reverse("courses:pair_invite", args=[self.a.pk]))
+        self.assertEqual(StudyPair.objects.count(), 1)
+
+    def test_only_members_can_open_space(self):
+        pair = self._invite()
+        self.client.force_login(self.c)
+        self.assertEqual(self.client.get(reverse("courses:pair_space", args=[pair.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("courses:pair_chat", args=[pair.pk])).status_code, 404)
+
+    def test_tools_locked_until_accepted(self):
+        pair = self._invite()
+        self.client.post(reverse("courses:pair_task_add", args=[pair.pk]), {"title": "x"})
+        self.assertFalse(pair.tasks.exists())
+
+    def test_accept_then_use_workspace(self):
+        pair = self._accept(self._invite())
+        self.assertTrue(pair.is_active)
+        self.assertTrue(Notification.objects.filter(recipient=self.a, title__contains="accepté").exists())
+
+        # Discussion
+        r = self.client.post(reverse("courses:pair_chat", args=[pair.pk]), {"text": "Salut !"})
+        self.assertEqual(r.json()["messages"][0]["text"], "Salut !")
+        self.client.force_login(self.a)
+        data = self.client.get(reverse("courses:pair_chat", args=[pair.pk]) + "?after=0").json()
+        self.assertFalse(data["messages"][0]["mine"])
+        self.assertTrue(data["partner_online"])  # b vient d'utiliser l'espace
+
+        # Google Meet : lien invalide refusé, lien valide partagé
+        url = reverse("courses:pair_meet", args=[pair.pk])
+        self.client.post(url, {"meet_link": "https://evil.example.com/x"})
+        pair.refresh_from_db()
+        self.assertEqual(pair.meet_link, "")
+        self.client.post(url, {"meet_link": "https://meet.google.com/abc-defg-hij"})
+        pair.refresh_from_db()
+        self.assertEqual(pair.meet_link, "https://meet.google.com/abc-defg-hij")
+
+        # Tâches
+        self.client.post(
+            reverse("courses:pair_task_add", args=[pair.pk]),
+            {"title": "Réviser le chapitre 2", "assigned_to": self.b.pk},
+        )
+        task = pair.tasks.get()
+        self.assertEqual(task.assigned_to, self.b)
+        self.client.post(reverse("courses:pair_task_action", args=[pair.pk, task.pk]), {"action": "toggle"})
+        task.refresh_from_db()
+        self.assertTrue(task.done)
+
+        # Séance planifiée
+        when = (timezone.localtime() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+        self.client.post(
+            reverse("courses:pair_session_add", args=[pair.pk]),
+            {"title": "Quiz", "starts_at": when, "duration": "60"},
+        )
+        self.assertEqual(pair.sessions.count(), 1)
+
+        # Notes partagées
+        self.client.post(reverse("courses:pair_notes", args=[pair.pk]), {"notes": "Plan"})
+        pair.refresh_from_db()
+        self.assertEqual(pair.notes, "Plan")
+
+        page = self.client.get(reverse("courses:pair_space", args=[pair.pk]))
+        self.assertContains(page, "Rejoindre la réunion")
+        self.assertContains(page, "calendar.google.com")
+
+    def test_end_pair_makes_space_read_only(self):
+        pair = self._accept(self._invite())
+        self.client.post(reverse("courses:pair_end", args=[pair.pk]))
+        pair.refresh_from_db()
+        self.assertEqual(pair.status, "ended")
+        r = self.client.post(reverse("courses:pair_chat", args=[pair.pk]), {"text": "x"})
+        self.assertEqual(r.status_code, 400)
+
+
+class SettingsPageTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        User = get_user_model()
+        cls.a = User.objects.get(username="etudiant1")
+        cls.b = User.objects.get(username="etudiant2")
+        cls.teacher = User.objects.get(username="enseignant")
+        cls.admin = User.objects.get(username="admin")
+
+    def test_settings_page_renders_for_every_role(self):
+        for u in (self.a, self.teacher, self.admin):
+            with self.subTest(user=u.username):
+                self.client.force_login(u)
+                r = self.client.get(reverse("courses:settings"))
+                self.assertContains(r, "Score de sécurité")
+                self.assertContains(r, "Apparence")
+        # Section binômes réservée aux étudiants
+        self.assertNotContains(r, 'id="privacy"')
+
+    def test_appearance_is_saved_and_applied(self):
+        from .models import UserPreferences
+
+        self.client.force_login(self.a)
+        self.client.post(
+            reverse("courses:settings"),
+            {"section": "appearance", "theme": "auto", "accent": "rose", "text_size": "l", "reduce_motion": "on"},
+        )
+        prefs = UserPreferences.objects.get(user=self.a)
+        self.assertEqual((prefs.theme, prefs.accent, prefs.text_size, prefs.reduce_motion), ("auto", "rose", "l", True))
+        r = self.client.get(reverse("courses:student_dashboard"))
+        self.assertContains(r, 'data-accent="rose"')
+        self.assertContains(r, 'data-motion="reduce"')
+
+    def test_invalid_appearance_values_are_ignored(self):
+        from .models import UserPreferences
+
+        self.client.force_login(self.a)
+        self.client.post(reverse("courses:settings"), {"section": "appearance", "accent": "<script>"})
+        self.assertEqual(UserPreferences.objects.get(user=self.a).accent, "indigo")
+
+    def test_privacy_hides_from_matching_and_blocks_invites(self):
+        from .models import StudyPair, UserPreferences
+
+        self.client.force_login(self.b)
+        self.client.post(
+            reverse("courses:settings"),
+            {"section": "privacy", "accept_pair_invites": "on", "slots": ["mon-ev", "bad-slot"]},
+        )
+        prefs = UserPreferences.objects.get(user=self.b)
+        self.assertFalse(prefs.matching_visible)
+        self.assertEqual(prefs.availability, ["mon-ev"])
+        self.assertNotIn(self.b, [m["user"] for m in intelligence.match_students(self.a, limit=50)])
+
+        prefs.matching_visible = True
+        prefs.accept_pair_invites = False
+        prefs.save()
+        self.client.force_login(self.a)
+        self.client.post(reverse("courses:pair_invite", args=[self.b.pk]))
+        self.assertFalse(StudyPair.objects.exists())
+
+    def test_shared_availability_boosts_matching(self):
+        from .models import UserPreferences
+
+        for u in (self.a, self.b):
+            UserPreferences.objects.create(user=u, availability=["mon-ev", "wed-am"])
+        peer = next(m for m in intelligence.match_students(self.a, limit=50) if m["user"] == self.b)
+        self.assertTrue(any("mêmes moments" in r for r in peer["reasons"]))
+
+    def test_password_change_and_logout_other_devices(self):
+        self.client.force_login(self.a)
+        other = self.client_class()
+        other.force_login(self.a)
+        page = self.client.get(reverse("courses:settings"))
+        self.assertContains(page, "Déconnecter tous les autres appareils")
+        self.client.post(reverse("courses:settings_logout_others"))
+        self.assertEqual(other.get(reverse("courses:settings")).status_code, 302)  # déconnecté
+        self.assertEqual(self.client.get(reverse("courses:settings")).status_code, 200)  # toujours connecté
+
+        self.a.set_password("Ancien@2024x")
+        self.a.save()
+        self.client.force_login(self.a)
+        self.client.post(
+            reverse("courses:settings"),
+            {"section": "password", "old_password": "Ancien@2024x",
+             "new_password1": "Nouveau#Pass2026", "new_password2": "Nouveau#Pass2026"},
+        )
+        self.a.refresh_from_db()
+        self.assertTrue(self.a.check_password("Nouveau#Pass2026"))
+
+    def test_export_is_a_pdf_without_face_signature(self):
+        self.a.profile.face_descriptor = [0.123456] * 128
+        self.a.profile.face_enabled_at = timezone.now()
+        self.a.profile.save()
+        self.client.force_login(self.a)
+        r = self.client.get(reverse("courses:settings_export"))
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertIn(".pdf", r["Content-Disposition"])
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertNotIn(b"0.123456", r.content)
+
+
+class AdvancedSecurityTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        User = get_user_model()
+        cls.student = User.objects.get(username="etudiant1")
+        cls.teacher = User.objects.get(username="enseignant")
+        cls.student.set_password("Etudiant@2024x")
+        cls.student.save()
+
+    def _login(self, ua="Mozilla/5.0 (Windows NT 10.0) Chrome/120", ip="127.0.0.1", **extra):
+        return self.client.post(
+            reverse("login"),
+            {"username": "etudiant1", "password": "Etudiant@2024x", "account_type": "student", **extra},
+            HTTP_USER_AGENT=ua, REMOTE_ADDR=ip,
+        )
+
+    # ─── Alerte de connexion ───
+    def test_new_device_triggers_alert_email_and_block(self):
+        from django.core import mail
+
+        from .models import LoginAlert
+
+        self._login()
+        self.client.logout()
+        self.assertEqual(LoginAlert.objects.count(), 0)  # 1re connexion : référence
+        mail.outbox.clear()
+        self._login(ua="Mozilla/5.0 (iPhone) Safari/604", ip="10.0.0.42")
+        alert = LoginAlert.objects.get()
+        self.assertTrue(any("Nouvel appareil" in r for r in alert.reasons))
+        self.assertTrue(any("10.0.0.42" in r for r in alert.reasons))
+        self.assertEqual(len(mail.outbox), 1)
+        link = re.search(r"https?://\S+/securite/alerte/\S+/", mail.outbox[0].body).group(0)
+        path = link.split("://", 1)[1].split("/", 1)[1]
+        r = self.client.post("/" + path, {"action": "block"})
+        alert.refresh_from_db()
+        self.assertEqual(alert.status, "blocked")
+        self.student.refresh_from_db()
+        self.assertFalse(self.student.has_usable_password())
+        self.assertEqual(self.client.get(reverse("courses:settings")).status_code, 302)  # déconnecté
+
+    def test_qr_login_removed(self):
+        self.assertNotContains(self.client.get(reverse("login")), "QR code")
+        self.assertEqual(self.client.get("/connexion/qr/").status_code, 404)
+
+    # ─── Carte étudiant ───
+    def test_student_card_verification(self):
+        self.client.force_login(self.student)
+        r = self.client.get(reverse("courses:student_card"))
+        self.assertContains(r, "Ma carte étudiant")
+        url = re.search(r"/carte/verifier/[^\"'\s<]+/", self.client.get(reverse("courses:student_card_qr")).json()["url"]).group(0)
+        # Un étudiant ne peut pas vérifier
+        self.assertEqual(self.client.get(url).status_code, 403)
         self.client.force_login(self.teacher)
-        self.ch = self.course_1a.chapters.create(title="Bases", order=1)
+        self.assertContains(self.client.get(url), "Carte valide")
+        self.assertContains(self.client.get(url[:-6] + "xxxxx/"), "Carte non valide")
+        self.student.is_active = False
+        self.student.save()
+        self.assertContains(self.client.get(url), "Compte désactivé")
 
-    def rows(self, *rows):
-        data = {"res-TOTAL_FORMS": str(len(rows)), "res-INITIAL_FORMS": "0",
-                "res-MIN_NUM_FORMS": "0", "res-MAX_NUM_FORMS": "30"}
-        for i, row in enumerate(rows):
-            for k, v in row.items():
-                data[f"res-{i}-{k}"] = v
-        return data
+    # ─── Mode absence ───
+    def test_absence_mode_effects(self):
+        from .models import StudyPair, UserPreferences
 
-    def test_chapter_edit_adds_resources_and_new_chapters_at_once(self):
-        url = reverse("courses:back_chapter_edit", args=[self.ch.pk])
-        page = self.client.get(url)
-        self.assertContains(page, f'data-chap="c{self.ch.pk}"')
-        self.assertContains(page, "data-chap-add")
-        data = {"title": "Bases de Python", "chap_key": ["n1"], "chap_title": ["Fonctions"]}
-        data.update(self.rows(
-            {"resource_type": "link", "title": "Doc ici", "url": "https://example.com/1", "chapter_key": f"c{self.ch.pk}"},
-            {"resource_type": "link", "title": "Doc nouveau", "url": "https://example.com/2", "chapter_key": "n1"},
-        ))
-        resp = self.client.post(url, data)
-        self.assertEqual(resp.status_code, 302)
-        self.ch.refresh_from_db()
-        self.assertEqual(self.ch.title, "Bases de Python")
-        self.assertEqual(self.course_1a.resources.get(title="Doc ici").chapter, self.ch)
-        new = self.course_1a.chapters.get(title="Fonctions")
-        self.assertGreater(new.order, self.ch.order)
-        self.assertEqual(self.course_1a.resources.get(title="Doc nouveau").chapter, new)
+        peer = get_user_model().objects.get(username="etudiant2")
+        self.client.force_login(peer)
+        until = (timezone.localdate() + timedelta(days=10)).isoformat()
+        self.client.post(reverse("courses:settings"), {"section": "absence", "absence_reason": "stage", "absence_until": until})
+        prefs = UserPreferences.objects.get(user=peer)
+        self.assertTrue(prefs.absence_active)
+        self.assertContains(self.client.get(reverse("courses:student_dashboard")), "Mode absence activé")
+        self.assertNotIn(peer, [m["user"] for m in intelligence.match_students(self.student, limit=50)])
+        self.client.force_login(self.student)
+        self.client.post(reverse("courses:pair_invite", args=[peer.pk]))
+        self.assertFalse(StudyPair.objects.exists())
+        # Retour
+        self.client.force_login(peer)
+        self.client.post(reverse("courses:settings"), {"section": "absence", "action": "end"})
+        prefs.refresh_from_db()
+        self.assertFalse(prefs.absence_active)
 
-    def test_chapter_edit_with_incomplete_resource_saves_nothing(self):
-        url = reverse("courses:back_chapter_edit", args=[self.ch.pk])
-        data = {"title": "Renommé", "chap_key": ["n1"], "chap_title": ["Fonctions"]}
-        data.update(self.rows({"resource_type": "pdf", "title": "Poly", "url": "", "chapter_key": "n1"}))
-        resp = self.client.post(url, data)
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Ajoutez un fichier ou un lien.")
-        self.assertContains(resp, 'value="Fonctions"')  # le nouveau chapitre saisi est conservé
-        self.ch.refresh_from_db()
-        self.assertEqual(self.ch.title, "Bases")
-        self.assertFalse(self.course_1a.chapters.filter(title="Fonctions").exists())
+    # ─── Accessibilité ───
+    def test_accessibility_preferences_applied(self):
+        self.client.force_login(self.student)
+        self.client.post(reverse("courses:settings"), {"section": "accessibility", "dyslexia_font": "on", "high_contrast": "on", "tts_enabled": "on"})
+        r = self.client.get(reverse("courses:student_dashboard"))
+        self.assertContains(r, 'data-dyslexia="1"')
+        self.assertContains(r, 'data-contrast="high"')
+        self.assertContains(r, "js/tts.js")
 
-    def test_other_teacher_cannot_edit_chapter(self):
+
+class TeacherSpaceTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        User = get_user_model()
+        cls.teacher = User.objects.get(username="enseignant")
+        cls.other_teacher = User.objects.get(username="enseignant2")
+        cls.admin = User.objects.get(username="admin")
+        cls.student = User.objects.get(username="etudiant2")
+        cls.foreign = User.objects.get(username="etudiant_gc")  # pas dans les modules de « enseignant »
+
+    # ─── 1. Activation par invitation ───
+    def test_admin_invites_teacher_who_sets_password(self):
+        from django.core import mail
+
+        self.client.force_login(self.admin)
+        mail.outbox.clear()
+        r = self.client.post(reverse("courses:admin_user_create"), {
+            "first_name": "Nadia", "last_name": "Ben Ali", "email": "nadia.benali@esprit.tn",
+            "role": "teacher", "send_invitation": "on", "is_active": "on",
+        })
+        user = get_user_model().objects.get(email="nadia.benali@esprit.tn")
+        self.assertRedirects(r, reverse("courses:admin_user_detail", args=[user.pk]), fetch_redirect_response=False)
+        self.assertFalse(user.has_usable_password())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertContains(self.client.get(reverse("courses:admin_user_detail", args=[user.pk])), "Invitation en attente")
+        link = re.search(r"https?://\S+/compte/activer/\S+/", mail.outbox[0].body).group(0)
+        path = "/" + link.split("://", 1)[1].split("/", 1)[1]
+        self.client.logout()
+        self.assertContains(self.client.get(path), "Activer mon compte")
+        r = self.client.post(path, {"new_password1": "Prof@UniSphere2026", "new_password2": "Prof@UniSphere2026"})
+        self.assertRedirects(r, reverse("courses:profile_edit"), fetch_redirect_response=False)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Prof@UniSphere2026"))
+        self.assertEqual(self.client.session["_auth_user_id"], str(user.pk))
+        # Lien à usage unique
+        self.client.logout()
+        self.assertContains(self.client.get(path), "déjà activé", status_code=400)
+
+    def test_admin_create_without_invitation_requires_password(self):
+        self.client.force_login(self.admin)
+        r = self.client.post(reverse("courses:admin_user_create"), {
+            "first_name": "A", "last_name": "B", "email": "ab@esprit.tn", "role": "teacher", "is_active": "on",
+        })
+        self.assertContains(r, "Saisissez un mot de passe")
+
+    # ─── 2. Profil professionnel ───
+    def test_teacher_professional_profile(self):
+        self.client.force_login(self.teacher)
+        r = self.client.get(reverse("courses:profile_edit"))
+        self.assertContains(r, "Profil professionnel")
+        self.assertNotContains(r, 'name="skills"')
+        self.client.post(reverse("courses:profile_edit"), {
+            "first_name": "Sami", "last_name": "Prof", "email": self.teacher.email,
+            "department": "info", "grade": "ma", "specialties": "IA, bases de données",
+            "office": "Bloc E 204", "office_hours": "Mardi 14h–16h",
+        })
+        p = UserProfile.objects.get(user=self.teacher)
+        self.assertEqual((p.department, p.grade, p.office), ("info", "ma", "Bloc E 204"))
+        self.assertEqual(p.specialty_list, ["IA", "bases de données"])
+        self.assertContains(self.client.get(reverse("courses:profile")), "Maître assistant")
+        # L'étudiant garde ses champs à lui
+        self.client.force_login(self.student)
+        r = self.client.get(reverse("courses:profile_edit"))
+        self.assertContains(r, 'name="skills"')
+        self.assertNotContains(r, 'name="department"')
+
+    # ─── 3. Mes étudiants ───
+    def test_students_list_filters_and_pdf(self):
+        self.client.force_login(self.teacher)
+        r = self.client.get(reverse("courses:back_students"))
+        self.assertContains(r, "@etudiant2")
+        self.assertNotContains(r, "@etudiant_gc")
+        r = self.client.get(reverse("courses:back_students"), {"program": "3IA"})
+        self.assertContains(r, "@etudiant3")
+        self.assertNotContains(r, "@etudiant2<")
+        r = self.client.get(reverse("courses:back_students"), {"q": "etu_3a"})
+        self.assertEqual(len(r.context["rows"]), 1)
+        r = self.client.get(reverse("courses:back_students"), {"format": "pdf"})
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(r.content.startswith(b"%PDF"))
+
+    def test_teacher_cannot_open_foreign_student(self):
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(reverse("courses:back_student_detail", args=[self.foreign.pk])).status_code, 404)
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(reverse("courses:back_students")).status_code, 302)
+
+    # ─── 4. Suivi personnalisé ───
+    def test_followup_notes_status_and_encouragement(self):
+        from .models import FollowUpNote, Notification, StudentFollowUp
+
+        url = reverse("courses:back_student_detail", args=[self.student.pk])
+        self.client.force_login(self.teacher)
+        self.assertContains(self.client.get(url), "Notes privées")
+        self.client.post(url, {"action": "note", "text": "Difficultés en SQL"})
+        self.client.post(url, {"action": "message", "template": "relance", "text": "On se voit jeudi ?"})
+        n = Notification.objects.filter(recipient=self.student).latest("created_at")
+        self.assertIn("On se voit jeudi ?", n.message)
+        follow = StudentFollowUp.objects.get(teacher=self.teacher, student=self.student)
+        self.assertEqual(follow.status, "in_progress")  # passe automatiquement « En suivi »
+        self.client.post(url, {"action": "status", "status": "resolved"})
+        follow.refresh_from_db()
+        self.assertEqual(follow.status, "resolved")
+        self.assertEqual(FollowUpNote.objects.filter(teacher=self.teacher, student=self.student, kind="note").count(), 1)
+        # Notes privées : un autre enseignant ne les voit pas, l'étudiant non plus
         self.client.force_login(self.other_teacher)
-        resp = self.client.post(reverse("courses:back_chapter_edit", args=[self.ch.pk]), {"title": "X"})
-        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.student)
+        self.assertNotContains(self.client.get(reverse("courses:front_notifications")), "Difficultés en SQL")
 
-    def test_module_form_renames_existing_chapter_and_adds_one(self):
-        data = self.course_post_data(title=self.course_1a.title, code=self.course_1a.code)
-        data.update({f"chap_rename_{self.ch.pk}": "Les bases", "chap_key": ["n1"], "chap_title": ["Boucles"]})
-        data.update(self.rows({"resource_type": "link", "title": "TP boucles", "url": "https://example.com/b", "chapter_key": "n1"}))
-        self.client.post(reverse("courses:back_course_edit", args=[self.course_1a.pk]), data)
-        self.ch.refresh_from_db()
-        self.assertEqual(self.ch.title, "Les bases")
-        self.assertEqual(self.course_1a.resources.get(title="TP boucles").chapter.title, "Boucles")
+    # ─── 7. Présence ───
+    def test_attendance_by_card_and_manual(self):
+        from .models import AttendanceRecord, AttendanceSession
 
-
-class SidebarGroupsTests(BaseFixture):
-    def test_everything_sits_under_cours_et_ressources_except_account(self):
-        from .navigation import build_nav, group_nav
-
-        for space in ("student", "teacher", "admin"):
-            blocks = group_nav(build_nav(space, "profile"))
-            grouped = [b for b in blocks if b["group"]]
-            self.assertEqual([b["group"]["label"] for b in grouped], ["Cours et ressources"])
-            flat = [s["title"] for b in blocks if not b["group"] for s in b["sections"]]
-            self.assertEqual(flat, ["Compte"])
-
-    def test_group_open_on_its_pages_closed_elsewhere(self):
         self.client.force_login(self.teacher)
-        resp = self.client.get(reverse("courses:back_students"))
-        self.assertContains(resp, '<details class="us-nav-group" data-group="cours" open>', html=False)
-        resp = self.client.get(reverse("courses:profile"))
-        self.assertContains(resp, '<details class="us-nav-group" data-group="cours">', html=False)
+        r = self.client.post(reverse("courses:back_attendance"), {"title": "Examen BD", "kind": "exam", "room": "A12"})
+        session = AttendanceSession.objects.get()
+        self.assertRedirects(r, reverse("courses:back_attendance_detail", args=[session.pk]), fetch_redirect_response=False)
+
+        # L'étudiant affiche sa carte, l'enseignant la vérifie (scan téléphone) → ajouté à la feuille
+        student_client = self.client_class()
+        student_client.force_login(self.student)
+        card_url = student_client.get(reverse("courses:student_card_qr")).json()["url"]
+        path = "/" + card_url.split("://", 1)[1].split("/", 1)[1]
+        self.assertContains(self.client.get(path), "Ajouté(e) à la feuille")
+        self.assertContains(self.client.get(path), "Déjà sur la feuille")
+        # Collage du lien dans la page
+        peer = get_user_model().objects.get(username="etudiant3")
+        student_client.force_login(peer)
+        card_url = student_client.get(reverse("courses:student_card_qr")).json()["url"]
+        self.client.post(reverse("courses:back_attendance_detail", args=[session.pk]), {"action": "card", "token": card_url})
+        # Ajout manuel (refusé pour un étudiant hors de mes modules)
+        manual = get_user_model().objects.get(username="etu_3a")  # 3A : classe de « enseignant » dans le seed
+        detail = reverse("courses:back_attendance_detail", args=[session.pk])
+        self.client.post(detail, {"action": "add", "student": manual.pk})
+        self.client.post(detail, {"action": "add", "student": self.foreign.pk})
+        self.assertEqual(
+            sorted(AttendanceRecord.objects.values_list("student__username", "method")),
+            [("etu_3a", "manual"), ("etudiant2", "card"), ("etudiant3", "card")],
+        )
+        self.assertEqual(self.client.get(reverse("courses:back_attendance_state", args=[session.pk])).json()["count"], 3)
+        # Faux lien refusé
+        r = self.client.post(detail, {"action": "card", "token": "abc"}, follow=True)
+        self.assertContains(r, "invalide")
+        # PDF + clôture
+        pdf = self.client.get(detail, {"format": "pdf"})
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+        self.client.post(detail, {"action": "close"})
+        session.refresh_from_db()
+        self.assertFalse(session.is_open)
+        # Séance clôturée : une carte vérifiée n'est plus ajoutée
+        self.assertNotContains(self.client.get(path), "feuille de présence")
+
+    # ─── 8. Annonces ───
+    def test_announcement_to_program(self):
+        from .models import Announcement, Notification
+
+        self.client.force_login(self.teacher)
+        r = self.client.get(reverse("courses:back_announcements"))
+        self.assertContains(r, "Tous mes étudiants (8)")  # 1A, 2A, 3A et 3IA dans le seed
+        before = Notification.objects.count()
+        self.client.post(reverse("courses:back_announcements"), {
+            "audience": "program:3A", "title": "TP déplacé", "message": "Le TP passe à jeudi.", "level": "warning",
+        })
+        self.assertEqual(Notification.objects.count() - before, 1)
+        n = Notification.objects.latest("created_at")
+        self.assertEqual(n.recipient.username, "etu_3a")
+        self.assertEqual(n.title, "📢 TP déplacé")
+        self.assertEqual(Announcement.objects.get().recipients_count, 1)
+        # Groupe inconnu → rien n'est envoyé
+        self.client.post(reverse("courses:back_announcements"), {"audience": "program:1GC", "title": "x", "message": "y"})
+        self.assertEqual(Announcement.objects.count(), 1)
+
+    # ─── 9. Statistiques ───
+    def test_stats_page(self):
+        self.client.force_login(self.teacher)
+        r = self.client.get(reverse("courses:back_stats"))
+        self.assertContains(r, "Statistiques de mes étudiants")
+        self.assertEqual(r.context["kpi"]["total"], 8)
+        self.assertContains(r, 'id="raw-filieres"')
+
+    # ─── Paramètres adaptés à l'enseignant ───
+    def test_teacher_settings_page(self):
+        self.client.force_login(self.teacher)
+        r = self.client.get(reverse("courses:settings"))
+        self.assertContains(r, "🎓 Enseignement")
+        self.assertContains(r, "Profil professionnel complet")
+        self.assertContains(r, "Mission / conférence")
+        self.assertNotContains(r, "Binômes")
+        self.assertNotContains(r, '<option value="stage">')
+        # Côté étudiant, rien ne change
+        self.client.force_login(self.student)
+        r = self.client.get(reverse("courses:settings"))
+        self.assertNotContains(r, "🎓 Enseignement")
+        self.assertContains(r, '<option value="stage">')
+
+    def test_teacher_preferences_apply(self):
+        from .models import AttendanceSession, Notification
+
+        self.client.force_login(self.teacher)
+        UserProfile.objects.filter(user=self.teacher).update(office_hours="Mardi 14h–16h")
+        self.client.post(reverse("courses:settings"), {
+            "section": "teaching", "message_signature": "Bon courage !",
+            "attendance_autoclose_hours": "2", "announcement_default_level": "deadline",
+        })  # case « permanences » décochée
+        url = reverse("courses:back_student_detail", args=[self.student.pk])
+        self.client.post(url, {"action": "message", "template": "bravo"})
+        n = Notification.objects.filter(recipient=self.student).latest("created_at")
+        self.assertIn("Bon courage !", n.message)
+        self.assertNotIn("Permanences", n.message)
+        self.assertContains(self.client.get(reverse("courses:back_announcements")), 'value="deadline" checked')
+        # Clôture automatique après 2 h
+        s = AttendanceSession.objects.create(teacher=self.teacher, title="TP")
+        AttendanceSession.objects.filter(pk=s.pk).update(created_at=timezone.now() - timedelta(hours=3))
+        s.refresh_from_db()
+        self.assertFalse(s.is_open)
+        self.assertIsNone(AttendanceSession.open_for(self.teacher))
+        # Absence enseignant : motif enseignant accepté, séance ouverte clôturée
+        AttendanceSession.objects.create(teacher=self.teacher, title="Cours")
+        until = (timezone.localdate() + timedelta(days=5)).isoformat()
+        self.client.post(reverse("courses:settings"), {"section": "absence", "absence_reason": "mission", "absence_until": until})
+        from .models import UserPreferences
+
+        self.assertTrue(UserPreferences.objects.get(user=self.teacher).absence_active)
+        self.assertFalse(AttendanceSession.objects.filter(teacher=self.teacher, closed_at__isnull=True).exists())
+        # Motif étudiant refusé pour un enseignant
+        self.client.post(reverse("courses:settings"), {"section": "absence", "action": "end"})
+        self.client.post(reverse("courses:settings"), {"section": "absence", "absence_reason": "stage", "absence_until": until})
+        self.assertFalse(UserPreferences.objects.get(user=self.teacher).absence_active)
+
+    def test_support_page_has_no_contact_button_for_teacher(self):
+        self.client.force_login(self.teacher)
+        r = self.client.get(reverse("courses:back_support"))
+        self.assertNotContains(r, "📩 Contacter")
+        self.assertContains(r, "Ouvrir la fiche de suivi")
+
+
+class AdminCenterTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        User = get_user_model()
+        cls.admin = User.objects.get(username="admin")
+        cls.teacher = User.objects.get(username="enseignant")
+        cls.student = User.objects.get(username="etudiant2")
+        cls.foreign = User.objects.get(username="etudiant_gc")
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    # ─── Paramètres adaptés à l'admin ───
+    def test_admin_settings_page_is_admin_specific(self):
+        from .models import UserPreferences
+
+        r = self.client.get(reverse("courses:settings"))
+        self.assertContains(r, 'id="admin"')
+        self.assertNotContains(r, 'id="absence"')
+        self.assertNotContains(r, 'id="privacy"')
+        self.assertNotContains(r, 'id="teaching"')
+        self.assertNotContains(r, "Supprimer mon compte")
+        self.client.post(reverse("courses:settings"), {
+            "section": "admin", "admin_users_per_page": "50",
+        })
+        prefs = UserPreferences.for_user(self.admin)
+        self.assertEqual(prefs.admin_users_per_page, 50)
+        self.assertFalse(prefs.admin_invite_by_default)
+        self.assertFalse(prefs.admin_notify_lockouts)
+        self.assertEqual(self.client.get(reverse("courses:admin_users")).context["page"].paginator.per_page, 50)
+        form = self.client.get(reverse("courses:admin_user_create")).context["form"]
+        self.assertFalse(form.initial.get("send_invitation"))
+        # le mode absence est refusé pour un admin
+        self.client.post(reverse("courses:settings"), {
+            "section": "absence", "absence_reason": "conge", "absence_until": "2099-01-01",
+        })
+        self.assertFalse(UserPreferences.for_user(self.admin).absence_active)
+
+    def test_lockout_notification_respects_admin_preference(self):
+        from .admin_tools import LOCK_MAX_FAILURES, register_failure
+        from .models import Notification, UserPreferences
+
+        prefs = UserPreferences.for_user(self.admin)
+        prefs.admin_notify_lockouts = False
+        prefs.save()
+        for _ in range(LOCK_MAX_FAILURES):
+            register_failure(self.student, "10.0.0.9")
+        self.assertFalse(Notification.objects.filter(recipient=self.admin, title__contains="verrouillé").exists())
+        prefs.admin_notify_lockouts = True
+        prefs.save()
+        for _ in range(LOCK_MAX_FAILURES):
+            register_failure(self.foreign, "10.0.0.9")
+        self.assertTrue(Notification.objects.filter(recipient=self.admin, title__contains="verrouillé").exists())
+
+    def test_3d_views_receive_their_data(self):
+        """Chaque vue 3D reçoit ses données (json_script) et garde un contenu de repli."""
+        import json
+
+        r = self.client.get(reverse("courses:admin_security"))
+        self.assertContains(r, 'data-u3d="globe"')
+        globe = r.context["globe"]
+        self.assertIn("campus", globe)
+        for p in globe["points"]:
+            self.assertIn(p["tone"], ("success", "warn", "danger"))
+        r = self.client.get(reverse("courses:admin_groups"))
+        self.assertContains(r, 'id="org-data"')
+        org = json.loads(json.dumps(r.context["org"]))  # sérialisable
+        self.assertTrue(org["admins"])
+        r = self.client.get(reverse("courses:admin_dashboard"))
+        self.assertContains(r, 'data-u3d="roles"')
+        self.assertContains(r, 'data-u3d="logins"')
+        self.assertContains(self.client.get(reverse("courses:settings")), 'data-u3d="shield"')
+        self.client.force_login(self.teacher)
+        r = self.client.get(reverse("courses:back_students"))
+        self.assertContains(r, 'id="cloud-data"')
+        self.assertEqual(len(r.context["cloud"]), len(r.context["rows"]))
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get(reverse("courses:profile")), 'data-u3d="avatar"')
+        self.assertContains(self.client.get(reverse("courses:student_card")), 'id="sc-flip-btn"')
+        self.client.logout()  # la page de connexion redirige un utilisateur déjà connecté
+        self.assertContains(self.client.get(reverse("login")), 'data-u3d="login"')
+
+    def test_removed_admin_pages(self):
+        from django.urls import NoReverseMatch
+
+        for name in ("admin_activity", "admin_support"):
+            with self.assertRaises(NoReverseMatch):
+                reverse(f"courses:{name}")
+        self.assertEqual(self.client.get("/console/activite/").status_code, 404)
+        self.assertEqual(self.client.get("/console/accompagnement/").status_code, 404)
+
+    # ─── 1. Import en masse ───
+    def test_import_csv_preview_then_create_with_invitations(self):
+        from django.core import mail
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from .models import AuditLog
+
+        csv_data = (
+            "Prénom;Nom;E-mail;Rôle;Parcours;Matricule\n"
+            "Amel;Haddad;amel.haddad@esprit.tn;etudiant;3IA;241JFT9001\n"
+            "Omar;Sassi;omar.sassi@gmail.com;etudiant;1A;\n"          # email non ESPRIT → erreur
+            "Lina;Ayari;lina.ayari@esprit.tn;enseignant;;\n"
+            "Doublon;X;amel.haddad@esprit.tn;etudiant;3IA;\n"          # doublon dans le fichier
+        ).encode("utf-8")
+        r = self.client.post(reverse("courses:admin_users_import"), {
+            "file": SimpleUploadedFile("liste.csv", csv_data, content_type="text/csv"), "default_role": "student",
+        })
+        self.assertEqual(r.context["preview"]["ok"], 2)
+        self.assertEqual(r.context["preview"]["ko"], 2)
+        self.assertContains(r, "Email en double")
+        self.assertFalse(get_user_model().objects.filter(email="amel.haddad@esprit.tn").exists())  # rien avant confirmation
+        mail.outbox.clear()
+        self.client.post(reverse("courses:admin_users_import"), {"step": "confirm", "send_invitations": "on"})
+        amel = get_user_model().objects.get(email="amel.haddad@esprit.tn")
+        self.assertEqual(amel.profile.academic_level, "3IA")
+        self.assertFalse(amel.has_usable_password())
+        self.assertEqual(get_user_model().objects.get(email="lina.ayari@esprit.tn").profile.role, "teacher")
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertTrue(AuditLog.objects.filter(action="import").exists())
+
+    def test_import_xlsx_and_template(self):
+        import openpyxl
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        tpl = self.client.get(reverse("courses:admin_users_import_template"))
+        self.assertEqual(tpl.status_code, 200)
+        wb = openpyxl.Workbook()
+        wb.active.append(["prenom", "nom", "email", "parcours"])
+        wb.active.append(["Rim", "Jaziri", "rim.jaziri@esprit.tn", "Intelligence Artificielle"])
+        buf = io.BytesIO()
+        wb.save(buf)
+        r = self.client.post(reverse("courses:admin_users_import"), {
+            "file": SimpleUploadedFile("l.xlsx", buf.getvalue()), "default_role": "student",
+        })
+        self.assertEqual(r.context["preview"]["ok"], 1, r.context["preview"]["rows"])
+
+    # ─── 2 & 3. Actions groupées + export ───
+    def test_bulk_actions_and_self_protection(self):
+        User = get_user_model()
+        ids = [self.student.pk, self.foreign.pk, self.admin.pk]
+        self.client.post(reverse("courses:admin_users_bulk"), {"ids": ids, "action": "deactivate"})
+        self.assertFalse(User.objects.get(pk=self.student.pk).is_active)
+        self.assertTrue(User.objects.get(pk=self.admin.pk).is_active)  # jamais soi-même
+        self.client.post(reverse("courses:admin_users_bulk"), {"ids": [self.student.pk], "action": "program", "program": "3IA"})
+        self.assertEqual(UserProfile.objects.get(user=self.student).academic_level, "3IA")
+        self.client.post(reverse("courses:admin_users_bulk"), {"ids": [self.foreign.pk], "action": "delete", "confirm": "non"})
+        self.assertTrue(User.objects.filter(pk=self.foreign.pk).exists())
+        self.client.post(reverse("courses:admin_users_bulk"), {"ids": [self.foreign.pk], "action": "delete", "confirm": "SUPPRIMER"})
+        self.assertFalse(User.objects.filter(pk=self.foreign.pk).exists())
+
+    def test_export_xlsx_and_pdf_follow_filters(self):
+        import openpyxl
+
+        r = self.client.get(reverse("courses:admin_users"), {"role": "teacher", "format": "xlsx"})
+        ws = openpyxl.load_workbook(io.BytesIO(r.content)).active
+        roles = {row[4] for row in ws.iter_rows(min_row=2, values_only=True)}
+        self.assertEqual(roles, {"Enseignant"})
+        pdf = self.client.get(reverse("courses:admin_users"), {"format": "pdf"})
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+
+    # ─── 4. Journal d'audit ───
+    def test_audit_records_diff_on_edit(self):
+        from .models import AuditLog
+
+        self.client.post(reverse("courses:admin_user_edit", args=[self.student.pk]), {
+            "first_name": "Youssef", "last_name": "Gharbi", "email": self.student.email, "role": "teacher",
+            "is_active": "on",
+        })
+        log = AuditLog.objects.filter(target=self.student).latest("created_at")
+        self.assertEqual(log.action, "role_change")
+        self.assertEqual(log.changes["Rôle"], ["Étudiant", "Enseignant"])
+        self.assertEqual(log.actor, self.admin)
+        r = self.client.get(reverse("courses:admin_audit"), {"action": "role_change"})
+        self.assertContains(r, "Étudiant")
+
+    # ─── 5. Verrouillage + centre de sécurité ───
+    def test_lockout_after_failures_and_unlock(self):
+        from .models import AccountLock
+
+        self.student.set_password("Bon@Mot2passe")
+        self.student.save()
+        c = self.client_class()
+        for _ in range(5):
+            c.post(reverse("login"), {"username": "etudiant2", "password": "faux", "account_type": "student"})
+        r = c.post(reverse("login"), {"username": "etudiant2", "password": "Bon@Mot2passe", "account_type": "student"})
+        self.assertContains(r, "temporairement verrouillé")
+        self.assertNotIn("_auth_user_id", c.session)
+        r = self.client.get(reverse("courses:admin_security"))
+        self.assertContains(r, "Déverrouiller")
+        self.client.post(reverse("courses:admin_security"), {"action": "unlock", "lock": AccountLock.objects.get().pk})
+        c.post(reverse("login"), {"username": "etudiant2", "password": "Bon@Mot2passe", "account_type": "student"})
+        self.assertEqual(c.session["_auth_user_id"], str(self.student.pk))
+
+    # ─── 6. Se connecter en tant que ───
+    def test_impersonation_flow(self):
+        from .models import AuditLog, LoginHistory
+
+        before = LoginHistory.objects.count()
+        r = self.client.post(reverse("courses:impersonate_start", args=[self.student.pk]))
+        self.assertEqual(self.client.session["_auth_user_id"], str(self.student.pk))
+        self.assertEqual(LoginHistory.objects.count(), before)  # pas de fausse connexion
+        r = self.client.get(reverse("courses:student_dashboard"))
+        self.assertContains(r, "en tant que")
+        # Secrets protégés
+        r = self.client.get(reverse("courses:settings_export"))
+        self.assertEqual(r.status_code, 302)
+        # Pas d'accès à la console pendant l'incarnation
+        self.assertNotEqual(self.client.get(reverse("courses:admin_users")).status_code, 200)
+        self.client.post(reverse("courses:impersonate_stop"))
+        self.assertEqual(self.client.session["_auth_user_id"], str(self.admin.pk))
+        self.assertEqual(AuditLog.objects.filter(action__in=["imp_start", "imp_stop"]).count(), 2)
+        # Interdit sur un autre admin
+        other = get_user_model().objects.create_user("admin2", "a2@esprit.tn", "x", is_superuser=True)
+        self.client.post(reverse("courses:impersonate_start", args=[other.pk]))
+        self.assertEqual(self.client.session["_auth_user_id"], str(self.admin.pk))
+
+    # ─── 9. Groupes ───
+    def test_groups_split_and_teacher_access(self):
+        from .models import StudentGroup
+        from .teacher_views import my_students
+
+        year = StudentGroup.current_year()
+        r = self.client.post(reverse("courses:admin_groups"), {"action": "create", "name": "1GC-A", "program": "1GC", "academic_year": year})
+        g = StudentGroup.objects.get(name="1GC-A")
+        self.assertRedirects(r, reverse("courses:admin_group_detail", args=[g.pk]), fetch_redirect_response=False)
+        self.client.post(reverse("courses:admin_group_detail", args=[g.pk]), {"action": "add_students", "students": [self.foreign.pk]})
+        self.assertNotIn(self.foreign, my_students(self.teacher))
+        self.client.post(reverse("courses:admin_group_detail", args=[g.pk]), {"action": "teachers", "teachers": [self.teacher.pk]})
+        self.assertIn(self.foreign, my_students(self.teacher))  # rattaché via le groupe
+        self.client.force_login(self.teacher)
+        self.assertContains(self.client.get(reverse("courses:back_students")), "1GC-A")
+        # Répartition automatique
+        self.client.force_login(self.admin)
+        for i in range(4):
+            u = get_user_model().objects.create_user(f"s3ia{i}", f"s3ia{i}@esprit.tn", "x", last_name=f"Z{i}")
+            UserProfile.objects.filter(user=u).update(role="student", academic_level="3IA")
+        self.client.post(reverse("courses:admin_groups"), {"action": "split", "program": "3IA", "count": "2", "academic_year": year})
+        sizes = sorted(g.students.count() for g in StudentGroup.objects.filter(program="3IA"))
+        self.assertEqual(sum(sizes), get_user_model().objects.filter(profile__academic_level="3IA", is_active=True, profile__role="student").count())
+        self.assertLessEqual(sizes[-1] - sizes[0], 1)  # équilibré
+
+    # ─── 10. Absences ───
+    def test_absences_overview_and_end(self):
+        from .models import UserPreferences
+
+        prefs = UserPreferences.for_user(self.teacher)
+        prefs.absence_reason, prefs.absence_until = "mission", timezone.localdate() + timedelta(days=3)
+        prefs.save()
+        r = self.client.get(reverse("courses:admin_absences"))
+        self.assertContains(r, "Mission / conférence")
+        self.client.post(reverse("courses:admin_absences"), {"action": "end", "prefs": prefs.pk})
+        prefs.refresh_from_db()
+        self.assertFalse(prefs.absence_active)
+
+    # ─── 11. Suivi des enseignants ───
+    def test_teachers_overview_and_reminder(self):
+        from .models import Notification
+
+        r = self.client.get(reverse("courses:admin_teachers"))
+        self.assertContains(r, "Profils incomplets")
+        self.client.post(reverse("courses:admin_teachers"), {"action": "remind", "user": self.teacher.pk})
+        self.assertTrue(Notification.objects.filter(recipient=self.teacher, title__contains="profil professionnel").exists())
+
+    # ─── 12. Données personnelles ───
+    def test_users_cannot_request_account_deletion(self):
+        from django.urls import NoReverseMatch
+
+        with self.assertRaises(NoReverseMatch):
+            reverse("courses:account_deletion_request")
+        for user in (self.student, self.teacher):
+            self.client.force_login(user)
+            r = self.client.get(reverse("courses:settings"))
+            self.assertNotContains(r, "Supprimer mon compte")
+            self.assertEqual(self.client.post("/parametres/suppression-compte/").status_code, 404)
+
+    def test_anonymize_inactive_requires_confirmation(self):
+        old = get_user_model().objects.create_user("vieux", "vieux@esprit.tn", "x")
+        get_user_model().objects.filter(pk=old.pk).update(date_joined=timezone.now() - timedelta(days=800))
+        r = self.client.get(reverse("courses:admin_privacy"), {"months": 12})
+        self.assertContains(r, "@vieux")
+        self.client.post(reverse("courses:admin_privacy") + "?months=12", {"action": "anonymize", "ids": [old.pk], "confirm": "oui"})
+        old.refresh_from_db()
+        self.assertEqual(old.username, "vieux")
+        self.client.post(reverse("courses:admin_privacy") + "?months=12", {"action": "anonymize", "ids": [old.pk], "confirm": "ANONYMISER"})
+        old.refresh_from_db()
+        self.assertTrue(old.username.startswith("anonyme-"))

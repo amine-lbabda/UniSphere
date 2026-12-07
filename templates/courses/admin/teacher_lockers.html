@@ -1,0 +1,50 @@
+{% extends "layouts/admin.html" %}
+{% load static unisphere %}
+{% block title %}Enseignants — Academic Control Center{% endblock %}
+{% block page_title %}Vestiaire des enseignants{% endblock %}
+{% block page_sub %}{{ coats|length }} enseignant{{ coats|length|pluralize }}{% if to_grade %} · {{ to_grade }} rendu{{ to_grade|pluralize }} en attente de correction{% endif %}{% if unassigned %} · {{ unassigned }} sans classe{% endif %}{% endblock %}
+{% block admin_actions %}
+<a href="{% url 'courses:admin_classes' %}" class="us-btn us-btn-ghost">{% icon "folder" %}Classes</a>
+<a href="{% url 'courses:admin_user_create' %}" class="us-btn us-btn-primary">{% icon "plus" %}Ajouter</a>
+{% endblock %}
+{% block admin_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
+
+{% block content %}
+{% if coats %}
+<nav class="dp-chips cc-filter" data-cc-filter aria-label="Filtrer par département">
+  <button type="button" class="dp-chip is-on" data-filter="" aria-pressed="true">Tous</button>
+  {% for d in departments %}
+  <button type="button" class="dp-chip" data-filter="{{ d.slug }}" aria-pressed="false"><span class="cc-dot" data-dept="{{ d.slot }}" aria-hidden="true"></span>{{ d.name }}</button>
+  {% endfor %}
+</nav>
+
+<section class="cc-lockers" aria-label="Blouses des enseignants">
+  <ul class="cc-rail" role="list">
+    {% for t in coats %}
+    <li class="cc-hook" data-depts="{{ t.departments|join:' ' }}" style="--i: {{ forloop.counter0 }}">
+      <button type="button" class="cc-coat" data-card="te-{{ t.pk }}" aria-haspopup="dialog"
+              {% if t.slot != None %}data-dept="{{ t.slot }}"{% endif %}
+              aria-label="{{ t.name }} : {{ t.classes|length }} classe{{ t.classes|length|pluralize }}, {{ t.courses|length }} module{{ t.courses|length|pluralize }}. Ouvrir la fiche">
+        {% include "partials/control/coat_svg.html" with initials=t.initials %}
+        <span class="cc-tag">
+          <strong>{{ t.name }}</strong>
+          <small>{% if t.classes %}{{ t.classes|length }} classe{{ t.classes|length|pluralize }} · {{ t.courses|length }} module{{ t.courses|length|pluralize }}{% else %}aucune classe{% endif %}</small>
+          {% if t.to_grade %}<small class="is-warn">{{ t.to_grade }} à corriger</small>{% endif %}
+        </span>
+      </button>
+    </li>
+    {% endfor %}
+  </ul>
+  <div class="cc-bench" aria-hidden="true"></div>
+</section>
+<p class="cc-small cc-filter-empty" data-cc-filter-empty hidden>Aucun enseignant affecté à ce département.</p>
+
+{% for t in coats %}{% include "partials/control/teacher_card.html" with t=t %}{% endfor %}
+{% include "partials/control/dialog.html" %}
+{% else %}
+  {% url 'courses:admin_user_create' as add_url %}
+  {% include "partials/components/empty_state.html" with icon="user" title="Le vestiaire est vide" text="Créez un compte enseignant puis affectez-lui des classes." action_url=add_url action_label="Ajouter un enseignant" %}
+{% endif %}
+{% endblock %}
+
+{% block admin_js %}<script src="{% static 'js/control-center.js' %}" defer></script>{% endblock %}

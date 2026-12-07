@@ -1,0 +1,111 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Import en masse — Centre de contrôle{% endblock %}
+{% block page_title %}Import en masse{% endblock %}
+{% block page_sub %}Créez des dizaines de comptes à partir d’un fichier Excel ou CSV{% endblock %}
+{% block admin_actions %}
+<a href="{% url 'courses:admin_users_import_template' %}" class="btn btn-secondary btn-sm">⬇️ Télécharger le modèle Excel</a>
+{% endblock %}
+
+{% block content %}
+{% if not preview %}
+<div class="ac-grid-2">
+  <form method="post" enctype="multipart/form-data" class="form-card reveal ac-drop" id="ac-drop">
+    {% csrf_token %}
+    <div class="ac-drop-zone">
+      <div class="ac-drop-ico" aria-hidden="true">📂</div>
+      <p><strong>Glissez votre fichier ici</strong> ou</p>
+      <label class="btn btn-primary btn-sm" for="ac-file">Choisir un fichier</label>
+      <input type="file" name="file" id="ac-file" accept=".csv,.xlsx,.xlsm,.txt" required>
+      <p class="help" id="ac-file-name">.xlsx ou .csv — {{ max_rows }} lignes maximum</p>
+    </div>
+    <label for="ac-role" style="font-weight:600;">Rôle par défaut (si la colonne « rôle » est vide)</label>
+    <select name="default_role" id="ac-role" class="form-control">
+      <option value="student">Étudiant</option>
+      <option value="teacher">Enseignant</option>
+    </select>
+    <button type="submit" class="btn btn-primary" style="margin-top:.75rem;">Analyser le fichier →</button>
+    <p class="help">Rien n’est créé à cette étape : vous verrez d’abord un aperçu ligne par ligne.</p>
+  </form>
+
+  <section class="form-card reveal">
+    <h3 class="mod-section-title" style="margin-top:0;">📋 Format attendu</h3>
+    <table class="data-table">
+      <thead><tr><th>Colonne</th><th>Obligatoire</th><th>Exemple</th></tr></thead>
+      <tbody>
+        <tr><td>prenom</td><td>✅</td><td>Sara</td></tr>
+        <tr><td>nom</td><td>✅</td><td>Mansouri</td></tr>
+        <tr><td>email</td><td>✅</td><td>sara.mansouri@esprit.tn</td></tr>
+        <tr><td>role</td><td>—</td><td>etudiant / enseignant</td></tr>
+        <tr><td>parcours</td><td>étudiants</td><td>1A, 3IA, 4A-FINTECH…</td></tr>
+        <tr><td>matricule</td><td>—</td><td>241JFT0001</td></tr>
+        <tr><td>telephone</td><td>—</td><td>+216 20 000 000</td></tr>
+      </tbody>
+    </table>
+    <p class="help">Les noms de colonnes peuvent avoir des majuscules ou des accents (« Prénom », « E-mail »…). Séparateur CSV : virgule ou point-virgule.</p>
+  </section>
+</div>
+{% else %}
+<section class="ac-preview-head reveal">
+  <div>
+    <strong>📄 {{ preview.file }}</strong>
+    <span>{{ preview.rows|length }} ligne{{ preview.rows|length|pluralize }} analysée{{ preview.rows|length|pluralize }}</span>
+  </div>
+  <div class="ac-pills">
+    <span class="ac-pill ok">✅ {{ preview.ok }} prête{{ preview.ok|pluralize }}</span>
+    {% if preview.ko %}<span class="ac-pill ko">❌ {{ preview.ko }} en erreur</span>{% endif %}
+    {% for role, n in preview.roles %}<span class="ac-pill">{% if role == "teacher" %}👩‍🏫 {{ n }} enseignant{{ n|pluralize }}{% else %}🎓 {{ n }} étudiant{{ n|pluralize }}{% endif %}</span>{% endfor %}
+  </div>
+</section>
+{% if preview.truncated %}<div class="alert alert-warning">Seules les {{ max_rows }} premières lignes ont été lues.</div>{% endif %}
+
+<div class="table-wrap reveal">
+  <table class="data-table">
+    <thead><tr><th>Ligne</th><th>État</th><th>Nom</th><th>Email</th><th>Rôle</th><th>Parcours</th><th>Matricule</th></tr></thead>
+    <tbody>
+      {% for r in preview.rows %}
+      <tr class="{% if r.errors %}ac-row-ko{% endif %}">
+        <td>{{ r.line }}</td>
+        <td>{% if r.errors %}<span class="badge badge-archived">Erreur</span><br><small class="ac-err">{{ r.errors|join:" · " }}</small>{% else %}<span class="badge badge-published">OK</span>{% endif %}</td>
+        <td>{{ r.data.first_name }} {{ r.data.last_name }}</td>
+        <td>{{ r.data.email }}</td>
+        <td>{% if r.data.role == "teacher" %}Enseignant{% else %}Étudiant{% endif %}</td>
+        <td>{{ r.data.academic_level|default:"—" }}</td>
+        <td>{{ r.data.student_id|default:"—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<form method="post" class="form-card reveal ac-confirm">
+  {% csrf_token %}
+  <input type="hidden" name="step" value="confirm">
+  <label class="ac-check">
+    <input type="checkbox" name="send_invitations" checked>
+    <span><strong>📧 Envoyer les invitations par email</strong><br><small class="help">Chaque personne choisit son mot de passe (lien valable 7 jours).</small></span>
+  </label>
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary" {% if not preview.ok %}disabled{% endif %}>Créer {{ preview.ok }} compte{{ preview.ok|pluralize }}</button>
+    <a href="{% url 'courses:admin_users_import' %}" class="btn btn-secondary">Annuler</a>
+  </div>
+  {% if preview.ko %}<p class="help">Les {{ preview.ko }} ligne(s) en erreur seront ignorées : corrigez-les dans le fichier puis importez-les à nouveau.</p>{% endif %}
+</form>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}{{ block.super }}
+<script>
+(function () {
+  const form = document.getElementById("ac-drop");
+  if (!form) return;
+  const input = document.getElementById("ac-file");
+  const label = document.getElementById("ac-file-name");
+  const zone = form.querySelector(".ac-drop-zone");
+  const show = () => { if (input.files[0]) label.textContent = "📄 " + input.files[0].name; };
+  input.addEventListener("change", show);
+  ["dragenter", "dragover"].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove("over"); }));
+  zone.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); } });
+})();
+</script>
+{% endblock %}

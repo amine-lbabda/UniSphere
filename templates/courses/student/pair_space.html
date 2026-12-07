@@ -1,0 +1,282 @@
+{% extends "layouts/student.html" %}
+{% load static %}
+{% block title %}Espace binôme — UniSphere{% endblock %}
+{% block page_title %}Espace binôme{% endblock %}
+{% block page_sub %}{{ pair.inviter.get_full_name|default:pair.inviter.username }} &amp; {{ pair.invitee.get_full_name|default:pair.invitee.username }}{% endblock %}
+
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/pair-space.css' %}?v=1">{% endblock %}
+
+{% block content %}
+<div class="academic-page ps-page" id="pair-space"
+     data-chat-url="{% url 'courses:pair_chat' pair.pk %}"
+     data-notes-url="{% url 'courses:pair_notes' pair.pk %}"
+     data-last-id="{{ last_msg_id }}"
+     data-active="{{ active|yesno:'1,0' }}">
+
+  {# ─── En-tête : les deux membres ─── #}
+  <section class="ps-hero">
+    <div class="ps-members">
+      {% for u in members %}
+      <div class="ps-member">
+        {% if u.profile.photo %}<img src="{{ u.profile.photo.url }}" alt="" class="ps-avatar">
+        {% else %}<span class="ps-avatar">{{ u.first_name|default:u.username|slice:":1"|upper }}</span>{% endif %}
+        <div>
+          <strong>{{ u.get_full_name|default:u.username }}{% if u == request.user %} <small>(vous)</small>{% endif %}</strong>
+          <small>{{ u.profile.get_academic_level_display|default:"—" }}</small>
+          {% if u != request.user %}
+          <span class="ps-presence {% if partner_online %}on{% endif %}" id="partner-presence">
+            <i></i><span>{% if partner_online %}Dans l’espace{% else %}Absent(e){% endif %}</span>
+          </span>
+          {% endif %}
+        </div>
+      </div>
+      {% if forloop.first %}<span class="ps-link" aria-hidden="true">🤝</span>{% endif %}
+      {% endfor %}
+    </div>
+    <div class="ps-hero-side">
+      <span class="ps-status ps-{{ pair.status }}">{{ pair.get_status_display }}</span>
+      {% if pair.status == "pending" or pair.status == "accepted" %}
+      <form method="post" action="{% url 'courses:pair_end' pair.pk %}" data-confirm="{% if waiting %}Annuler l’invitation ?{% else %}Mettre fin à ce binôme ? L’espace restera consultable.{% endif %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-ghost">{% if waiting %}Annuler l’invitation{% else %}Quitter le binôme{% endif %}</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if partner_prefs.absence_active %}
+  <section class="ps-invite muted">
+    <h3>🏖️ {{ partner.first_name|default:partner.username }} est absent(e) jusqu’au {{ partner_prefs.absence_until|date:"d/m/Y" }} ({{ partner_prefs.get_absence_reason_display|lower }})</h3>
+    {% if partner_prefs.absence_message %}<p>« {{ partner_prefs.absence_message }} »</p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if can_respond %}
+  <section class="ps-invite">
+    <div>
+      <h3>📩 {{ partner.get_full_name|default:partner.username }} vous propose de former un binôme</h3>
+      <p>{{ pair.message|default:"Travaillez ensemble : réunions Google Meet, discussion, tâches partagées et séances planifiées." }}</p>
+    </div>
+    <form method="post" action="{% url 'courses:pair_respond' pair.pk %}" class="ps-invite-actions">
+      {% csrf_token %}
+      <button type="submit" name="action" value="accept" class="btn btn-primary">✅ Accepter</button>
+      <button type="submit" name="action" value="decline" class="btn btn-secondary">Refuser</button>
+    </form>
+  </section>
+  {% elif waiting %}
+  <section class="ps-invite muted">
+    <h3>⏳ En attente de la réponse de {{ partner.get_full_name|default:partner.username }}</h3>
+    <p>L’espace s’ouvrira dès que l’invitation sera acceptée. Vous serez prévenu(e) par une notification.</p>
+  </section>
+  {% elif not active %}
+  <section class="ps-invite muted">
+    <h3>Ce binôme est {{ pair.get_status_display|lower }}.</h3>
+    <p>L’historique reste consultable en lecture seule.</p>
+  </section>
+  {% endif %}
+
+  <div class="ps-grid {% if not active %}is-readonly{% endif %}">
+
+    {# ─── Google Meet ─── #}
+    <section class="ps-card ps-meet" id="meet">
+      <h3>🎥 Réunion Google Meet</h3>
+      {% if pair.meet_link %}
+        <p class="ps-meet-link"><span>{{ pair.meet_link }}</span>
+          <button type="button" class="ps-copy" data-copy="{{ pair.meet_link }}" title="Copier le lien">📋</button></p>
+        <a href="{{ pair.meet_link }}" target="_blank" rel="noopener" class="btn btn-primary ps-join">▶ Rejoindre la réunion</a>
+      {% else %}
+        <p class="us-muted">Aucune réunion en cours. Créez-en une et partagez le lien : votre binôme pourra la rejoindre d’un clic.</p>
+      {% endif %}
+      {% if active %}
+      <ol class="ps-steps">
+        <li><a href="https://meet.google.com/new" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">➕ Créer une réunion Google Meet</a></li>
+        <li>Copiez l’adresse de la réunion et collez-la ici :</li>
+      </ol>
+      <form method="post" action="{% url 'courses:pair_meet' pair.pk %}" class="ps-inline">
+        {% csrf_token %}
+        <input type="url" name="meet_link" class="form-control" placeholder="https://meet.google.com/abc-defg-hij" required pattern="https://meet\.google\.com/.+">
+        <button type="submit" class="btn btn-sm btn-primary">Partager</button>
+      </form>
+      {% if pair.meet_link %}
+      <form method="post" action="{% url 'courses:pair_meet' pair.pk %}">
+        {% csrf_token %}
+        <button type="submit" name="action" value="clear" class="ps-text-btn">Retirer le lien</button>
+      </form>
+      {% endif %}
+      {% endif %}
+    </section>
+
+    {# ─── Minuteur de concentration ─── #}
+    <section class="ps-card ps-timer" id="timer">
+      <h3>⏱ Minuteur de travail</h3>
+      <div class="ps-clock" id="ps-clock">25:00</div>
+      <div class="ps-timer-modes">
+        <button type="button" data-min="25" class="on">Focus 25</button>
+        <button type="button" data-min="50">Focus 50</button>
+        <button type="button" data-min="5">Pause 5</button>
+      </div>
+      <div class="ps-inline">
+        <button type="button" class="btn btn-sm btn-primary" id="ps-timer-start">Démarrer</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="ps-timer-reset">Réinitialiser</button>
+      </div>
+      <p class="us-muted" style="margin:.5rem 0 0;">Lancez-le en même temps pendant votre Meet pour travailler au même rythme.</p>
+    </section>
+
+    {# ─── Discussion ─── #}
+    <section class="ps-card ps-chat" id="chat">
+      <h3>💬 Discussion</h3>
+      <div class="ps-chat-log" id="ps-chat-log" aria-live="polite">
+        {% for m in chat %}
+        <div class="ps-msg {% if m.author_id == request.user.pk %}mine{% endif %}" data-id="{{ m.pk }}">
+          <span class="ps-msg-meta">{{ m.author.get_full_name|default:m.author.username }} · {{ m.created_at|date:"d/m H:i" }}</span>
+          <p>{{ m.text|linebreaksbr }}</p>
+        </div>
+        {% empty %}
+        <p class="us-muted ps-chat-empty" id="ps-chat-empty">Aucun message. Dites bonjour 👋</p>
+        {% endfor %}
+      </div>
+      {% if active %}
+      <form class="ps-chat-form" id="ps-chat-form">
+        {% csrf_token %}
+        <input type="text" name="text" class="form-control" placeholder="Écrire un message…" maxlength="1000" autocomplete="off" required>
+        <button type="submit" class="btn btn-primary">Envoyer</button>
+      </form>
+      {% endif %}
+    </section>
+
+    {# ─── Tâches ─── #}
+    <section class="ps-card ps-tasks" id="tasks">
+      <h3>✅ Tâches du binôme <small class="us-muted">{{ tasks_done }}/{{ tasks|length }}</small></h3>
+      {% if tasks %}<div class="us-bar success"><span style="width:{{ tasks_pct }}%"></span></div>{% endif %}
+      <ul class="ps-task-list">
+        {% for t in tasks %}
+        <li class="{% if t.done %}done{% endif %}">
+          <form method="post" action="{% url 'courses:pair_task_action' pair.pk t.pk %}">
+            {% csrf_token %}
+            <button type="submit" name="action" value="toggle" class="ps-check" {% if not active %}disabled{% endif %} aria-label="{% if t.done %}Marquer à faire{% else %}Marquer terminée{% endif %}">{% if t.done %}✔{% endif %}</button>
+          </form>
+          <div class="ps-task-body">
+            <span>{{ t.title }}</span>
+            <small class="us-muted">
+              {% if t.assigned_to %}👤 {{ t.assigned_to.first_name|default:t.assigned_to.username }}{% else %}👥 Les deux{% endif %}
+              {% if t.due_date %} · 📅 {{ t.due_date|date:"d/m" }}{% endif %}
+            </small>
+          </div>
+          {% if active %}
+          <form method="post" action="{% url 'courses:pair_task_action' pair.pk t.pk %}">
+            {% csrf_token %}
+            <button type="submit" name="action" value="delete" class="ps-text-btn danger" aria-label="Supprimer la tâche">✕</button>
+          </form>
+          {% endif %}
+        </li>
+        {% empty %}
+        <li class="us-muted">Aucune tâche. Répartissez-vous le travail ci-dessous.</li>
+        {% endfor %}
+      </ul>
+      {% if active %}
+      <form method="post" action="{% url 'courses:pair_task_add' pair.pk %}" class="ps-form-grid">
+        {% csrf_token %}
+        <input type="text" name="title" class="form-control" placeholder="Nouvelle tâche (ex. réviser le chapitre 3)" maxlength="200" required>
+        <select name="assigned_to" class="form-control" aria-label="Assignée à">
+          <option value="">👥 Les deux</option>
+          {% for u in members %}<option value="{{ u.pk }}">👤 {{ u.first_name|default:u.username }}{% if u == request.user %} (moi){% endif %}</option>{% endfor %}
+        </select>
+        <input type="date" name="due_date" class="form-control" aria-label="Échéance">
+        <button type="submit" class="btn btn-sm btn-primary">Ajouter</button>
+      </form>
+      {% endif %}
+    </section>
+
+    {# ─── Séances planifiées ─── #}
+    <section class="ps-card ps-sessions" id="sessions">
+      <h3>📅 Séances de travail</h3>
+      <ul class="ps-session-list">
+        {% for s in upcoming %}
+        <li class="{% if s.live %}live{% endif %}">
+          <div class="ps-date"><strong>{{ s.starts_at|date:"d" }}</strong><span>{{ s.starts_at|date:"M" }}</span></div>
+          <div class="ps-task-body">
+            <span>{{ s.title }} {% if s.live %}<em class="ps-live">EN COURS</em>{% endif %}</span>
+            <small class="us-muted">{{ s.starts_at|date:"l d/m à H:i" }} · {{ s.duration_minutes }} min</small>
+            <div class="ps-session-actions">
+              {% if pair.meet_link %}<a href="{{ pair.meet_link }}" target="_blank" rel="noopener">🎥 Meet</a>{% endif %}
+              <a href="{{ s.gcal }}" target="_blank" rel="noopener">📆 Ajouter à Google Agenda</a>
+            </div>
+          </div>
+          {% if active %}
+          <form method="post" action="{% url 'courses:pair_session_delete' pair.pk s.pk %}" data-confirm="Supprimer cette séance ?">
+            {% csrf_token %}
+            <button type="submit" class="ps-text-btn danger" aria-label="Supprimer la séance">✕</button>
+          </form>
+          {% endif %}
+        </li>
+        {% empty %}
+        <li class="us-muted">Aucune séance prévue.</li>
+        {% endfor %}
+      </ul>
+      {% if active %}
+      <form method="post" action="{% url 'courses:pair_session_add' pair.pk %}" class="ps-form-grid">
+        {% csrf_token %}
+        <input type="text" name="title" class="form-control" placeholder="Objet (ex. préparation du quiz)" maxlength="150">
+        <input type="datetime-local" name="starts_at" class="form-control" required aria-label="Date et heure">
+        <select name="duration" class="form-control" aria-label="Durée">
+          <option value="30">30 min</option><option value="60" selected>1 h</option>
+          <option value="90">1 h 30</option><option value="120">2 h</option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-primary">Planifier</button>
+      </form>
+      {% endif %}
+      {% if past_sessions %}
+      <details class="ps-past"><summary>Séances passées ({{ past_sessions|length }})</summary>
+        <ul>{% for s in past_sessions %}<li>{{ s.starts_at|date:"d/m H:i" }} — {{ s.title }}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+    </section>
+
+    {# ─── Notes partagées ─── #}
+    <section class="ps-card ps-notes" id="notes">
+      <h3>📝 Notes partagées</h3>
+      <textarea id="ps-notes" class="form-control" rows="9" placeholder="Plan de travail, résumé de séance, questions à poser au professeur…" {% if not active %}readonly{% endif %}>{{ pair.notes }}</textarea>
+      <p class="us-muted ps-notes-status" id="ps-notes-status">
+        {% if pair.notes_updated_at %}Dernière modification par {{ pair.notes_updated_by.first_name|default:pair.notes_updated_by.username }} le {{ pair.notes_updated_at|date:"d/m à H:i" }}{% else %}Enregistrement automatique.{% endif %}
+      </p>
+    </section>
+
+    {# ─── Ressources partagées ─── #}
+    <section class="ps-card ps-links" id="links">
+      <h3>🔗 Ressources partagées</h3>
+      <ul class="ps-link-list">
+        {% for l in links %}
+        <li>
+          <a href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{{ l.title }}</a>
+          <small class="us-muted">par {{ l.added_by.first_name|default:l.added_by.username }}</small>
+          {% if active %}
+          <form method="post" action="{% url 'courses:pair_link_delete' pair.pk l.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="ps-text-btn danger" aria-label="Retirer">✕</button>
+          </form>
+          {% endif %}
+        </li>
+        {% empty %}
+        <li class="us-muted">Partagez un document Google Drive, une vidéo, un exercice…</li>
+        {% endfor %}
+      </ul>
+      {% if active %}
+      <form method="post" action="{% url 'courses:pair_link_add' pair.pk %}" class="ps-form-grid">
+        {% csrf_token %}
+        <input type="text" name="title" class="form-control" placeholder="Titre" maxlength="150">
+        <input type="url" name="url" class="form-control" placeholder="https://…" required>
+        <button type="submit" class="btn btn-sm btn-primary">Ajouter</button>
+      </form>
+      {% endif %}
+      {% if common_courses %}
+      <h4 class="ps-sub">📚 Modules en commun</h4>
+      <div class="us-tags">{% for c in common_courses %}<span class="us-tag">{{ c.title }}</span>{% endfor %}</div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block desk_js %}
+<script src="{% static 'js/pair-space.js' %}?v=1"></script>
+{% endblock %}

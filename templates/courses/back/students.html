@@ -7,8 +7,8 @@
 
 {% block content %}
 <nav class="dp-chips cc-view-toggle" aria-label="Affichage">
-  <a class="dp-chip{% if view == 'salle' %} is-on{% endif %}" href="{% url 'courses:back_students' %}"{% if view == 'salle' %} aria-current="page"{% endif %}>{% icon "users" %}Salle de classe 3D</a>
-  <a class="dp-chip{% if view == 'tableau' %} is-on{% endif %}" href="{% url 'courses:back_students' %}?vue=tableau"{% if view == 'tableau' %} aria-current="page"{% endif %}>{% icon "chart" %}Tableau</a>
+  <a class="dp-chip{% if view == 'salle' %} is-on{% endif %}" href="{% url 'courses:back_classroom' %}"{% if view == 'salle' %} aria-current="page"{% endif %}>{% icon "users" %}Salle de classe 3D</a>
+  <a class="dp-chip{% if view == 'tableau' %} is-on{% endif %}" href="{% url 'courses:back_classroom' %}?vue=tableau"{% if view == 'tableau' %} aria-current="page"{% endif %}>{% icon "chart" %}Tableau</a>
 </nav>
 {% if view == "salle" %}
   {% for room in rooms %}

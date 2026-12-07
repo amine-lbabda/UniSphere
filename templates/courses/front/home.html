@@ -5,6 +5,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/home.css' %}">
+<link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -94,6 +95,77 @@
         <div id="uh-detail"></div>
       </div>
     </div>
+  </div>
+</section>
+
+{# ─── Vie du campus : événements et clubs ─── #}
+<section class="section" id="evenements" style="padding-top:0;">
+  <div class="container">
+    <div class="section-head reveal">
+      <div>
+        <h2>Événements à venir</h2>
+        <p>Consultez les activités du campus et inscrivez-vous.</p>
+      </div>
+      <div class="home-event-links">
+        <a href="#clubs" class="btn btn-ghost">Découvrir les clubs</a>
+        <a href="{% url 'events:liste' %}" class="btn btn-primary">Tous les événements</a>
+      </div>
+    </div>
+    {% include "Events/partials/upcoming_events.html" with events=upcoming_events %}
+  </div>
+</section>
+
+<section class="section" id="clubs">
+  <div class="container">
+    <div class="section-head reveal">
+      <div>
+        <h2>Clubs à découvrir</h2>
+        <p>Rejoignez un club gratuit pour participer à la vie du campus.</p>
+      </div>
+      <a href="{% url 'clubs:liste' %}" class="btn btn-ghost">Tous les clubs</a>
+    </div>
+    {% if clubs %}
+    <div class="feature-grid home-community-grid">
+      {% for club in clubs %}
+      <article class="feature-card feature-card-body feature-item">
+        <div class="feature-item-main">
+          <h3>{{ club.name }}</h3>
+          <p>{{ club.description|truncatewords:24 }}</p>
+          <div class="feature-meta">
+            {% if club.field_club and club.field_club != " " %}
+            <span class="feature-badge">{{ club.field_club }}</span>
+            {% endif %}
+            {% if club.free_club %}
+            <span class="feature-badge is-success">Adhésion gratuite</span>
+            {% else %}
+            <span class="feature-badge is-warning">Cotisation : {{ club.membership_fee }}</span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="feature-actions">
+          {% if user.is_authenticated %}
+            {% if club.user_is_board_member or club.user_is_member %}
+            <span class="event-preview-status">Vous êtes membre</span>
+            {% elif club.free_club %}
+            <form method="post" action="{% url 'clubs:join' club.pk %}">
+              {% csrf_token %}
+              <button class="btn btn-primary btn-sm" type="submit">Rejoindre le club</button>
+            </form>
+            {% else %}
+            <span class="feature-badge is-warning">Adhésion payante indisponible</span>
+            {% endif %}
+          {% else %}
+          <a class="btn btn-primary btn-sm" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Se connecter pour rejoindre</a>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="feature-card feature-empty">
+      <p>Aucun club n’est disponible pour le moment.</p>
+    </div>
+    {% endif %}
   </div>
 </section>
 

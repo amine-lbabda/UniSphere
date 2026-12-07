@@ -1,50 +1,50 @@
 {% extends "layouts/admin.html" %}
-{% load static unisphere %}
-{% block title %}Enseignants — Academic Control Center{% endblock %}
-{% block page_title %}Vestiaire des enseignants{% endblock %}
-{% block page_sub %}{{ coats|length }} enseignant{{ coats|length|pluralize }}{% if to_grade %} · {{ to_grade }} rendu{{ to_grade|pluralize }} en attente de correction{% endif %}{% if unassigned %} · {{ unassigned }} sans classe{% endif %}{% endblock %}
+{% block title %}Enseignants — Centre de contrôle{% endblock %}
+{% block page_title %}Suivi des enseignants{% endblock %}
+{% block page_sub %}Activation, profils et utilisation de l’espace enseignant{% endblock %}
 {% block admin_actions %}
-<a href="{% url 'courses:admin_classes' %}" class="us-btn us-btn-ghost">{% icon "folder" %}Classes</a>
-<a href="{% url 'courses:admin_user_create' %}" class="us-btn us-btn-primary">{% icon "plus" %}Ajouter</a>
+{% if kpi.pending %}<form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="invite"><button type="submit" class="btn btn-secondary btn-sm">📧 Renvoyer les {{ kpi.pending }} invitation{{ kpi.pending|pluralize }}</button></form>{% endif %}
+{% if kpi.incomplete %}<form method="post" style="display:inline;" data-confirm="Envoyer un rappel à tous les enseignants dont le profil est incomplet ?">{% csrf_token %}<input type="hidden" name="action" value="remind"><button type="submit" class="btn btn-primary btn-sm">✏️ Rappeler les profils incomplets</button></form>{% endif %}
 {% endblock %}
-{% block admin_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/control-center.css' %}">{% endblock %}
 
 {% block content %}
-{% if coats %}
-<nav class="dp-chips cc-filter" data-cc-filter aria-label="Filtrer par département">
-  <button type="button" class="dp-chip is-on" data-filter="" aria-pressed="true">Tous</button>
-  {% for d in departments %}
-  <button type="button" class="dp-chip" data-filter="{{ d.slug }}" aria-pressed="false"><span class="cc-dot" data-dept="{{ d.slot }}" aria-hidden="true"></span>{{ d.name }}</button>
-  {% endfor %}
-</nav>
-
-<section class="cc-lockers" aria-label="Blouses des enseignants">
-  <ul class="cc-rail" role="list">
-    {% for t in coats %}
-    <li class="cc-hook" data-depts="{{ t.departments|join:' ' }}" style="--i: {{ forloop.counter0 }}">
-      <button type="button" class="cc-coat" data-card="te-{{ t.pk }}" aria-haspopup="dialog"
-              {% if t.slot != None %}data-dept="{{ t.slot }}"{% endif %}
-              aria-label="{{ t.name }} : {{ t.classes|length }} classe{{ t.classes|length|pluralize }}, {{ t.courses|length }} module{{ t.courses|length|pluralize }}. Ouvrir la fiche">
-        {% include "partials/control/coat_svg.html" with initials=t.initials %}
-        <span class="cc-tag">
-          <strong>{{ t.name }}</strong>
-          <small>{% if t.classes %}{{ t.classes|length }} classe{{ t.classes|length|pluralize }} · {{ t.courses|length }} module{{ t.courses|length|pluralize }}{% else %}aucune classe{% endif %}</small>
-          {% if t.to_grade %}<small class="is-warn">{{ t.to_grade }} à corriger</small>{% endif %}
-        </span>
-      </button>
-    </li>
-    {% endfor %}
-  </ul>
-  <div class="cc-bench" aria-hidden="true"></div>
+<section class="studio-kpi-row" aria-label="Indicateurs enseignants">
+  <article class="studio-kpi reveal" data-accent="students"><span class="studio-kpi-label">Enseignants</span><span class="studio-kpi-value">{{ kpi.total }}</span><span class="studio-kpi-hint">{{ kpi.active_30 }} connecté{{ kpi.active_30|pluralize }} ces 30 jours</span></article>
+  <article class="studio-kpi reveal" data-accent="courses"><span class="studio-kpi-label">Invitations en attente</span><span class="studio-kpi-value">{{ kpi.pending }}</span><span class="studio-kpi-hint">Compte jamais activé</span></article>
+  <article class="studio-kpi reveal" data-accent="quizzes"><span class="studio-kpi-label">Profils incomplets</span><span class="studio-kpi-value">{{ kpi.incomplete }}</span><span class="studio-kpi-hint">Complétude moyenne {{ kpi.avg_completeness }} %</span></article>
 </section>
-<p class="cc-small cc-filter-empty" data-cc-filter-empty hidden>Aucun enseignant affecté à ce département.</p>
 
-{% for t in coats %}{% include "partials/control/teacher_card.html" with t=t %}{% endfor %}
-{% include "partials/control/dialog.html" %}
+{% if rows %}
+<div class="table-wrap reveal">
+  <table class="data-table">
+    <thead><tr><th>Enseignant</th><th>Compte</th><th>Profil professionnel</th><th>Étudiants</th><th>Groupes</th><th>Suivis</th><th>Séances (30 j)</th><th>Annonces (30 j)</th><th>Dernière connexion</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td><a href="{% url 'courses:admin_user_detail' r.user.pk %}"><strong>{{ r.user.get_full_name|default:r.user.username }}</strong></a><br><small class="us-muted">{{ r.profile.get_grade_display|default:"Grade ?" }}{% if r.profile.department %} · {{ r.profile.get_department_display }}{% endif %}</small></td>
+        <td>
+          {% if r.pending %}<span class="badge badge-draft">📧 Non activé</span>
+          {% elif not r.user.is_active %}<span class="badge badge-archived">Désactivé</span>
+          {% else %}<span class="badge badge-published">Actif</span>{% endif %}
+          {% if r.absent %}<br><span class="badge" style="background:#fef3c7;color:#92400e;">🏖️ Absent</span>{% endif %}
+        </td>
+        <td>
+          <div class="us-bar {% if r.completeness == 100 %}success{% elif r.completeness >= 50 %}warn{% else %}danger{% endif %}" title="{{ r.completeness }} %"><span style="width:{{ r.completeness }}%"></span></div>
+          <small>{{ r.completeness }} %{% if r.missing %} — manque : {{ r.missing|join:", " }}{% endif %}</small>
+        </td>
+        <td>{{ r.students }}</td>
+        <td>{{ r.groups }}</td>
+        <td>{{ r.followups }}</td>
+        <td>{{ r.sessions_30 }}</td>
+        <td>{{ r.announcements_30 }}</td>
+        <td>{{ r.user.last_login|date:"d/m/Y"|default:"Jamais" }}</td>
+        <td>{% if r.missing and not r.pending and r.user.is_active %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="remind"><input type="hidden" name="user" value="{{ r.user.pk }}"><button type="submit" class="btn btn-sm btn-ghost" title="Envoyer un rappel">✏️ Rappel</button></form>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% else %}
-  {% url 'courses:admin_user_create' as add_url %}
-  {% include "partials/components/empty_state.html" with icon="user" title="Le vestiaire est vide" text="Créez un compte enseignant puis affectez-lui des classes." action_url=add_url action_label="Ajouter un enseignant" %}
+<div class="empty-state reveal"><div class="icon">👩‍🏫</div><p><strong>Aucun enseignant.</strong></p></div>
 {% endif %}
 {% endblock %}
-
-{% block admin_js %}<script src="{% static 'js/control-center.js' %}" defer></script>{% endblock %}

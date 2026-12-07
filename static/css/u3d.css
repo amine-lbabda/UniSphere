@@ -1,0 +1,56 @@
+/* UniSphere 3D — conteneurs communs */
+.u3d { position: relative; overflow: hidden; }
+.u3d > .u3d-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; touch-action: pan-y; }
+.u3d.u3d-on > .u3d-fallback { display: none !important; }
+.u3d-box { position: relative; border-radius: 18px; background: radial-gradient(ellipse at 50% 35%, #eef2ff 0%, #f8fafc 60%, #fff 100%); border: 1px solid rgba(100, 116, 139, .18); }
+.u3d-box.dark { background: radial-gradient(ellipse at 50% 40%, #1e1b4b 0%, #0b1023 70%); border-color: #1e293b; color: #e2e8f0; }
+.u3d-tip { position: absolute; z-index: 5; pointer-events: none; max-width: 260px; background: #0f172a; color: #fff; font-size: .78rem; line-height: 1.4; padding: .45rem .6rem; border-radius: 10px; box-shadow: 0 10px 25px rgba(15, 23, 42, .25); }
+.u3d-tip small { color: #cbd5e1; display: block; }
+.u3d-legend { display: flex; flex-wrap: wrap; gap: .4rem .9rem; font-size: .78rem; color: #475569; margin: .5rem 0 0; padding: 0; list-style: none; }
+.u3d-legend li { display: inline-flex; align-items: center; gap: .35rem; }
+.u3d-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.u3d-hint { position: absolute; left: .8rem; bottom: .6rem; font-size: .72rem; color: #64748b; pointer-events: none; z-index: 2; }
+.u3d-box.dark .u3d-hint { color: #94a3b8; }
+.u3d-toggle { display: inline-flex; border: 1px solid rgba(100, 116, 139, .25); border-radius: 999px; overflow: hidden; }
+.u3d-toggle button { border: 0; background: transparent; padding: .35rem .8rem; font: inherit; font-size: .82rem; cursor: pointer; color: #475569; }
+.u3d-toggle button[aria-pressed="true"] { background: var(--pref, #6366f1); color: #fff; }
+.u3d-badge { position: absolute; top: .6rem; right: .7rem; z-index: 2; font-size: .7rem; background: rgba(255, 255, 255, .85); border-radius: 999px; padding: .15rem .55rem; color: #334155; }
+.u3d-avatar.u3d-on { width: 190px; height: 190px; margin: 0 auto; }
+/* Bouclier de sécurité */
+.st-shield3d { flex: none; width: 170px; }
+.st-shield3d.u3d-on { height: 200px; }
+.st-shield3d-score { display: none; }
+.st-shield3d.u3d-on .st-shield3d-score { display: block; position: absolute; left: 0; right: 0; bottom: 0; margin: 0; text-align: center; font-size: .8rem; color: #475569; z-index: 2; }
+.st-shield3d-score strong { font-size: 1.15rem; color: #0f172a; }
+.theme-study .st-shield3d-score, .theme-study .st-shield3d-score strong { color: #e2e8f0; }
+/* Nuage « Mes étudiants » */
+.ts-count-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.ts-cloud { height: 520px; }
+.ts-cloud:not(.u3d-on) { height: auto; }
+/* Amphithéâtre de présence */
+.ts-amphi { height: 460px; }
+.ts-amphi:not(.u3d-on) { height: auto; }
+.ts-amphi-wrap { margin-bottom: 1.25rem; }
+/* Globe des connexions */
+.sc-globe { height: 480px; }
+.sc-globe:not(.u3d-on) { height: auto; }
+.sc-globe-wrap { margin-bottom: 1.25rem; }
+/* Organigramme */
+.org3d { height: 540px; }
+.org3d:not(.u3d-on) { height: auto; }
+.org3d-wrap { margin: 1.25rem 0; }
+/* Graphiques 3D du tableau de bord */
+.chart3d.u3d-on { height: 260px; }
+/* Cadenas */
+.ud-lock { display: flex; align-items: center; gap: .8rem; }
+.ud-padlock { width: 96px; height: 96px; flex: none; display: grid; place-items: center; font-size: 2rem; }
+.sc-lock-head { display: flex; align-items: center; gap: .6rem; }
+.sc-lock-head h3 { margin: 0; }
+.sc-padlock { width: 64px; height: 64px; flex: none; display: grid; place-items: center; font-size: 1.6rem; }
+/* Connexion : sphère UniSphere */
+.auth-visual .auth-3d { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.auth-visual.has-3d .auth-orb, .auth-visual.has-3d::after { display: none; }
+.auth-visual > *:not(.auth-3d):not(.auth-orb) { position: relative; z-index: 1; }
+/* Face ID : maillage au-dessus de la vidéo */
+.face-stage .face-scan { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.face-stage.scan-ok .face-frame { border-style: solid; border-color: #10b981; }

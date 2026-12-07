@@ -524,7 +524,7 @@ def control_attention(departments):
             "icon": "exercise", "tone": "warn",
             "title": f"{late} rendu{'s' if late > 1 else ''} en attente depuis plus de 7 jours",
             "detail": "Visibles dans le vestiaire, sur la fiche de chaque enseignant",
-            "url": reverse("courses:admin_teachers"),
+            "url": reverse("courses:admin_teacher_lockers"),
         })
     inactive = User.objects.filter(is_active=False).count()
     if inactive:

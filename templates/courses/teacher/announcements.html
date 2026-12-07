@@ -1,0 +1,84 @@
+{% extends "layouts/teacher.html" %}
+{% block title %}Annonces — Studio académique{% endblock %}
+{% block page_title %}Annonces{% endblock %}
+{% block page_sub %}Prévenez un groupe d’étudiants en un clic : ils reçoivent une notification{% endblock %}
+
+{% block content %}
+<div class="ts-att-grid">
+  <section class="form-card reveal">
+    <h3 class="mod-section-title" style="margin-top:0;">📢 Nouvelle annonce</h3>
+    <form method="post" class="ts-stack" id="ts-announce">
+      {% csrf_token %}
+      <label for="an-audience">Destinataires *</label>
+      <select id="an-audience" name="audience" class="form-control" required>
+        {% for key, label, n in options %}<option value="{{ key }}" data-n="{{ n }}" {% if f.audience == key %}selected{% endif %}{% if not n %} disabled{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <label for="an-title">Titre *</label>
+      <input id="an-title" name="title" class="form-control" maxlength="150" required value="{{ f.title }}" placeholder="Ex. Rattrapage du TP 3 jeudi à 14h">
+      <label for="an-message">Message *</label>
+      <textarea id="an-message" name="message" class="form-control" rows="5" maxlength="1500" required placeholder="Votre message…">{{ f.message }}</textarea>
+      <fieldset class="ts-levels">
+        <legend>Importance</legend>
+        {% for value, label in levels %}
+        <label><input type="radio" name="level" value="{{ value }}" {% if value == default_level %}checked{% endif %}> {{ label }}</label>
+        {% endfor %}
+      </fieldset>
+      <button type="submit" class="btn btn-primary" id="an-send">Envoyer</button>
+    </form>
+  </section>
+
+  <section class="form-card reveal ts-preview" aria-label="Aperçu">
+    <h3 class="mod-section-title" style="margin-top:0;">👀 Aperçu côté étudiant</h3>
+    <div class="ts-notif">
+      <span class="ts-notif-ico" aria-hidden="true">🔔</span>
+      <div>
+        <strong id="pv-title">📢 Titre de l’annonce</strong>
+        <p id="pv-message" class="us-muted">Votre message apparaîtra ici.</p>
+        <small>— {{ request.user.get_full_name|default:request.user.username }} · à l’instant</small>
+      </div>
+    </div>
+    <p class="help" id="pv-count"></p>
+  </section>
+</div>
+
+<h3 class="mod-section-title">🕓 Historique</h3>
+{% if history %}
+<ul class="ts-history">
+  {% for a in history %}
+  <li class="form-card">
+    <div><strong>{{ a.title }}</strong> <span class="chip">{{ a.audience }}</span></div>
+    <p>{{ a.message|linebreaksbr }}</p>
+    <small class="us-muted">{{ a.created_at|date:"d/m/Y H:i" }} · {{ a.recipients_count }} destinataire{{ a.recipients_count|pluralize }}</small>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty-state reveal"><div class="icon">📭</div><p><strong>Aucune annonce envoyée.</strong></p></div>
+{% endif %}
+{% endblock %}
+
+{% block teacher_js %}
+<script>
+(function () {
+  const form = document.getElementById("ts-announce");
+  const sel = document.getElementById("an-audience");
+  const title = document.getElementById("an-title");
+  const message = document.getElementById("an-message");
+  const send = document.getElementById("an-send");
+  const sync = () => {
+    document.getElementById("pv-title").textContent = "📢 " + (title.value || "Titre de l’annonce");
+    document.getElementById("pv-message").textContent = message.value || "Votre message apparaîtra ici.";
+    const n = parseInt(sel.selectedOptions[0]?.dataset.n || "0", 10);
+    document.getElementById("pv-count").textContent = n ? `Sera envoyée à ${n} étudiant${n > 1 ? "s" : ""}.` : "";
+    send.textContent = n ? `Envoyer à ${n} étudiant${n > 1 ? "s" : ""}` : "Envoyer";
+  };
+  [sel, title, message].forEach((el) => el.addEventListener("input", sync));
+  sel.addEventListener("change", sync);
+  sync();
+  form.addEventListener("submit", (e) => {
+    const n = sel.selectedOptions[0]?.dataset.n;
+    if (!confirm(`Envoyer cette annonce à ${n} étudiant(s) ?`)) e.preventDefault();
+  });
+})();
+</script>
+{% endblock %}

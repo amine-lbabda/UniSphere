@@ -1,6 +1,13 @@
+import re
+
 from django import forms
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm,
+    PasswordResetForm,
+    SetPasswordForm,
+    UserCreationForm,
+)
 
 from .models import (
     Category,
@@ -531,11 +538,54 @@ class UniSphereLoginForm(AuthenticationForm):
         self.fields["username"].label = "Identifiant"
         self.fields["password"].label = "Mot de passe"
 
+    def clean(self):
+        from .admin_tools import active_lock
+
+        username = (self.data.get("username") or "").strip()
+        user = get_user_model().objects.filter(username=username).first() if username else None
+        lock = active_lock(user) if user else None
+        if lock:
+            from django.utils import timezone
+
+            minutes = max(1, int((lock.locked_until - timezone.now()).total_seconds() // 60) + 1)
+            raise forms.ValidationError(
+                f"🔒 Compte temporairement verrouillé après plusieurs mots de passe incorrects. "
+                f"Réessayez dans {minutes} min ou contactez l’administration.",
+                code="locked",
+            )
+        return super().clean()
+
     def confirm_login_allowed(self, user):
+        try:
+            self._check_login_allowed(user)
+        except forms.ValidationError:
+            # Identifiants corrects mais connexion refusée (compte désactivé /
+            # mauvais statut) → tracé dans l'historique des connexions.
+            from .models import LoginHistory
+            from .signals import client_ip
+
+            req = self.request
+            LoginHistory.objects.create(
+                user=user,
+                username=user.get_username(),
+                event=LoginHistory.Event.FAILED,
+                ip_address=client_ip(req),
+                user_agent=(req.META.get("HTTP_USER_AGENT", "")[:300] if req else ""),
+            )
+            raise
+
+    def _check_login_allowed(self, user):
         if not user.is_active:
             raise forms.ValidationError(
                 self.error_messages["inactive"],
                 code="inactive",
+            )
+        profile = get_profile(user)
+        if profile and not profile.email_verified:
+            raise forms.ValidationError(
+                "Votre adresse email n’est pas encore confirmée. Cliquez sur le lien "
+                "reçu sur votre email ESPRIT (pensez aux courriers indésirables).",
+                code="email_not_verified",
             )
         account_type = self.cleaned_data.get("account_type") or "student"
         profile = get_profile(user)
@@ -592,6 +642,12 @@ class StudentRegistrationForm(UserCreationForm):
         required=False,
         widget=forms.ClearableFileInput(attrs={"class": "form-control"}),
     )
+    gender = forms.ChoiceField(
+        label="Sexe",
+        choices=UserProfile.Gender.choices,
+        widget=forms.RadioSelect(attrs={"class": "auth-role-input"}),
+        error_messages={"required": "Indiquez votre sexe."},
+    )
     filiere = forms.ChoiceField(
         label="Filière",
         choices=Filiere.CHOICES,
@@ -602,6 +658,13 @@ class StudentRegistrationForm(UserCreationForm):
         choices=PROGRAM_CHOICES,
         widget=forms.Select(attrs={"class": "form-control", "id": "id_academic_level"}),
     )
+    face_descriptors = forms.CharField(
+        widget=forms.HiddenInput(attrs={"id": "id_face_descriptors"}),
+        required=False,
+    )
+
+    # Identifiant ESPRIT : 3 chiffres + JMT (masculin) / JFT (féminin) + 4 chiffres
+    USERNAME_RE = re.compile(r"^\d{3}J([MF])T\d{4}$")
 
     class Meta:
         model = get_user_model()
@@ -618,6 +681,11 @@ class StudentRegistrationForm(UserCreationForm):
         super().__init__(*args, **kwargs)
         for name in ("username", "password1", "password2"):
             self.fields[name].widget.attrs["class"] = "form-control"
+        self.fields["username"].label = "Identifiant ESPRIT"
+        self.fields["username"].help_text = ""
+        self.fields["username"].widget.attrs.update(
+            {"placeholder": "Ex. 123JMT4567 ou 123JFT4567", "autocomplete": "username"}
+        )
         # Default program list = Info; JS will filter by filière
         self.fields["academic_level"].choices = programs_for_filiere(Filiere.INFO)
 
@@ -628,14 +696,69 @@ class StudentRegistrationForm(UserCreationForm):
             )
 
     def clean_email(self):
-        email = (self.cleaned_data.get("email") or "").strip().lower()
-        if not email.endswith("@esprit.tn"):
+        # On garde la casse saisie (ex. MohamedMehdi.ACHOUR@esprit.tn) ;
+        # les comparaisons restent insensibles à la casse.
+        email = (self.cleaned_data.get("email") or "").strip()
+        if not email.lower().endswith("@esprit.tn"):
             raise forms.ValidationError(
                 "L’email doit être une adresse ESPRIT se terminant par @esprit.tn."
             )
         if get_user_model().objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("Cet email est déjà utilisé.")
         return email
+
+    def clean_username(self):
+        username = (self.cleaned_data.get("username") or "").strip().upper()
+        if not self.USERNAME_RE.match(username):
+            raise forms.ValidationError(
+                "Format invalide : 3 chiffres + JMT (masculin) ou JFT (féminin) "
+                "+ 4 chiffres. Exemple : 123JMT4567."
+            )
+        if get_user_model().objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError("Cet identifiant est déjà utilisé.")
+        from .models import PendingRegistration
+
+        email = (self.data.get("email") or "").strip().lower()
+        if (
+            PendingRegistration.active()
+            .filter(username__iexact=username)
+            .exclude(email__iexact=email)
+            .exists()
+        ):
+            raise forms.ValidationError(
+                "Cet identifiant est déjà utilisé par une inscription en attente de confirmation."
+            )
+        return username
+
+    def clean_face_descriptors(self):
+        from django.conf import settings
+
+        from .face import FaceError, build_enrollment
+
+        raw = self.cleaned_data.get("face_descriptors") or ""
+        if not raw:
+            if getattr(settings, "FACE_REQUIRED_AT_SIGNUP", False):
+                raise forms.ValidationError(
+                    "Enregistrez votre visage avec la caméra avant de créer votre compte."
+                )
+            return None
+        try:
+            signature = build_enrollment(raw)
+        except FaceError as exc:
+            raise forms.ValidationError(str(exc))
+        # Visage déjà utilisé par une autre inscription en attente ?
+        from .face import distance, threshold
+        from .models import PendingRegistration
+
+        email = (self.data.get("email") or "").strip().lower()
+        for p in PendingRegistration.active().exclude(email__iexact=email).exclude(
+            face_descriptor=None
+        ):
+            if distance(signature, p.face_descriptor) <= threshold():
+                raise forms.ValidationError(
+                    "Ce visage est déjà associé à une autre inscription en cours."
+                )
+        return signature
 
     def clean(self):
         cleaned = super().clean()
@@ -647,7 +770,50 @@ class StudentRegistrationForm(UserCreationForm):
                 "academic_level",
                 "Ce parcours ne correspond pas à la filière choisie.",
             )
+        username = cleaned.get("username")
+        gender = cleaned.get("gender")
+        if username and gender:
+            letter = self.USERNAME_RE.match(username).group(1)
+            if letter != gender:
+                expected = "JMT" if gender == UserProfile.Gender.MALE else "JFT"
+                self.add_error(
+                    "username",
+                    f"Pour le sexe « {dict(UserProfile.Gender.choices)[gender]} », "
+                    f"l’identifiant doit contenir {expected} (ex. 123{expected}4567).",
+                )
         return cleaned
+
+    def create_pending(self):
+        """
+        Enregistre l'inscription EN ATTENTE (aucun compte créé) et renvoie
+        (pending, token). Le compte sera créé au clic sur le lien reçu par email.
+        """
+        import secrets
+
+        from django.contrib.auth.hashers import make_password
+
+        from .models import PendingRegistration
+
+        PendingRegistration.purge_expired()
+        email = self.cleaned_data["email"]
+        old = PendingRegistration.objects.filter(email__iexact=email).first()
+        if old:  # nouvelle tentative avec le même email : remplace l'ancienne
+            old.delete_with_photo()
+        token = secrets.token_urlsafe(32)
+        pending = PendingRegistration.objects.create(
+            email=email,
+            username=self.cleaned_data["username"],
+            first_name=self.cleaned_data["first_name"],
+            last_name=self.cleaned_data["last_name"],
+            password_hash=make_password(self.cleaned_data["password1"]),
+            gender=self.cleaned_data["gender"],
+            phone=self.cleaned_data.get("phone", ""),
+            academic_level=self.cleaned_data["academic_level"],
+            face_descriptor=self.cleaned_data.get("face_descriptors"),
+            photo=self.cleaned_data.get("photo") or None,
+            token_hash=PendingRegistration.hash_token(token),
+        )
+        return pending, token
 
     def save(self, commit=True):
         user = super().save(commit=False)
@@ -660,6 +826,14 @@ class StudentRegistrationForm(UserCreationForm):
             profile.role = UserProfile.Role.STUDENT
             profile.academic_level = self.cleaned_data["academic_level"]
             profile.phone = self.cleaned_data.get("phone", "")
+            profile.gender = self.cleaned_data["gender"]
+            profile.email_verified = False  # en attente du clic sur le lien reçu
+            signature = self.cleaned_data.get("face_descriptors")
+            if signature:
+                from django.utils import timezone
+
+                profile.face_descriptor = signature
+                profile.face_enabled_at = timezone.now()
             if self.cleaned_data.get("photo"):
                 profile.photo = self.cleaned_data["photo"]
             profile.save()
@@ -691,21 +865,77 @@ class ProfileEditForm(forms.Form):
         max_length=30,
         widget=forms.TextInput(attrs={"class": "form-control"}),
     )
-    student_id = forms.CharField(
-        label="Matricule",
-        required=False,
-        max_length=40,
-        widget=forms.TextInput(attrs={"class": "form-control"}),
-    )
     photo = forms.ImageField(
         label="Photo de profil",
         required=False,
         widget=forms.ClearableFileInput(attrs={"class": "form-control"}),
     )
+    skills = forms.CharField(
+        label="Compétences",
+        required=False,
+        max_length=500,
+        widget=forms.TextInput(
+            attrs={"class": "form-control", "placeholder": "Python, SQL, Réseaux…"}
+        ),
+        help_text="Séparées par des virgules — utilisées pour trouver des binômes compatibles.",
+    )
+    interests = forms.CharField(
+        label="Centres d’intérêt",
+        required=False,
+        max_length=500,
+        widget=forms.TextInput(
+            attrs={"class": "form-control", "placeholder": "IA, Web, Finance…"}
+        ),
+    )
+    bio = forms.CharField(
+        label="Bio",
+        required=False,
+        max_length=600,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+    )
+    # ─── Profil professionnel (enseignants uniquement) ───
+    department = forms.ChoiceField(
+        label="Département",
+        required=False,
+        choices=[("", "—")] + list(UserProfile.Department.choices),
+        widget=forms.Select(attrs={"class": "form-control"}),
+    )
+    grade = forms.ChoiceField(
+        label="Grade",
+        required=False,
+        choices=[("", "—")] + list(UserProfile.Grade.choices),
+        widget=forms.Select(attrs={"class": "form-control"}),
+    )
+    specialties = forms.CharField(
+        label="Spécialités",
+        required=False,
+        max_length=300,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Intelligence artificielle, Bases de données…"}),
+        help_text="Séparées par des virgules — visibles par vos étudiants.",
+    )
+    office = forms.CharField(
+        label="Bureau",
+        required=False,
+        max_length=60,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Bloc E, bureau 204"}),
+    )
+    office_hours = forms.CharField(
+        label="Heures de permanence",
+        required=False,
+        max_length=200,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Mardi 14h–16h, jeudi 10h–12h"}),
+    )
+
+    TEACHER_FIELDS = ("department", "grade", "specialties", "office", "office_hours")
+    STUDENT_FIELDS = ("skills", "interests")
 
     def __init__(self, *args, user=None, **kwargs):
         self.user = user
         super().__init__(*args, **kwargs)
+        profile = getattr(user, "profile", None) if user else None
+        is_teacher = bool(profile and profile.role == UserProfile.Role.TEACHER)
+        for name in (self.STUDENT_FIELDS if is_teacher else self.TEACHER_FIELDS):
+            self.fields.pop(name, None)
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
@@ -731,7 +961,22 @@ class ProfileEditForm(forms.Form):
         user.save()
         profile, _ = UserProfile.objects.get_or_create(user=user)
         profile.phone = self.cleaned_data.get("phone", "")
-        profile.student_id = self.cleaned_data.get("student_id", "")
+        if "skills" in self.fields:
+            profile.skills = ", ".join(
+                UserProfile._split_tags(self.cleaned_data.get("skills", ""))
+            )
+            profile.interests = ", ".join(
+                UserProfile._split_tags(self.cleaned_data.get("interests", ""))
+            )
+        if "department" in self.fields:
+            profile.department = self.cleaned_data.get("department") or ""
+            profile.grade = self.cleaned_data.get("grade") or ""
+            profile.specialties = ", ".join(
+                UserProfile._split_tags(self.cleaned_data.get("specialties", ""))
+            )
+            profile.office = self.cleaned_data.get("office", "")
+            profile.office_hours = self.cleaned_data.get("office_hours", "")
+        profile.bio = self.cleaned_data.get("bio", "")
         photo = self.cleaned_data.get("photo")
         if photo:
             profile.photo = photo
@@ -768,13 +1013,22 @@ class AdminUserCreateForm(forms.Form):
         choices=UserProfile.Role.choices,
         widget=forms.Select(attrs={"class": "form-control"}),
     )
+    send_invitation = forms.BooleanField(
+        label="Envoyer une invitation par email (recommandé)",
+        required=False,
+        initial=True,
+        help_text="La personne choisit elle-même son mot de passe : vous ne le connaissez jamais.",
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
     password = forms.CharField(
         label="Mot de passe",
+        required=False,
         widget=forms.PasswordInput(attrs={"class": "form-control"}),
         min_length=8,
     )
     password_confirm = forms.CharField(
         label="Confirmer le mot de passe",
+        required=False,
         widget=forms.PasswordInput(attrs={"class": "form-control"}),
     )
     student_id = forms.CharField(
@@ -811,8 +1065,11 @@ class AdminUserCreateForm(forms.Form):
         cleaned = super().clean()
         p1 = cleaned.get("password")
         p2 = cleaned.get("password_confirm")
-        if p1 and p2 and p1 != p2:
-            self.add_error("password_confirm", "Les mots de passe ne correspondent pas.")
+        if not cleaned.get("send_invitation"):
+            if not p1 and "password" not in self.errors:
+                self.add_error("password", "Saisissez un mot de passe ou cochez « Envoyer une invitation ».")
+            elif p1 and p1 != p2:
+                self.add_error("password_confirm", "Les mots de passe ne correspondent pas.")
         role = cleaned.get("role")
         email = cleaned.get("email") or ""
         if role == UserProfile.Role.STUDENT and not cleaned.get("academic_level"):
@@ -839,7 +1096,7 @@ class AdminUserCreateForm(forms.Form):
         user = User.objects.create_user(
             username=username,
             email=email,
-            password=self.cleaned_data["password"],
+            password=None if self.cleaned_data.get("send_invitation") else self.cleaned_data["password"],
             first_name=self.cleaned_data["first_name"],
             last_name=self.cleaned_data["last_name"],
             is_active=bool(self.cleaned_data.get("is_active", True)),
@@ -1063,3 +1320,31 @@ ChoiceFormSet = forms.inlineformset_factory(
     validate_min=True,
     can_delete=True,
 )
+
+
+class UniSpherePasswordResetForm(PasswordResetForm):
+    """Mot de passe oublié : l'email du compte reçoit un lien sécurisé."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["email"].label = "Adresse email du compte"
+        self.fields["email"].widget.attrs.update(
+            {
+                "class": "form-control auth-input",
+                "placeholder": "prenom.nom@esprit.tn",
+                "autocomplete": "email",
+            }
+        )
+
+
+class UniSphereSetPasswordForm(SetPasswordForm):
+    """Choix du nouveau mot de passe après clic sur le lien reçu par email."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["new_password1"].label = "Nouveau mot de passe"
+        self.fields["new_password2"].label = "Confirmer le mot de passe"
+        for name in ("new_password1", "new_password2"):
+            self.fields[name].widget.attrs.update(
+                {"class": "form-control auth-input", "autocomplete": "new-password"}
+            )

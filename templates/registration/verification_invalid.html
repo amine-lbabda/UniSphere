@@ -1,0 +1,7 @@
+{% extends "registration/auth_base.html" %}
+{% block title %}Lien invalide — UniSphere{% endblock %}
+{% block auth_card %}
+<div class="auth-card-top"><h2>Lien invalide</h2></div>
+<div class="auth-alert error">Ce lien de confirmation est invalide, a expiré (1 heure) ou a déjà été utilisé. Si votre compte n’a pas été créé, renvoyez l’email ou refaites l’inscription.</div>
+<a href="{% url 'resend_verification' %}" class="auth-btn" style="display:block;text-align:center;text-decoration:none;">Recevoir un nouveau lien</a>
+{% endblock %}

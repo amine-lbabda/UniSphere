@@ -3,7 +3,7 @@
 {% block title %}Inscription étudiant — UniSphere{% endblock %}
 {% block body_class %}auth-body{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/auth.css' %}">
+<link rel="stylesheet" href="{% static 'css/auth.css' %}?v=7">
 {% endblock %}
 
 {% block content %}
@@ -62,8 +62,19 @@
         </div>
 
         <div class="form-group">
-          <label for="{{ form.username.id_for_label }}">Identifiant</label>
+          <label>Sexe *</label>
+          <div class="auth-gender" role="radiogroup" aria-label="Sexe">
+            {% for radio in form.gender %}
+            <label>{{ radio.tag }}<span>{% if radio.data.value == "M" %}♂{% else %}♀{% endif %} {{ radio.choice_label }}</span></label>
+            {% endfor %}
+          </div>
+          {{ form.gender.errors }}
+        </div>
+
+        <div class="form-group">
+          <label for="{{ form.username.id_for_label }}">Identifiant ESPRIT *</label>
           {{ form.username }}
+          <p class="help" id="username-help">Format : 3 chiffres + <strong>JMT</strong> (masculin) ou <strong>JFT</strong> (féminin) + 4 chiffres — ex. 123JMT4567</p>
           {{ form.username.errors }}
         </div>
 
@@ -110,6 +121,21 @@
           </div>
         </div>
 
+        {{ form.face_descriptors }}
+        <section class="face-signup" id="face-signup">
+          <h3>📷 Face ID — enregistrement du visage <span class="face-optional">(facultatif)</span></h3>
+          <p class="help" style="margin:0;">Facultatif : permet de vous connecter ensuite avec la caméra. Vous pourrez aussi l’activer plus tard depuis votre profil. Aucune photo n’est stockée : seule une signature numérique de votre visage est enregistrée.</p>
+          <div class="face-stage" id="face-stage" hidden>
+            <video id="face-video" playsinline muted></video>
+            <div class="u3d face-scan" data-u3d="face-scan" aria-hidden="true"></div>
+            <div class="face-frame" aria-hidden="true"></div>
+          </div>
+          <p class="face-status" id="face-status" aria-live="polite"></p>
+          <p class="face-done-msg" id="face-done" hidden>✅ Visage enregistré</p>
+          <button type="button" class="auth-btn secondary" id="face-start">Enregistrer mon visage</button>
+          {{ form.face_descriptors.errors }}
+        </section>
+
         <button type="submit" class="auth-btn">Créer mon compte étudiant</button>
       </form>
 
@@ -124,6 +150,75 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+<script src="{% static 'js/face-auth.js' %}?v=3"></script>
+<script type="module" src="{% static 'js/3d/face-scan.js' %}?v=1"></script>
+<script>
+(function () {
+  // ─── Identifiant ESPRIT selon le sexe ───
+  const username = document.getElementById("id_username");
+  const help = document.getElementById("username-help");
+  const genderInputs = document.querySelectorAll("input[name=gender]");
+  function checkUsername() {
+    const g = [...genderInputs].find((i) => i.checked)?.value;
+    const v = username.value.trim().toUpperCase();
+    if (!v) { help.style.color = ""; return; }
+    const code = g === "F" ? "JFT" : g === "M" ? "JMT" : "J[MF]T";
+    const ok = new RegExp("^[0-9]{3}" + code + "[0-9]{4}$").test(v);
+    help.style.color = ok ? "#047857" : "#b91c1c";
+    help.textContent = ok
+      ? "✔ Identifiant valide"
+      : (g ? `Format attendu : 3 chiffres + ${code} + 4 chiffres (ex. 123${code}4567)`
+           : "Choisissez d’abord votre sexe, puis saisissez l’identifiant (ex. 123JMT4567).");
+  }
+  username.addEventListener("input", () => { username.value = username.value.toUpperCase(); checkUsername(); });
+  genderInputs.forEach((i) => i.addEventListener("change", checkUsername));
+
+  // ─── Face ID ───
+  const box = document.getElementById("face-signup");
+  const btn = document.getElementById("face-start");
+  const stage = document.getElementById("face-stage");
+  const video = document.getElementById("face-video");
+  const statusEl = document.getElementById("face-status");
+  const done = document.getElementById("face-done");
+  const hidden = document.getElementById("id_face_descriptors");
+  const status = (m) => (statusEl.textContent = m);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  if (hidden.value) { box.classList.add("done"); done.hidden = false; btn.textContent = "Recommencer"; }
+
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    hidden.value = "";
+    box.classList.remove("done");
+    done.hidden = true;
+    try {
+      status("Chargement de la reconnaissance faciale…");
+      await UniFace.loadModels();
+      stage.hidden = false;
+      status("Activation de la caméra…");
+      await UniFace.startCamera(video);
+      const descriptors = await UniFace.captureSamples(video, status, () => {
+        stage.classList.add("ok");
+        setTimeout(() => stage.classList.remove("ok"), 250);
+      });
+      hidden.value = JSON.stringify(descriptors);
+      box.classList.add("done");
+      done.hidden = false;
+      status("");
+      btn.textContent = "Recommencer";
+    } catch (err) {
+      status(err.name === "NotAllowedError"
+        ? "❌ Accès à la caméra refusé : autorisez la caméra dans votre navigateur."
+        : "❌ " + (err.message || "Erreur inattendue."));
+      btn.textContent = "Réessayer";
+    }
+    UniFace.stopCamera();
+    stage.hidden = true;
+    btn.disabled = false;
+  });
+
+})();
+</script>
 <script>
 const PROGRAMS = {{ programs_json|safe }};
 const filiere = document.getElementById("id_filiere");

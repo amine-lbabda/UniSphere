@@ -1,0 +1,82 @@
+{% extends shell_layout %}
+{% load static %}
+{% block title %}Connexion par caméra — UniSphere{% endblock %}
+{% block page_title %}Activer la connexion par caméra{% endblock %}
+{% block page_sub %}Enregistrement de votre signature faciale{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/auth.css' %}?v=7">
+<div class="form-card" style="max-width:560px;">
+  {% csrf_token %}
+  <ol style="margin-top:0;padding-left:1.2rem;line-height:1.6;">
+    <li>Placez-vous face à la caméra, dans un endroit bien éclairé, seul(e) dans le cadre.</li>
+    <li>Cliquez sur « Démarrer » : <strong>5 captures</strong> sont prises automatiquement.</li>
+    <li>Restez <strong>immobile et de face</strong>, la lumière devant vous (pas derrière, pas de contre-jour).</li>
+  </ol>
+  <p class="us-muted">🔒 Aucune photo n’est envoyée ni conservée. Seul un vecteur de 128 nombres décrivant votre visage est enregistré.</p>
+
+  <div class="auth-alert error" id="face-error" hidden></div>
+  <div class="face-stage" id="face-stage">
+    <video id="face-video" playsinline muted></video>
+    <div class="u3d face-scan" data-u3d="face-scan" aria-hidden="true"></div>
+    <div class="face-frame" aria-hidden="true"></div>
+    <div class="face-placeholder" id="face-placeholder">📷 Caméra inactive</div>
+  </div>
+  <p class="face-status" id="face-status" aria-live="polite"></p>
+
+  <div class="form-actions">
+    <button type="button" class="btn btn-primary" id="face-start">Démarrer</button>
+    <a href="{% url 'courses:profile' %}" class="btn btn-secondary">Annuler</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+<script src="{% static 'js/face-auth.js' %}?v=3"></script>
+<script type="module" src="{% static 'js/3d/face-scan.js' %}?v=1"></script>
+<script>
+(function () {
+  const btn = document.getElementById("face-start");
+  const video = document.getElementById("face-video");
+  const stage = document.getElementById("face-stage");
+  const placeholder = document.getElementById("face-placeholder");
+  const statusEl = document.getElementById("face-status");
+  const errorEl = document.getElementById("face-error");
+  const status = (m) => (statusEl.textContent = m);
+  const showError = (m) => { errorEl.textContent = m; errorEl.hidden = !m; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    showError("");
+    try {
+      status("Chargement de la reconnaissance faciale…");
+      await UniFace.loadModels();
+      status("Activation de la caméra…");
+      await UniFace.startCamera(video);
+      placeholder.hidden = true;
+      const descriptors = await UniFace.captureSamples(video, status, () => {
+        stage.classList.add("ok");
+        setTimeout(() => stage.classList.remove("ok"), 250);
+      });
+      status("Enregistrement…");
+      const data = await UniFace.postJSON("{% url 'courses:face_enroll' %}", { descriptors });
+      UniFace.stopCamera();
+      if (data.ok) { window.location.href = data.redirect; return; }
+      showError(data.error || "Échec de l’enregistrement.");
+    } catch (err) {
+      showError(err.name === "NotAllowedError"
+        ? "Accès à la caméra refusé. Autorisez la caméra dans votre navigateur."
+        : (err.message || "Erreur inattendue."));
+    }
+    UniFace.stopCamera();
+    placeholder.hidden = false;
+    status("");
+    btn.disabled = false;
+    btn.textContent = "Recommencer";
+  });
+})();
+</script>
+{% endblock %}

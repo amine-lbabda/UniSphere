@@ -38,10 +38,14 @@ def shell(request):
     contexte (espace › classe › module › section) et action rapide.
     """
     match = getattr(request, "resolver_match", None)
-    if not request.user.is_authenticated or not match or match.namespace != "courses":
+    if not request.user.is_authenticated or not match:
         return {}
     base = notifications(request)
+    # Pages des autres applications (idées, clubs…) : même barre latérale,
+    # leurs routes sont reconnues sous la forme « espace:nom ».
     url_name = match.url_name or ""
+    if match.namespace and match.namespace != "courses":
+        url_name = f"{match.namespace}:{url_name}"
     space = detect_space(url_name, base["is_admin"], base["is_teacher"], base["is_student"])
     if not space:
         return {}
@@ -51,7 +55,12 @@ def shell(request):
         from .messaging import unread_message_count
 
         unread_messages = unread_message_count(request.user)
-    nav = build_nav(space, url_name, base["unread_notifications"], unread_messages)
+    from .permissions import user_permissions
+
+    nav = build_nav(
+        space, url_name, base["unread_notifications"], unread_messages,
+        params=request.GET, perms=user_permissions(request.user),
+    )
     trail, current, class_code = build_context(request, space, url_name, match.kwargs)
     if not current:
         current = next(
@@ -83,3 +92,36 @@ def shell(request):
         "us_class": class_code,
         "us_quick_action": quick_action,
     }
+def assistant(request):
+    """Assistant de guidage + permissions de l'utilisateur pour les templates."""
+    if not request.user.is_authenticated:
+        return {"assistant_enabled": False, "user_perms": set()}
+    from .assistant import suggestions_for
+    from .permissions import user_permissions
+
+    perms = user_permissions(request.user)
+    return {
+        "assistant_enabled": "use_assistant" in perms,
+        "assistant_tips": suggestions_for(request.user),
+        "user_perms": perms,
+    }
+
+
+def ui_preferences(request):
+    """Apparence choisie dans Paramètres, appliquée à toutes les pages."""
+    if not request.user.is_authenticated:
+        return {"ui_prefs": None}
+    from .models import UserPreferences
+
+    prefs = UserPreferences.objects.filter(user=request.user).first()
+    return {"ui_prefs": prefs}
+
+
+def impersonation(request):
+    """Bandeau rouge quand un admin utilise « Se connecter en tant que… »."""
+    if not request.user.is_authenticated or "impersonator_id" not in request.session:
+        return {}
+    from .admin_tools import impersonator
+
+    admin = impersonator(request)
+    return {"impersonator": admin} if admin else {}

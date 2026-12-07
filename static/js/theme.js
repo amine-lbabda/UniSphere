@@ -15,9 +15,17 @@
     if (sr) sr.textContent = label;
   }
 
-  let initial = false;
-  try { initial = localStorage.getItem(KEY) === "1"; } catch (_) { /* stockage indisponible */ }
-  apply(initial);
+  // Thème choisi dans Paramètres : clair, nuit, ou automatique (sombre 19 h–7 h).
+  // Le bouton de la barre du haut reste un raccourci (préférence locale prioritaire).
+  let override = null;
+  try {
+    if (new URLSearchParams(location.search).get("theme_saved") === "1") localStorage.removeItem(KEY);
+    override = localStorage.getItem(KEY);
+  } catch (_) { /* stockage indisponible */ }
+  const pref = body.dataset.themePref || "light";
+  const hour = new Date().getHours();
+  const fromPref = pref === "study" || (pref === "auto" && (hour >= 19 || hour < 7));
+  apply(override === null ? fromPref : override === "1");
 
   btn?.addEventListener("click", () => {
     const next = !body.classList.contains("theme-study");

@@ -1,0 +1,38 @@
+{% extends "registration/auth_base.html" %}
+{% block title %}Activer mon compte — UniSphere{% endblock %}
+{% block visual_eyebrow %}Bienvenue sur UniSphere{% endblock %}
+{% block visual_title %}Activez<br><em>votre compte.</em>{% endblock %}
+{% block visual_text %}Choisissez votre mot de passe : personne d’autre, pas même l’administration, ne le connaîtra.{% endblock %}
+{% block auth_card %}
+{% if form %}
+<div class="auth-card-top">
+  <h2>👋 Bonjour {{ invited_user.first_name|default:invited_user.username }}</h2>
+  <p>Votre compte <strong>{{ profile.get_role_display|lower }}</strong> a été créé. Identifiant : <code>{{ invited_user.username }}</code></p>
+</div>
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="auth-alert error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="form-group">
+    <label for="{{ form.new_password1.id_for_label }}">Mot de passe</label>
+    {{ form.new_password1 }}
+    {{ form.new_password1.errors }}
+  </div>
+  <div class="form-group">
+    <label for="{{ form.new_password2.id_for_label }}">{{ form.new_password2.label }}</label>
+    {{ form.new_password2 }}
+    {{ form.new_password2.errors }}
+  </div>
+  <p class="help">Au moins 8 caractères, pas uniquement des chiffres.</p>
+  <button type="submit" class="auth-btn">Activer mon compte</button>
+</form>
+{% else %}
+<div class="auth-card-top"><h2>Lien d’activation non valide</h2></div>
+<div class="auth-alert error">
+  {% if reason == "expired" %}Ce lien a expiré. Demandez à l’administration de vous renvoyer une invitation.
+  {% elif reason == "used" %}Ce compte est déjà activé : connectez-vous avec votre mot de passe.
+  {% elif reason == "inactive" %}Ce compte est désactivé. Contactez l’administration.
+  {% else %}Ce lien est invalide.{% endif %}
+</div>
+<a href="{% url 'login' %}" class="auth-btn" style="display:block;text-align:center;text-decoration:none;">Aller à la connexion</a>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;">
+    <tr><td style="background:linear-gradient(125deg,#7c2d12,#ea580c);padding:24px;color:#ffffff;">
+      <h1 style="margin:0;font-size:22px;">🔔 Nouvelle connexion</h1>
+      <p style="margin:4px 0 0;opacity:.9;">Est-ce bien vous ?</p>
+    </td></tr>
+    <tr><td style="padding:24px;line-height:1.55;">
+      <p>Bonjour <strong>{{ user.first_name|default:user.username }}</strong>,</p>
+      <p>Une connexion inhabituelle à votre compte <strong>{{ user.username }}</strong> vient d’avoir lieu :</p>
+      <table role="presentation" style="width:100%;background:#f8fafc;border-radius:12px;padding:12px;font-size:14px;">
+        <tr><td style="color:#64748b;padding:4px 8px;">Appareil</td><td style="padding:4px 8px;"><strong>{{ icon }} {{ device }}</strong></td></tr>
+        <tr><td style="color:#64748b;padding:4px 8px;">Adresse IP</td><td style="padding:4px 8px;">{{ ip }}</td></tr>
+        <tr><td style="color:#64748b;padding:4px 8px;">Date</td><td style="padding:4px 8px;">{{ when|date:"d/m/Y à H:i" }}</td></tr>
+      </table>
+      <ul style="color:#9a3412;font-size:14px;">{% for r in reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+      <p style="text-align:center;margin:26px 0 10px;">
+        <a href="{{ review_url }}" style="background:#dc2626;color:#ffffff;text-decoration:none;padding:14px 26px;border-radius:12px;font-weight:bold;display:inline-block;">
+          Vérifier cette connexion
+        </a>
+      </p>
+      <p style="font-size:13px;color:#64748b;text-align:center;">Vous pourrez confirmer « C’était moi » ou bloquer l’accès si ce n’était pas vous.</p>
+    </td></tr>
+  </table>
+</body>
+</html>

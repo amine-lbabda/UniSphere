@@ -1,0 +1,34 @@
+{% extends "layouts/student.html" %}
+{% load static %}
+
+{% block title %}{% block ideas_title %}Idées{% endblock %} — UniSphere{% endblock %}
+
+{% block desk_css %}
+<link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">
+<style>
+  .d-none { display: none !important; }
+  .text-danger { color: #c0392b; }
+  .small { font-size: .85rem; }
+  .mt-1 { margin-top: .25rem; }
+  .ideas-field { margin-bottom: 1rem; }
+  .ideas-field label, .ideas-label { display: block; font-weight: 600; margin-bottom: .35rem; }
+  .ideas-form input[type=text], .ideas-form select, .ideas-form textarea {
+    width: 100%; padding: .65rem .9rem; border-radius: 12px;
+    border: 1px solid rgba(120,120,150,.35); background: transparent; color: inherit; font: inherit;
+  }
+  .ideas-form textarea { min-height: 140px; }
+  .ideas-form .is-invalid { border-color: #c0392b; }
+  .ideas-inline { display: flex; gap: .5rem; }
+  .ideas-inline input { flex: 1; }
+  .ideas-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+  .ideas-table { width: 100%; border-collapse: collapse; }
+  .ideas-table th, .ideas-table td { text-align: left; padding: .75rem 1rem; border-bottom: 1px solid rgba(120,120,150,.2); vertical-align: middle; }
+  .ideas-table-wrap { overflow-x: auto; }
+  .btn-danger-soft { background: #fdecee; color: #b8050f; border: 1px solid #f3b9be; }
+  .ideas-banner { border-left: 5px solid #e30613; background: #fdecee; color: #b8050f; font-weight: 500; border-radius: 12px; padding: .75rem 1rem; margin-bottom: 1rem; }
+    .idea-open { font-weight: 600; color: inherit; text-decoration: underline; text-decoration-color: rgba(120,120,150,.5); text-underline-offset: 3px; }
+  .idea-open:hover { text-decoration-color: currentColor; }
+</style>
+{% endblock %}
+{% block page_title %}Idées{% endblock %}
+{% block page_sub %}Soumettez et suivez vos suggestions et réclamations{% endblock %}

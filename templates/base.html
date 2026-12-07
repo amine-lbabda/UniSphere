@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'css/main.css' %}">
   <link rel="stylesheet" href="{% static 'css/components.css' %}">
+  <link rel="stylesheet" href="{% static 'css/u3d.css' %}?v=1">
   {% block extra_css %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -31,6 +32,13 @@
         <li><a href="{% url 'courses:back_course_list' %}">Mes modules</a></li>
         {% else %}
         <li><a href="{% url 'courses:front_catalog' %}" class="{% if request.resolver_match.url_name == 'front_catalog' %}active{% endif %}">Catalogue</a></li>
+        {% endif %}
+        {% if is_student %}
+        <li><a href="{% url 'clubs:liste' %}" class="{% if request.resolver_match.app_name == 'clubs' %}active{% endif %}">Clubs</a></li>
+        <li><a href="{% url 'events:liste' %}" class="{% if request.resolver_match.app_name == 'events' %}active{% endif %}">Événements</a></li>
+        {% else %}
+        <li><a href="{% url 'clubs:liste' %}" class="{% if request.resolver_match.app_name == 'clubs' %}active{% endif %}">Clubs</a></li>
+        <li><a href="{% url 'events:liste' %}" class="{% if request.resolver_match.app_name == 'events' %}active{% endif %}">Événements</a></li>
         {% endif %}
         {% if user.is_authenticated %}
         <li><a href="{% url 'courses:front_notifications' %}" class="{% if 'notification' in request.resolver_match.url_name %}active{% endif %}">

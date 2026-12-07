@@ -1,0 +1,112 @@
+{% extends "layouts/teacher.html" %}
+{% block title %}{{ s.get_full_name|default:s.username }} — Fiche étudiant{% endblock %}
+{% block page_title %}Fiche de suivi{% endblock %}
+{% block page_sub %}{{ s.get_full_name|default:s.username }} · {{ profile.get_academic_level_display }}{% endblock %}
+{% block studio_actions %}
+<a href="{% url 'courses:back_students' %}" class="btn btn-secondary btn-sm">← Mes étudiants</a>
+{% endblock %}
+
+{% block content %}
+<div class="ts-detail">
+  <aside class="ts-id form-card reveal">
+    {% if profile.photo %}<img src="{{ profile.photo.url }}" alt="Photo de {{ s.get_full_name }}" class="ts-id-photo">{% else %}<div class="ts-id-photo ts-fallback">{{ s.first_name|default:s.username|slice:":1"|upper }}</div>{% endif %}
+    <h2>{{ s.get_full_name|default:s.username }}</h2>
+    <p class="us-muted">@{{ s.username }}</p>
+    <p>
+      <span class="badge badge-{{ row.state.2 }}">{{ row.state.1 }}</span>
+      <span class="risk-pill risk-{{ row.support.tone }}">{{ row.support.level }} · {{ row.support.score }}</span>
+    </p>
+    {% if prefs.absence_active %}
+    <div class="ts-absent">🏖️ <strong>En absence</strong> ({{ prefs.get_absence_reason_display|lower }}) jusqu’au {{ prefs.absence_until|date:"d/m/Y" }}{% if prefs.absence_message %}<br><em>« {{ prefs.absence_message }} »</em>{% endif %}</div>
+    {% endif %}
+    <div class="info-row"><span>Email</span><strong><a href="mailto:{{ s.email }}">{{ s.email }}</a></strong></div>
+    <div class="info-row"><span>Parcours</span><strong>{{ profile.get_academic_level_display }}</strong></div>
+    <div class="info-row"><span>Filière</span><strong>{{ profile.filiere_display }}</strong></div>
+    <div class="info-row"><span>Mes modules</span><strong>{% for c in row.courses %}<span class="chip">{{ c }}</span> {% empty %}—{% endfor %}</strong></div>
+    <div class="info-row"><span>Inscrit depuis</span><strong>{{ s.date_joined|date:"d/m/Y" }}</strong></div>
+    {% if profile.skill_list %}<div class="info-row"><span>Compétences</span><strong><span class="us-tags">{% for t in profile.skill_list %}<span class="us-tag">{{ t }}</span>{% endfor %}</span></strong></div>{% endif %}
+  </aside>
+
+  <div class="ts-main">
+    <section class="ts-mini-kpis reveal" aria-label="Indicateurs">
+      <div><strong>{% if row.last_seen %}{{ row.last_seen|timesince }}{% else %}jamais{% endif %}</strong><span>dernière activité</span></div>
+      <div><strong>{{ logins_30 }}</strong><span>connexions (30 j)</span></div>
+      <div><strong>{{ row.behavior.avg_score|default_if_none:"—" }}{% if row.behavior.avg_score is not None %}%{% endif %}</strong><span>moyenne aux quiz</span></div>
+      <div><strong>{{ attendance.present }}/{{ attendance.sessions }}</strong><span>présences à mes séances</span></div>
+    </section>
+
+    <section class="form-card reveal">
+      <h3 class="mod-section-title" style="margin-top:0;">🧭 Statut de suivi</h3>
+      <form method="post" class="ts-follow-inline big">
+        {% csrf_token %}<input type="hidden" name="action" value="status">
+        {% for value, label in status_choices %}
+        <button type="submit" name="status" value="{{ value }}" class="ts-step ts-{{ value }}{% if follow.status == value %} on{% endif %}" aria-pressed="{% if follow.status == value %}true{% else %}false{% endif %}">{{ label }}</button>
+        {% if not forloop.last %}<span class="ts-arrow" aria-hidden="true">→</span>{% endif %}
+        {% endfor %}
+      </form>
+      {% if row.support.reasons %}
+      <p class="us-muted" style="margin:.75rem 0 .25rem;"><strong>Signaux détectés :</strong> {{ row.support.reasons|join:" · " }}</p>
+      {% endif %}
+      <p class="us-muted" style="margin:0;"><strong>Actions conseillées :</strong> {{ row.support.actions|join:" · " }}</p>
+    </section>
+
+    <section class="form-card reveal">
+      <h3 class="mod-section-title" style="margin-top:0;">💌 Envoyer un message d’encouragement</h3>
+      <form method="post" class="ts-encourage">
+        {% csrf_token %}<input type="hidden" name="action" value="message">
+        <div class="ts-templates" role="radiogroup" aria-label="Modèle de message">
+          {% for key, title, body in encouragements %}
+          <label class="ts-template">
+            <input type="radio" name="template" value="{{ key }}" data-body="{{ body }}" {% if forloop.first %}checked{% endif %}>
+            <span>{{ title }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        <textarea name="text" rows="3" class="form-control" maxlength="800" placeholder="Personnalisez le message (facultatif)…" aria-label="Message">{{ encouragements.0.2 }}</textarea>
+        <p class="help">L’étudiant le reçoit dans ses notifications, avec votre signature. <a href="{% url 'courses:settings' %}#teaching">Régler ma signature</a></p>
+        <button type="submit" class="btn btn-primary btn-sm">📩 Envoyer</button>
+      </form>
+    </section>
+
+    <section class="form-card reveal">
+      <h3 class="mod-section-title" style="margin-top:0;">🔒 Notes privées & journal de suivi</h3>
+      <p class="help" style="margin-top:-.4rem;">Visibles par vous seul(e) — jamais par l’étudiant ni par les autres enseignants.</p>
+      <form method="post" class="ts-note-form">
+        {% csrf_token %}<input type="hidden" name="action" value="note">
+        <textarea name="text" rows="2" class="form-control" maxlength="1000" placeholder="Ex. : vu en permanence le 12/12, difficultés en SQL, à revoir dans 2 semaines." required aria-label="Nouvelle note"></textarea>
+        <button type="submit" class="btn btn-secondary btn-sm">Ajouter la note</button>
+      </form>
+      <ol class="ts-timeline">
+        {% for n in notes %}
+        <li class="ts-{{ n.kind }}">
+          <span class="ts-dot" aria-hidden="true">{% if n.kind == "message" %}📩{% elif n.kind == "status" %}🧭{% else %}📝{% endif %}</span>
+          <div>
+            <small>{{ n.get_kind_display }} · {{ n.created_at|date:"d/m/Y H:i" }}</small>
+            <p>{{ n.text|linebreaksbr }}</p>
+          </div>
+          {% if n.kind == "note" %}
+          <form method="post" data-confirm="Supprimer cette note ?">
+            {% csrf_token %}<input type="hidden" name="action" value="delete_note"><input type="hidden" name="note" value="{{ n.pk }}">
+            <button type="submit" class="btn btn-sm btn-ghost" aria-label="Supprimer la note">🗑️</button>
+          </form>
+          {% endif %}
+        </li>
+        {% empty %}
+        <li class="us-muted">Aucune note pour le moment.</li>
+        {% endfor %}
+      </ol>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block teacher_js %}
+<script>
+  document.querySelectorAll(".ts-template input").forEach((r) =>
+    r.addEventListener("change", () => {
+      const area = r.closest("form").querySelector("textarea");
+      area.value = r.dataset.body;
+    })
+  );
+</script>
+{% endblock %}

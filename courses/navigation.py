@@ -18,8 +18,14 @@ SPACES = {
 }
 
 
-def _item(label, url_name, icon, match, badge=None):
-    return {"label": label, "url_name": url_name, "icon": icon, "match": match, "badge": badge}
+def _item(label, url_name, icon, match, badge=None, query="", perm=None):
+    """
+    url_name : nom de route de l'app courses, ou « espace:nom » pour une autre app
+    (clubs, events, ideas…). query : paramètres ajoutés à l'URL (ex. section=clubs),
+    pris en compte pour savoir si l'entrée est active. perm : permission requise.
+    """
+    return {"label": label, "url_name": url_name, "icon": icon, "match": match,
+            "badge": badge, "query": query, "perm": perm}
 
 
 # ─── Grandes parties de la barre latérale ───────────────────────────────
@@ -28,6 +34,10 @@ def _item(label, url_name, icon, match, badge=None):
 # Une section sans partie (ex. « Compte ») reste affichée à plat, en bas.
 GROUPS = {
     "cours": {"label": "Cours et ressources", "icon": "books"},
+    "vie": {"label": "Vie étudiante", "icon": "star"},
+    "suivi": {"label": "Suivi des étudiants", "icon": "users"},
+    "utilisateurs": {"label": "Utilisateurs", "icon": "user"},
+    "securite": {"label": "Sécurité", "icon": "shield"},
 }
 
 
@@ -48,9 +58,21 @@ NAV = {
             _item("Certificats", "student_certificates", "certificate",
                   ["student_certificates", "student_certificate_detail"]),
         ], "cours"),
+        ("Campus", [
+            _item("Clubs", "student_dashboard", "star", ["student_dashboard"], query="section=clubs"),
+            _item("Événements", "student_dashboard", "calendar", ["student_dashboard"], query="section=events"),
+            _item("Idées", "ideas:idea_list", "idea", ["ideas:"]),
+        ], "vie"),
+        ("Entraide", [
+            _item("Binômes d’étude", "student_matching", "pair",
+                  ["student_matching", "student_match_contact"], perm="use_matching"),
+            _item("Mes binômes", "pair_list", "users", ["pair_"], perm="use_matching"),
+            _item("Ma carte étudiant", "student_card", "card", ["student_card", "student_card_qr"], perm="use_matching"),
+        ], "vie"),
         ("Compte", [
             _item("Notes", "front_notifications", "bell", ["front_notifications"], badge="unread"),
             _item("Profil", "profile", "user", ["profile", "profile_edit"]),
+            _item("Paramètres", "settings", "settings", ["settings"]),
         ]),
     ],
     "teacher": [
@@ -66,20 +88,27 @@ NAV = {
             _item("Centre de quiz", "back_quizzes", "quiz",
                   ["back_quizzes", "back_quiz_create_standalone", "back_quiz_detail", "back_quiz_edit",
                    "back_question_create"]),
-            _item("Étudiants", "back_students", "users", ["back_students"]),
+            _item("Salle de classe", "back_classroom", "users", ["back_classroom"]),
             _item("Messages", "messages_inbox", "chat", ["messages_inbox", "messages_thread", "messages_with_teacher"], badge="messages"),
         ], "cours"),
+        ("Mes étudiants", [
+            _item("Étudiants", "back_students", "user", ["back_students", "back_student_detail", "back_student_status"]),
+            _item("Accompagnement", "back_support", "info", ["back_support"]),
+            _item("Présence", "back_attendance", "deadline", ["back_attendance", "back_attendance_"]),
+            _item("Annonces", "back_announcements", "announcement", ["back_announcements"]),
+            _item("Statistiques", "back_stats", "chart", ["back_stats"]),
+        ], "suivi"),
         ("Compte", [
             _item("Notifications", "front_notifications", "bell", ["front_notifications"], badge="unread"),
             _item("Profil", "profile", "user", ["profile", "profile_edit"]),
+            _item("Paramètres", "settings", "settings", ["settings"]),
         ]),
     ],
     "admin": [
         ("Supervision", [
             _item("Vue d’ensemble", "admin_dashboard", "dashboard", ["admin_dashboard"]),
             _item("Classes", "admin_classes", "folder", ["admin_classes", "admin_class_"]),
-            _item("Enseignants", "admin_teachers", "user", ["admin_teachers"]),
-            _item("Utilisateurs", "admin_users", "users", ["admin_users", "admin_user_"]),
+            _item("Vestiaire des enseignants", "admin_teacher_lockers", "user", ["admin_teacher_lockers"]),
             _item("Modules", "admin_courses", "books", ["admin_courses", "admin_course_"]),
         ], "cours"),
         ("Contenus", [
@@ -91,8 +120,30 @@ NAV = {
             _item("Départements", "admin_categories", "tag", ["admin_categories"]),
             _item("Diffusion", "admin_notifications", "announcement", ["admin_notifications"]),
         ], "cours"),
+        ("Comptes", [
+            _item("Utilisateurs", "admin_users", "users", ["admin_users", "admin_user_"]),
+            _item("Import en masse", "admin_users_import", "upload", ["admin_users_import"]),
+            _item("Groupes / classes", "admin_groups", "folder", ["admin_groups", "admin_group_"]),
+            _item("Enseignants", "admin_teachers", "user", ["admin_teachers"]),
+            _item("Absences", "admin_absences", "deadline", ["admin_absences"]),
+            _item("Comptes inactifs", "admin_inactive_users", "history", ["admin_inactive_users"]),
+        ], "utilisateurs"),
+        ("Contrôle", [
+            _item("Centre de sécurité", "admin_security", "shield", ["admin_security"]),
+            _item("Journal d’audit", "admin_audit", "document", ["admin_audit"]),
+            _item("Historique des connexions", "admin_login_history", "lock", ["admin_login_history"]),
+            _item("Permissions", "admin_permissions", "key", ["admin_permissions"]),
+            _item("Données personnelles", "admin_privacy", "eye", ["admin_privacy"]),
+        ], "securite"),
+        ("Campus", [
+            _item("Clubs", "admin_clubs", "star", ["admin_club"]),
+            _item("Événements", "admin_events", "calendar", ["admin_event"]),
+            _item("Discussions", "admin_discussions", "chat", ["admin_discussion"]),
+            _item("Idées", "ideas:admin_idea_list", "idea", ["ideas:"]),
+        ], "vie"),
         ("Compte", [
             _item("Profil", "profile", "user", ["profile", "profile_edit"]),
+            _item("Paramètres", "settings", "settings", ["settings"]),
         ]),
     ],
 }
@@ -121,25 +172,39 @@ def detect_space(url_name, is_admin, is_teacher, is_student):
 
 
 def _matches(url_name, patterns):
-    return any(url_name == p or (p.endswith("_") and url_name.startswith(p)) for p in patterns)
+    return any(url_name == p or (p.endswith(("_", ":")) and url_name.startswith(p)) for p in patterns)
 
 
-def build_nav(space, url_name, unread=0, messages=0):
+def _query_matches(query, params):
+    """Une entrée avec ?section=… n'est active que sur cette section ; sans query, hors sections."""
+    wanted = dict(pair.split("=", 1) for pair in query.split("&")) if query else {}
+    if wanted:
+        return all(params.get(k) == v for k, v in wanted.items())
+    return not params.get("section")
+
+
+def build_nav(space, url_name, unread=0, messages=0, params=None, perms=None):
     counts = {"unread": unread, "messages": messages}
+    params = params or {}
     sections = []
     for title, items, *rest in NAV.get(space, []):
         group = rest[0] if rest else None
         built = []
         for it in items:
+            if it["perm"] and (perms is None or it["perm"] not in perms):
+                continue
+            name = it["url_name"] if ":" in it["url_name"] else f"courses:{it['url_name']}"
             try:
-                url = reverse(f"courses:{it['url_name']}")
+                url = reverse(name)
             except NoReverseMatch:
                 continue
+            if it["query"]:
+                url = f"{url}?{it['query']}"
             built.append({
                 "label": it["label"],
                 "url": url,
                 "icon": it["icon"],
-                "active": _matches(url_name, it["match"]),
+                "active": _matches(url_name, it["match"]) and _query_matches(it["query"], params),
                 "badge": counts.get(it["badge"]) or None,
             })
         sections.append({"title": title, "items": built, "group": group})

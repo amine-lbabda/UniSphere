@@ -137,5 +137,43 @@
       {% empty %}<li class="cc-calm">Aucun module.</li>{% endfor %}
     </ul>
   </section>
+
+  {# ─── Comptes et connexions (gestion des utilisateurs) ─── #}
+  <section class="cr-panel" aria-labelledby="cr-roles-title">
+    <header class="cr-sec-head">
+      <h2 id="cr-roles-title">Rôles</h2>
+      <a class="cr-more" href="{% url 'courses:admin_users' %}">Utilisateurs {% icon "chevron-right" %}</a>
+    </header>
+    <div class="u3d chart3d" data-u3d="roles" role="img" aria-label="Répartition des rôles">
+      <div class="u3d-fallback chart-wrap"><canvas id="chartRoles" aria-label="Répartition des rôles"></canvas></div>
+    </div>
+    <ul class="u3d-legend"><li><i style="background:#06b6d4"></i> Étudiants</li><li><i style="background:#f59e0b"></i> Enseignants</li><li><i style="background:#a78bfa"></i> Admins</li></ul>
+  </section>
+
+  <section class="cr-panel" aria-labelledby="cr-logins-title">
+    <header class="cr-sec-head">
+      <h2 id="cr-logins-title">Connexions (14 jours)</h2>
+      <a class="cr-more" href="{% url 'courses:admin_login_history' %}">Historique {% icon "chevron-right" %}</a>
+    </header>
+    <p class="cr-peak">{{ accounts.logins_today }} connexion{{ accounts.logins_today|pluralize }} aujourd’hui · {{ accounts.active_7d }} utilisateur{{ accounts.active_7d|pluralize }} actif{{ accounts.active_7d|pluralize }} sur 7 jours</p>
+    <div class="u3d chart3d" data-u3d="logins" role="img" aria-label="Connexions par jour sur 14 jours">
+      <div class="u3d-fallback chart-wrap"><canvas id="chartLogins" aria-label="Connexions par jour"></canvas></div>
+    </div>
+    <ul class="u3d-legend"><li><i style="background:#10b981"></i> Connexions du jour</li><li><i style="background:#6366f1"></i> Aujourd’hui</li></ul>
+  </section>
 </div>
+<script id="raw-roles" type="application/json">{{ chart_roles|safe }}</script>
+<script id="raw-logins" type="application/json">{{ chart_logins|safe }}</script>
+{% endblock %}
+
+{% block admin_js %}
+<script src="{% static 'js/charts.js' %}"></script>
+<script type="module" src="{% static 'js/3d/charts3d.js' %}?v=2"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  if (!window.UniCharts) return;
+  UniCharts.doughnut("chartRoles", "raw-roles");
+  UniCharts.bar("chartLogins", "raw-logins", { color: "rgba(16,185,129,0.8)" });
+});
+</script>
 {% endblock %}

@@ -1,0 +1,132 @@
+{% extends "layouts/student.html" %}
+{% load static %}
+{% block title %}Ma carte étudiant — UniSphere{% endblock %}
+{% block page_title %}Ma carte étudiant{% endblock %}
+{% block page_sub %}Carte numérique avec QR code sécurisé{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/student-card.css' %}?v=5">{% endblock %}
+
+{% block content %}
+<div class="sc-page">
+  <div class="sc-stage">
+  <div class="sc-flip" id="sc-card" tabindex="0" role="button" aria-pressed="false"
+       aria-label="Carte étudiant de {{ user.get_full_name|default:user.username }} — cliquez ou appuyez sur Entrée pour la retourner">
+    <div class="sc-card3d" id="sc-card3d">
+      <span class="sc-edge" aria-hidden="true"></span>
+      {# ─── RECTO ─── #}
+      <article class="sc-card sc-face sc-front">
+        <div class="sc-holo" aria-hidden="true"></div>
+        <div class="sc-shine" aria-hidden="true"></div>
+        <header class="sc-head">
+          <img src="{% static 'img/logo-unisphere.png' %}" alt="" class="sc-logo">
+          <div>
+            <strong>ESPRIT · UniSphere</strong>
+            <small>Carte étudiant {{ academic_year }}</small>
+          </div>
+          <span class="sc-chip" aria-hidden="true"></span>
+        </header>
+        <div class="sc-body sc-body-front">
+          <div class="sc-photo">
+            {% if profile.photo %}<img src="{{ profile.photo.url }}" alt="Photo de {{ user.get_full_name }}">
+            {% else %}<span>{{ user.first_name|default:user.username|slice:":1"|upper }}</span>{% endif %}
+          </div>
+          <dl class="sc-info">
+            <div><dt>Nom</dt><dd>{{ user.last_name|upper|default:"—" }}</dd></div>
+            <div><dt>Prénom</dt><dd>{{ user.first_name|default:"—" }}</dd></div>
+            <div><dt>Identifiant</dt><dd class="sc-mono">{{ user.username }}</dd></div>
+            <div><dt>Parcours</dt><dd>{{ profile.get_academic_level_display|default:"—" }}</dd></div>
+          </dl>
+          <div class="sc-hologram" aria-hidden="true">U</div>
+        </div>
+        <footer class="sc-foot">
+          <span>{% if user.is_active %}● Compte actif{% else %}● Compte désactivé{% endif %}</span>
+          {% if prefs.absence_active %}<span>🏖️ Absent(e) jusqu’au {{ prefs.absence_until|date:"d/m" }}</span>{% endif %}
+          <span class="sc-turn">↻ Retourner pour le QR code</span>
+        </footer>
+      </article>
+      {# ─── VERSO ─── #}
+      <article class="sc-card sc-face sc-back" aria-label="Verso : QR code">
+        <div class="sc-holo" aria-hidden="true"></div>
+        <div class="sc-stripe" aria-hidden="true"></div>
+        <div class="sc-back-body">
+          <div class="sc-qr-wrap">
+            <div class="sc-qr" id="sc-qr">{{ qr|safe }}</div>
+            <div class="sc-countdown">Nouveau code dans <span id="sc-left">{{ validity }}</span> s</div>
+          </div>
+          <div class="sc-back-info">
+            <strong>{{ user.get_full_name|default:user.username }}</strong>
+            <span class="sc-mono">{{ user.username }}</span>
+            <small>{{ user.email }}</small>
+            <p>Présentez ce code à l’enseignant ou à l’administration. Signé numériquement, il se renouvelle automatiquement.</p>
+          </div>
+        </div>
+        <footer class="sc-foot"><span>ESPRIT · UniSphere</span><span class="sc-turn">↻ Retourner</span></footer>
+      </article>
+    </div>
+  </div>
+  <div class="sc-actions">
+    <button type="button" class="btn btn-primary btn-sm" id="sc-flip-btn">↻ Retourner la carte</button>
+  </div>
+  </div>
+
+  <aside class="sc-help">
+    <h3>🔒 Comment ça marche ?</h3>
+    <ul>
+      <li>Le QR code est <strong>signé numériquement</strong> : impossible à falsifier.</li>
+      <li>Il se <strong>renouvelle automatiquement</strong> : une capture d’écran devient inutilisable après {{ validity }} secondes.</li>
+      <li>Un enseignant ou l’administration le scanne avec son téléphone pour vérifier votre identité (examen, salle, événement).</li>
+      <li>Si votre compte est désactivé, la vérification échoue immédiatement.</li>
+    </ul>
+    <button type="button" class="btn btn-secondary btn-sm" id="sc-full">⛶ Plein écran (pour la présenter)</button>
+  </aside>
+</div>
+<script>
+(function () {
+  const qr = document.getElementById("sc-qr");
+  const left = document.getElementById("sc-left");
+  const card = document.getElementById("sc-card");
+  let t = {{ validity }}, refreshAt = Math.max(10, t - 20);
+  let remaining = refreshAt;
+  async function refresh() {
+    try {
+      const r = await fetch("{% url 'courses:student_card_qr' %}", { headers: { "X-Requested-With": "fetch" } });
+      const d = await r.json();
+      qr.innerHTML = d.qr;
+      qr.classList.remove("stale");
+      remaining = refreshAt;
+    } catch (e) { qr.classList.add("stale"); }
+  }
+  setInterval(() => {
+    remaining -= 1;
+    left.textContent = Math.max(0, remaining);
+    if (remaining <= 0) refresh();
+  }, 1000);
+  left.textContent = remaining;
+  // Carte 3D : inclinaison à la souris + retournement (clic, Entrée, bouton)
+  const card3d = document.getElementById("sc-card3d");
+  const reduce = document.body.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let flipped = false;
+  const setFlip = (v) => {
+    flipped = v;
+    card.classList.toggle("is-flipped", v);
+    card.setAttribute("aria-pressed", v ? "true" : "false");
+  };
+  const toggle = () => setFlip(!flipped);
+  card.addEventListener("click", toggle);
+  card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+  document.getElementById("sc-flip-btn").addEventListener("click", toggle);
+  if (!reduce) {
+    card.addEventListener("pointermove", (e) => {
+      const r = card.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      card3d.style.setProperty("--rx", `${(0.5 - y) * 16}deg`);
+      card3d.style.setProperty("--ry", `${(x - 0.5) * 22}deg`);
+      card.style.setProperty("--mx", `${x * 100}%`);
+      card.style.setProperty("--my", `${y * 100}%`);
+      card.style.setProperty("--hue", `${Math.round(x * 360)}deg`);
+    });
+    card.addEventListener("pointerleave", () => { card3d.style.setProperty("--rx", "0deg"); card3d.style.setProperty("--ry", "0deg"); });
+  }
+  document.getElementById("sc-full").addEventListener("click", () => { setFlip(true); card.requestFullscreen?.(); });
+})();
+</script>
+{% endblock %}

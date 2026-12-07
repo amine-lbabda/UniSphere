@@ -149,7 +149,7 @@ class Command(BaseCommand):
         user.set_password(password)
         user.first_name = first
         user.last_name = last
-        user.email = f"{username}@unisphere.local"
+        user.email = f"{username}@esprit.tn"  # adresse institutionnelle (exigée pour les étudiants)
         user.is_staff = staff or superuser
         user.is_superuser = superuser
         user.is_active = True

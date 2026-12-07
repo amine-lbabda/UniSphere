@@ -47,6 +47,59 @@ class UserProfile(models.Model):
         blank=True,
         null=True,
     )
+    skills = models.CharField(
+        "Compétences déclarées",
+        max_length=500,
+        blank=True,
+        help_text="Séparées par des virgules (ex. Python, SQL, Réseaux).",
+    )
+    interests = models.CharField(
+        "Centres d’intérêt",
+        max_length=500,
+        blank=True,
+        help_text="Séparés par des virgules (ex. IA, Web, Finance).",
+    )
+    bio = models.TextField("Bio", blank=True, max_length=600)
+    onboarding_done = models.BooleanField("Guide de démarrage terminé", default=False)
+    class Gender(models.TextChoices):
+        MALE = "M", "Masculin"
+        FEMALE = "F", "Féminin"
+
+    gender = models.CharField("Sexe", max_length=1, choices=Gender.choices, blank=True)
+    # ─── Profil professionnel (enseignants) ───
+    class Department(models.TextChoices):
+        INFORMATIQUE = "info", "Informatique"
+        TELECOM = "telecom", "Télécommunications"
+        GENIE_CIVIL = "gc", "Génie civil"
+        ELECTROMECANIQUE = "em", "Électromécanique"
+        BUSINESS = "business", "Business & finance"
+        MATHS = "maths", "Mathématiques"
+        LANGUES = "langues", "Langues & communication"
+
+    class Grade(models.TextChoices):
+        VACATAIRE = "vacataire", "Enseignant vacataire"
+        ASSISTANT = "assistant", "Assistant"
+        MAITRE_ASSISTANT = "ma", "Maître assistant"
+        MAITRE_CONF = "mc", "Maître de conférences"
+        PROFESSEUR = "pr", "Professeur"
+
+    department = models.CharField("Département", max_length=20, choices=Department.choices, blank=True)
+    grade = models.CharField("Grade", max_length=20, choices=Grade.choices, blank=True)
+    specialties = models.CharField("Spécialités", max_length=300, blank=True)
+    office = models.CharField("Bureau", max_length=60, blank=True)
+    office_hours = models.CharField("Heures de permanence", max_length=200, blank=True)
+    email_verified = models.BooleanField(
+        "Email vérifié",
+        default=True,
+        help_text="Faux tant que l’étudiant inscrit n’a pas cliqué sur le lien reçu par email.",
+    )
+    face_descriptor = models.JSONField(
+        "Signature faciale",
+        null=True,
+        blank=True,
+        help_text="Vecteur de 128 valeurs calculé dans le navigateur (aucune photo stockée).",
+    )
+    face_enabled_at = models.DateTimeField("Connexion faciale activée le", null=True, blank=True)
 
     class Meta:
         verbose_name = "Profil utilisateur"
@@ -83,6 +136,128 @@ class UserProfile(models.Model):
 
     def get_academic_level_display(self):
         return PROGRAM_LABELS.get(self.academic_level, self.academic_level or "—")
+
+    @staticmethod
+    def _split_tags(value):
+        seen = []
+        for raw in (value or "").split(","):
+            tag = raw.strip()
+            if tag and tag.lower() not in [t.lower() for t in seen]:
+                seen.append(tag)
+        return seen
+
+    @property
+    def face_login_enabled(self):
+        return bool(self.face_descriptor)
+
+    @property
+    def can_use_face_login(self):
+        """Connexion par caméra réservée aux étudiants et enseignants."""
+        return self.role in (self.Role.STUDENT, self.Role.TEACHER)
+
+    @property
+    def specialty_list(self):
+        return self._split_tags(self.specialties)
+
+    @property
+    def skill_list(self):
+        return self._split_tags(self.skills)
+
+    @property
+    def interest_list(self):
+        return self._split_tags(self.interests)
+
+
+class LoginHistory(models.Model):
+    """Historique des connexions (réussies, échouées, déconnexions)."""
+
+    class Event(models.TextChoices):
+        LOGIN = "login", "Connexion"
+        FAILED = "failed", "Échec de connexion"
+        LOGOUT = "logout", "Déconnexion"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="login_history",
+        verbose_name="Utilisateur",
+    )
+    username = models.CharField("Identifiant saisi", max_length=150, blank=True)
+    event = models.CharField(
+        "Événement", max_length=10, choices=Event.choices, default=Event.LOGIN
+    )
+    ip_address = models.GenericIPAddressField("Adresse IP", null=True, blank=True)
+    user_agent = models.CharField("Navigateur", max_length=300, blank=True)
+    created_at = models.DateTimeField("Date", auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Historique de connexion"
+        verbose_name_plural = "Historique des connexions"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.username or self.user} — {self.get_event_display()}"
+
+    @property
+    def browser_label(self):
+        ua = (self.user_agent or "").lower()
+        for key, label in (
+            ("edg", "Edge"),
+            ("opr", "Opera"),
+            ("chrome", "Chrome"),
+            ("firefox", "Firefox"),
+            ("safari", "Safari"),
+        ):
+            if key in ua:
+                return label
+        return "Autre" if ua else "—"
+
+
+class UserActivity(models.Model):
+    """Suivi de l'activité utilisateur (pages consultées / actions)."""
+
+    class Kind(models.TextChoices):
+        VIEW = "view", "Consultation"
+        ACTION = "action", "Action"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="activities",
+        verbose_name="Utilisateur",
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.VIEW)
+    path = models.CharField("Chemin", max_length=300)
+    view_name = models.CharField("Vue", max_length=120, blank=True)
+    label = models.CharField("Libellé", max_length=200, blank=True)
+    method = models.CharField(max_length=8, default="GET")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Activité utilisateur"
+        verbose_name_plural = "Activités utilisateurs"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} · {self.label or self.path}"
+
+
+class RolePermission(models.Model):
+    """Permission accordée (ou non) à un rôle — gérée depuis la console admin."""
+
+    role = models.CharField(max_length=20, choices=UserProfile.Role.choices)
+    codename = models.CharField(max_length=60)
+    allowed = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "Permission de rôle"
+        verbose_name_plural = "Permissions des rôles"
+        unique_together = ("role", "codename")
+
+    def __str__(self):
+        return f"{self.role}:{self.codename}={'oui' if self.allowed else 'non'}"
 
 
 
@@ -1097,3 +1272,610 @@ def assign_modules_for_student(user):
 def ensure_user_profile(sender, instance, created, **kwargs):
     if created:
         UserProfile.objects.get_or_create(user=instance)
+
+
+class PendingRegistration(models.Model):
+    """
+    Inscription étudiant en attente de confirmation par email.
+    Le compte (User) n'est créé qu'au clic sur le lien reçu : une adresse
+    ESPRIT inexistante ne reçoit jamais le lien, donc aucun compte n'est créé.
+    """
+
+    email = models.EmailField("Email ESPRIT", unique=True)
+    username = models.CharField("Identifiant", max_length=150)
+    first_name = models.CharField(max_length=150)
+    last_name = models.CharField(max_length=150)
+    password_hash = models.CharField(max_length=256)
+    gender = models.CharField(max_length=1, blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    academic_level = models.CharField(max_length=30)
+    face_descriptor = models.JSONField(null=True, blank=True)
+    photo = models.ImageField(upload_to="avatars/", blank=True, null=True)
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Inscription en attente"
+        verbose_name_plural = "Inscriptions en attente"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.username} <{self.email}> (en attente)"
+
+    @staticmethod
+    def hash_token(token):
+        import hashlib
+
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    @classmethod
+    def expiry_cutoff(cls):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        return timezone.now() - timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT)
+
+    @property
+    def is_expired(self):
+        return self.created_at < self.expiry_cutoff()
+
+    @classmethod
+    def active(cls):
+        return cls.objects.filter(created_at__gte=cls.expiry_cutoff())
+
+    @classmethod
+    def purge_expired(cls):
+        for p in cls.objects.filter(created_at__lt=cls.expiry_cutoff()):
+            p.delete_with_photo()
+
+    def delete_with_photo(self):
+        if self.photo:
+            self.photo.delete(save=False)
+        self.delete()
+
+
+# ─── Espace binôme (matching entre étudiants) ─────────────
+
+
+class StudyPair(models.Model):
+    """Binôme formé via le matching : espace de travail partagé entre 2 étudiants."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "En attente"
+        ACCEPTED = "accepted", "Actif"
+        DECLINED = "declined", "Refusé"
+        ENDED = "ended", "Terminé"
+
+    inviter = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="pairs_sent", verbose_name="Invité par",
+    )
+    invitee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="pairs_received", verbose_name="Invité",
+    )
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    message = models.CharField("Message d'invitation", max_length=300, blank=True)
+    meet_link = models.URLField("Lien Google Meet", blank=True)
+    notes = models.TextField("Notes partagées", blank=True)
+    notes_updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+",
+    )
+    notes_updated_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Binôme"
+        verbose_name_plural = "Binômes"
+
+    def __str__(self):
+        return f"{self.inviter} + {self.invitee} ({self.get_status_display()})"
+
+    @classmethod
+    def between(cls, a, b):
+        """Binôme en cours (en attente ou actif) entre deux étudiants, s'il existe."""
+        return (
+            cls.objects.filter(
+                models.Q(inviter=a, invitee=b) | models.Q(inviter=b, invitee=a),
+                status__in=[cls.Status.PENDING, cls.Status.ACCEPTED],
+            )
+            .order_by("-created_at")
+            .first()
+        )
+
+    @classmethod
+    def for_user(cls, user):
+        return cls.objects.filter(models.Q(inviter=user) | models.Q(invitee=user))
+
+    def members(self):
+        return [self.inviter, self.invitee]
+
+    def has_member(self, user):
+        return user.pk in (self.inviter_id, self.invitee_id)
+
+    def partner_of(self, user):
+        return self.invitee if user.pk == self.inviter_id else self.inviter
+
+    @property
+    def is_active(self):
+        return self.status == self.Status.ACCEPTED
+
+
+class PairMessage(models.Model):
+    pair = models.ForeignKey(StudyPair, on_delete=models.CASCADE, related_name="chat")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    text = models.TextField(max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+
+class PairTask(models.Model):
+    pair = models.ForeignKey(StudyPair, on_delete=models.CASCADE, related_name="tasks")
+    title = models.CharField("Tâche", max_length=200)
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+", verbose_name="Assignée à",
+    )
+    due_date = models.DateField("Échéance", null=True, blank=True)
+    done = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["done", "due_date", "created_at"]
+
+
+class PairSession(models.Model):
+    """Séance de travail planifiée (avec le lien Meet du binôme)."""
+
+    pair = models.ForeignKey(StudyPair, on_delete=models.CASCADE, related_name="sessions")
+    title = models.CharField("Objet", max_length=150)
+    starts_at = models.DateTimeField("Date et heure")
+    duration_minutes = models.PositiveSmallIntegerField("Durée (min)", default=60)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["starts_at"]
+
+
+class PairLink(models.Model):
+    """Ressource partagée (lien vers un document, une vidéo, un dépôt…)."""
+
+    pair = models.ForeignKey(StudyPair, on_delete=models.CASCADE, related_name="links")
+    title = models.CharField("Titre", max_length=150)
+    url = models.URLField("Lien")
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+# ─── Paramètres personnels ────────────────────────────────
+
+
+class UserPreferences(models.Model):
+    """Paramètres de l'utilisateur (apparence, confidentialité, binômes)."""
+
+    class Theme(models.TextChoices):
+        LIGHT = "light", "Clair"
+        STUDY = "study", "Mode étude (sombre)"
+        AUTO = "auto", "Automatique (sombre de 19 h à 7 h)"
+
+    class Accent(models.TextChoices):
+        INDIGO = "indigo", "Indigo"
+        TEAL = "teal", "Lagon"
+        ROSE = "rose", "Framboise"
+        AMBER = "amber", "Soleil"
+        EMERALD = "emerald", "Émeraude"
+
+    class TextSize(models.TextChoices):
+        SMALL = "s", "Compact"
+        MEDIUM = "m", "Standard"
+        LARGE = "l", "Grand"
+
+    DAYS = [("mon", "Lun"), ("tue", "Mar"), ("wed", "Mer"), ("thu", "Jeu"),
+            ("fri", "Ven"), ("sat", "Sam"), ("sun", "Dim")]
+    SLOTS = [("am", "Matin"), ("pm", "Après-midi"), ("ev", "Soir")]
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="preferences"
+    )
+    theme = models.CharField(max_length=10, choices=Theme.choices, default=Theme.LIGHT)
+    accent = models.CharField(max_length=10, choices=Accent.choices, default=Accent.INDIGO)
+    text_size = models.CharField(max_length=1, choices=TextSize.choices, default=TextSize.MEDIUM)
+    reduce_motion = models.BooleanField("Réduire les animations", default=False)
+
+    matching_visible = models.BooleanField("Apparaître dans le matching", default=True)
+    accept_pair_invites = models.BooleanField("Accepter les invitations de binôme", default=True)
+    show_presence = models.BooleanField("Montrer quand je suis dans l’espace binôme", default=True)
+    notify_pair_activity = models.BooleanField("Notifications d’activité du binôme", default=True)
+    availability = models.JSONField("Disponibilités", default=list, blank=True)
+
+    # Accessibilité
+    dyslexia_font = models.BooleanField("Police adaptée à la dyslexie", default=False)
+    high_contrast = models.BooleanField("Contraste élevé", default=False)
+    tts_enabled = models.BooleanField("Lecture vocale des pages", default=False)
+
+    # Mode absence
+    class AbsenceReason(models.TextChoices):
+        INTERNSHIP = "stage", "Stage"
+        SICK = "maladie", "Maladie"
+        TRAVEL = "deplacement", "Déplacement"
+        LEAVE = "conge", "Congé"
+        MISSION = "mission", "Mission / conférence"
+        TRAINING = "formation", "Formation"
+        OTHER = "autre", "Autre"
+
+    STUDENT_REASONS = ("stage", "maladie", "deplacement", "autre")
+    TEACHER_REASONS = ("conge", "mission", "formation", "maladie", "autre")
+
+    absence_reason = models.CharField(max_length=12, choices=AbsenceReason.choices, blank=True)
+    absence_until = models.DateField("Absent(e) jusqu’au", null=True, blank=True)
+    absence_message = models.CharField("Message d’absence", max_length=200, blank=True)
+
+    # ─── Préférences d'enseignement ───
+    sign_with_office_hours = models.BooleanField(
+        "Ajouter mes permanences et mon bureau à mes messages", default=True
+    )
+    message_signature = models.CharField("Signature des messages", max_length=120, blank=True)
+    attendance_autoclose_hours = models.PositiveSmallIntegerField(
+        "Clôture automatique des séances (heures)", default=4
+    )
+    announcement_default_level = models.CharField(
+        "Importance par défaut des annonces", max_length=10, default="info"
+    )
+    AUTOCLOSE_CHOICES = (2, 4, 8, 12)
+
+    # ─── Préférences d'administration ───
+    admin_users_per_page = models.PositiveSmallIntegerField(
+        "Utilisateurs par page dans la console", default=12
+    )
+    admin_invite_by_default = models.BooleanField(
+        "Cocher « Envoyer une invitation » à la création d'un compte", default=True
+    )
+    admin_notify_lockouts = models.BooleanField(
+        "Me notifier des comptes verrouillés", default=True
+    )
+    PER_PAGE_CHOICES = (12, 25, 50, 100)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Paramètres utilisateur"
+        verbose_name_plural = "Paramètres utilisateurs"
+
+    def __str__(self):
+        return f"Paramètres de {self.user}"
+
+    @classmethod
+    def for_user(cls, user):
+        prefs, _ = cls.objects.get_or_create(user=user)
+        return prefs
+
+    @property
+    def absence_active(self):
+        from django.utils import timezone
+
+        return bool(self.absence_until and self.absence_until >= timezone.localdate())
+
+    @classmethod
+    def absent_user_ids(cls):
+        from django.utils import timezone
+
+        return set(
+            cls.objects.filter(absence_until__gte=timezone.localdate()).values_list("user_id", flat=True)
+        )
+
+    @classmethod
+    def valid_slots(cls):
+        return {f"{d}-{s}" for d, _ in cls.DAYS for s, _ in cls.SLOTS}
+
+    @classmethod
+    def slot_label(cls, code):
+        day, _, slot = code.partition("-")
+        return f"{dict(cls.DAYS).get(day, day)} {dict(cls.SLOTS).get(slot, slot).lower()}"
+
+
+# ─── Sécurité avancée ─────────────────────────────────────
+
+
+class LoginAlert(models.Model):
+    """Connexion jugée inhabituelle : un email « Est-ce bien vous ? » est envoyé."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "À vérifier"
+        CONFIRMED = "confirmed", "C’était moi"
+        BLOCKED = "blocked", "Bloquée"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="login_alerts"
+    )
+    token_hash = models.CharField(max_length=64, unique=True)
+    reasons = models.JSONField(default=list)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+    session_key = models.CharField(max_length=40, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Alerte de connexion"
+        verbose_name_plural = "Alertes de connexion"
+
+
+# ─── Espace enseignant : suivi, présence, annonces ───────
+
+
+class StudentFollowUp(models.Model):
+    """Statut de suivi d'un étudiant par un enseignant (privé à l'enseignant)."""
+
+    class Status(models.TextChoices):
+        TO_CONTACT = "to_contact", "À contacter"
+        IN_PROGRESS = "in_progress", "En suivi"
+        RESOLVED = "resolved", "Résolu"
+
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="followups_given")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="followups_received")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.TO_CONTACT)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Suivi d’étudiant"
+        verbose_name_plural = "Suivis d’étudiants"
+        constraints = [models.UniqueConstraint(fields=["teacher", "student"], name="uniq_followup")]
+
+    def __str__(self):
+        return f"{self.student} suivi par {self.teacher} ({self.get_status_display()})"
+
+
+class FollowUpNote(models.Model):
+    """Note privée ou trace d'un message envoyé, dans le journal de suivi."""
+
+    class Kind(models.TextChoices):
+        NOTE = "note", "Note privée"
+        MESSAGE = "message", "Message envoyé"
+        STATUS = "status", "Changement de statut"
+
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.NOTE)
+    text = models.TextField(max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Note de suivi"
+        verbose_name_plural = "Notes de suivi"
+
+
+class AttendanceSession(models.Model):
+    """Séance (examen, TP, cours…) dont la présence est relevée par la carte étudiant."""
+
+    class Kind(models.TextChoices):
+        EXAM = "exam", "Examen"
+        TP = "tp", "TP"
+        COURSE = "course", "Cours"
+        OTHER = "other", "Autre"
+
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="attendance_sessions")
+    title = models.CharField("Intitulé", max_length=150)
+    kind = models.CharField("Type", max_length=10, choices=Kind.choices, default=Kind.COURSE)
+    room = models.CharField("Salle", max_length=40, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Séance (présence)"
+        verbose_name_plural = "Séances (présence)"
+
+    def __str__(self):
+        return self.title
+
+    @staticmethod
+    def _autoclose_hours(teacher_id):
+        hours = UserPreferences.objects.filter(user_id=teacher_id).values_list(
+            "attendance_autoclose_hours", flat=True
+        ).first()
+        return hours or 4
+
+    @property
+    def is_open(self):
+        """Ouverte si non clôturée et pas encore dépassée la durée choisie dans les Paramètres."""
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        if self.closed_at is not None:
+            return False
+        return timezone.now() - self.created_at < timedelta(hours=self._autoclose_hours(self.teacher_id))
+
+    @property
+    def auto_closed(self):
+        return self.closed_at is None and not self.is_open
+
+    @classmethod
+    def open_for(cls, teacher):
+        """Séance ouverte la plus récente : les cartes vérifiées y sont ajoutées."""
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        return cls.objects.filter(
+            teacher=teacher, closed_at__isnull=True,
+            created_at__gte=timezone.now() - timedelta(hours=cls._autoclose_hours(teacher.pk)),
+        ).first()
+
+
+class AttendanceRecord(models.Model):
+    class Method(models.TextChoices):
+        CARD = "card", "Carte étudiant"
+        MANUAL = "manual", "Ajout manuel"
+
+    session = models.ForeignKey(AttendanceSession, on_delete=models.CASCADE, related_name="records")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="attendance_records")
+    method = models.CharField(max_length=10, choices=Method.choices, default=Method.CARD)
+    checked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["checked_at"]
+        constraints = [models.UniqueConstraint(fields=["session", "student"], name="uniq_attendance")]
+
+
+class Announcement(models.Model):
+    """Annonce envoyée par un enseignant à un groupe de ses étudiants (historique)."""
+
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="announcements_sent")
+    title = models.CharField("Titre", max_length=150)
+    message = models.TextField("Message", max_length=1500)
+    audience = models.CharField("Destinataires", max_length=150)
+    recipients_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Annonce"
+        verbose_name_plural = "Annonces"
+
+
+# ─── Administration : audit, sécurité, groupes, données personnelles ───
+
+
+class AuditLog(models.Model):
+    """Journal d'audit — jamais modifié ni supprimé depuis l'application."""
+
+    class Action(models.TextChoices):
+        USER_CREATE = "user_create", "Création de compte"
+        USER_UPDATE = "user_update", "Modification de compte"
+        USER_DELETE = "user_delete", "Suppression de compte"
+        USER_ACTIVATE = "user_activate", "Activation de compte"
+        USER_DEACTIVATE = "user_deactivate", "Désactivation de compte"
+        ROLE_CHANGE = "role_change", "Changement de rôle"
+        INVITE = "invite", "Invitation envoyée"
+        IMPORT = "import", "Import en masse"
+        BULK = "bulk", "Action groupée"
+        EXPORT = "export", "Export de données"
+        PERMISSIONS = "permissions", "Modification des permissions"
+        UNLOCK = "unlock", "Déverrouillage de compte"
+        LOCK = "lock", "Verrouillage automatique"
+        IMPERSONATE_START = "imp_start", "Début « Se connecter en tant que »"
+        IMPERSONATE_STOP = "imp_stop", "Fin « Se connecter en tant que »"
+        GROUP = "group", "Groupe / classe"
+        ABSENCE = "absence", "Absence"
+        ANONYMIZE = "anonymize", "Anonymisation"
+        DELETION_REQUEST = "deletion", "Demande de suppression"
+        REMINDER = "reminder", "Rappel envoyé"
+
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    actor_label = models.CharField(max_length=150, blank=True)
+    action = models.CharField(max_length=20, choices=Action.choices)
+    target = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    target_label = models.CharField(max_length=200, blank=True)
+    summary = models.CharField(max_length=300)
+    changes = models.JSONField(default=dict, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Entrée du journal d’audit"
+        verbose_name_plural = "Journal d’audit"
+
+    def __str__(self):
+        return f"{self.created_at:%d/%m/%Y %H:%M} — {self.summary}"
+
+
+class AccountLock(models.Model):
+    """Verrouillage temporaire après trop de mots de passe incorrects."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lock")
+    failures = models.PositiveIntegerField(default=0)
+    locked_at = models.DateTimeField(auto_now_add=True)
+    locked_until = models.DateTimeField()
+    last_ip = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Compte verrouillé"
+        verbose_name_plural = "Comptes verrouillés"
+
+    @property
+    def active(self):
+        from django.utils import timezone
+
+        return self.locked_until > timezone.now()
+
+
+class StudentGroup(models.Model):
+    """Groupe / classe (ex. 3IA-1) : des étudiants et leurs enseignants référents."""
+
+    name = models.CharField("Nom du groupe", max_length=40)
+    program = models.CharField("Parcours", max_length=20, choices=PROGRAM_CHOICES)
+    academic_year = models.CharField("Année universitaire", max_length=9)
+    students = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="student_groups", blank=True)
+    teachers = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="taught_groups", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-academic_year", "name"]
+        verbose_name = "Groupe / classe"
+        verbose_name_plural = "Groupes / classes"
+        constraints = [models.UniqueConstraint(fields=["name", "academic_year"], name="uniq_group_year")]
+
+    def __str__(self):
+        return f"{self.name} ({self.academic_year})"
+
+    def get_program_display(self):
+        return PROGRAM_LABELS.get(self.program, self.program)
+
+    @staticmethod
+    def current_year():
+        from django.utils import timezone
+
+        today = timezone.localdate()
+        start = today.year if today.month >= 9 else today.year - 1
+        return f"{start}-{start + 1}"
+
+
+class AccountDeletionRequest(models.Model):
+    """Demande de suppression de compte faite par l'utilisateur (données personnelles)."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "En attente"
+        APPROVED = "approved", "Acceptée (compte anonymisé)"
+        REJECTED = "rejected", "Refusée"
+        CANCELLED = "cancelled", "Annulée"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="deletion_requests")
+    user_label = models.CharField(max_length=200)
+    reason = models.TextField("Motif", max_length=1000, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    admin_note = models.CharField("Réponse de l’administration", max_length=300, blank=True)
+    processed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    processed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Demande de suppression de compte"
+        verbose_name_plural = "Demandes de suppression de compte"
