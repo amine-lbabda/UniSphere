@@ -1,32 +1,32 @@
+import traceback
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-
-from .forms import IdeaForm
-from .models import Idea
-
-from django.http import JsonResponse, request
 from django.views.decorators.http import require_POST
 
 from .ai_services import correct_text, correct_title, generate_idea, detect_inappropriate_words
-import traceback
-
 from .emails import send_idea_confirmation
+from .forms import IdeaForm
+from .models import Idea
+
 
 def is_admin(user):
     return user.is_authenticated and user.is_staff
+
 
 @login_required
 def idea_list(request):
     """2.2 Consulter mes idées."""
     ideas = Idea.objects.filter(author=request.user)
-    return render(request, 'IdeasApp/idea_list.html', {'ideas': ideas})
+    return render(request, 'Ideas/idea_list.html', {'ideas': ideas})
 
 
 @login_required
 def idea_detail(request, pk):
     idea = get_object_or_404(Idea, pk=pk, author=request.user)
-    return render(request, 'IdeasApp/idea_detail.html', {'idea': idea})
+    return render(request, 'Ideas/idea_detail.html', {'idea': idea})
 
 
 @login_required
@@ -41,12 +41,11 @@ def idea_create(request):
             if send_idea_confirmation(idea):
                 messages.success(request, "Idée enregistrée. Un e-mail de confirmation vous a été envoyé.")
             else:
-                 messages.error(request, "Idée enregistrée. L'e-mail de confirmation n'a pas pu être envoyé.")
-            messages.success(request, "Votre idée a été soumise avec succès.")
+                messages.error(request, "Idée enregistrée. L'e-mail de confirmation n'a pas pu être envoyé.")
             return redirect('ideas:idea_list')
     else:
         form = IdeaForm()
-    return render(request, 'IdeasApp/idea_form.html', {'form': form, 'title': 'Soumettre une idée'})
+    return render(request, 'Ideas/idea_form.html', {'form': form, 'title': 'Soumettre une idée'})
 
 
 @login_required
@@ -61,7 +60,7 @@ def idea_update(request, pk):
             return redirect('ideas:idea_list')
     else:
         form = IdeaForm(instance=idea)
-    return render(request, 'IdeasApp/idea_form.html', {'form': form, 'title': 'Modifier mon idée'})
+    return render(request, 'Ideas/idea_form.html', {'form': form, 'title': 'Modifier mon idée'})
 
 
 @login_required
@@ -72,7 +71,7 @@ def idea_delete(request, pk):
         idea.delete()
         messages.success(request, "Votre idée a été supprimée.")
         return redirect('ideas:idea_list')
-    return render(request, 'IdeasApp/idea_confirm_delete.html', {'idea': idea})
+    return render(request, 'Ideas/idea_confirm_delete.html', {'idea': idea})
 
 
 # ---------- Administrateur (2.9, 2.10) ----------
@@ -80,7 +79,7 @@ def idea_delete(request, pk):
 @user_passes_test(is_admin)
 def admin_idea_list(request):
     """2.9 Consulter toutes les idées + 2.10 filtres simples."""
-    ideas = Idea.objects.select_related('author')
+    ideas = Idea.objects.select_related('author', 'author__profile')
     idea_type = request.GET.get('type', '')
     status = request.GET.get('status', '')
     if idea_type:
@@ -94,7 +93,14 @@ def admin_idea_list(request):
         'selected_type': idea_type,
         'selected_status': status,
     }
-    return render(request, 'IdeasApp/admin_idea_list.html', context)
+    return render(request, 'Ideas/admin_idea_list.html', context)
+
+
+@user_passes_test(is_admin)
+def admin_idea_detail(request, pk):
+    """Fiche détail d'une idée, réservée à l'administration."""
+    idea = get_object_or_404(Idea.objects.select_related('author', 'author__profile'), pk=pk)
+    return render(request, 'Ideas/admin_idea_detail.html', {'idea': idea})
 
 
 @user_passes_test(is_admin)
@@ -110,6 +116,7 @@ def idea_set_status(request, pk, status):
     messages.success(request, f"Statut de « {idea.title} » mis à jour : {idea.get_status_display()}.")
     return redirect('ideas:admin_idea_list')
 
+
 @login_required
 @require_POST
 def idea_correct(request):
@@ -120,12 +127,13 @@ def idea_correct(request):
         return JsonResponse({'error': "Le titre et le contenu sont vides."}, status=400)
     try:
         return JsonResponse({
-            'title': correct_title(title,content) if title else '',
+            'title': correct_title(title, content) if title else '',
             'content': correct_text(content) if content else '',
         })
     except Exception:
         traceback.print_exc()
         return JsonResponse({'error': "Correction indisponible pour le moment."}, status=502)
+
 
 @login_required
 @require_POST
@@ -162,9 +170,3 @@ def idea_check_text(request):
         traceback.print_exc()
         result['unavailable'] = True
     return JsonResponse(result)
-
-
-# ← même décorateur que admin_idea_list
-def admin_idea_detail(request, pk):
-    idea = get_object_or_404(Idea.objects.select_related("author", "author__profile"), pk=pk)
-    return render(request, "IdeasApp/admin_idea_detail.html", {"idea": idea})
