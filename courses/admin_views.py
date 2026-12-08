@@ -45,7 +45,7 @@ from .programs import PROGRAM_CHOICES, PROGRAM_LABELS
 from .models import UserPreferences
 from .programs import PROGRAM_GROUPS, dept_levels_by_category_id
 from .roles import admin_required
-from .llm import llm_configured
+from .teacher_ai import ai_enabled as llm_configured
 
 
 def _querystring_without_page(request):

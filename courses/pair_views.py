@@ -40,7 +40,7 @@ from .pair_logic import (
     timer_state,
 )
 from .roles import student_required
-from .llm import llm_configured
+from .teacher_ai import ai_enabled as llm_configured
 
 MEET_RE = re.compile(r"^https://meet\.google\.com/[a-z0-9-]{3,}(\?.*)?$", re.I)
 

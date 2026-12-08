@@ -1613,7 +1613,7 @@ class TeacherAITests(TestCase):
     def test_fallback_without_api_key(self):
         from unittest import mock
 
-        with mock.patch("courses.llm.llm_configured", return_value=False):
+        with mock.patch("courses.teacher_ai.ai_enabled", return_value=False):
             d = self.client.post(reverse("courses:back_ai_student", args=[self.student.pk])).json()
             self.assertEqual(d["source"], "auto")
             self.assertTrue(d["summary"] and d["actions"])
@@ -1636,7 +1636,7 @@ class TeacherAITests(TestCase):
                     "message": "Bonjour {prenom}, courage !", "title": "Titre IA", "highlights": ["x"],
                     "recommendations": ["y"]}
 
-        with mock.patch("courses.llm.llm_configured", return_value=True), mock.patch("courses.llm.chat_json", side_effect=fake):
+        with mock.patch("courses.teacher_ai.ai_enabled", return_value=True), mock.patch("courses.teacher_ai._chat_json", side_effect=fake):
             d = self.client.post(reverse("courses:back_ai_student", args=[self.student.pk])).json()
             self.client.post(reverse("courses:back_ai_stats"))
         self.assertEqual(d["source"], "ia")
@@ -1692,7 +1692,7 @@ class StudentAdminAITests(TestCase):
         pair = self._pair()
         self.assertContains(self.client.get(reverse("courses:student_matching")), "Message IA")
         self.assertContains(self.client.get(reverse("courses:pair_space", args=[pair.pk])), "Planifier avec l’IA")
-        with mock.patch("courses.llm.llm_configured", return_value=False):
+        with mock.patch("courses.teacher_ai.ai_enabled", return_value=False):
             d = self.client.post(reverse("courses:pair_ai_invite", args=[peer.pk])).json()
             self.assertEqual(d["source"], "auto")
             self.assertTrue(d["message"].startswith(f"Salut {peer.first_name or peer.username}"))
@@ -1714,7 +1714,7 @@ class StudentAdminAITests(TestCase):
             prompts.append(prompt)
             return {"message": "Salut {prenom} ! On révise ensemble ?", "why": "Profils complémentaires."}
 
-        with mock.patch("courses.llm.llm_configured", return_value=True), mock.patch("courses.llm.chat_json", side_effect=fake):
+        with mock.patch("courses.teacher_ai.ai_enabled", return_value=True), mock.patch("courses.teacher_ai._chat_json", side_effect=fake):
             d = self.client.post(reverse("courses:pair_ai_invite", args=[peer.pk])).json()
         self.assertEqual(d["source"], "ia")
         self.assertIn(peer.first_name or peer.username, d["message"])
@@ -1733,7 +1733,7 @@ class StudentAdminAITests(TestCase):
         self.assertContains(self.client.get(reverse("courses:admin_security")), "Analyse IA de la sécurité")
         g = StudentGroup.objects.filter(academic_year=StudentGroup.current_year()).first()
         query = "étudiants jamais connectés" + (f" de {g.name}" if g else "")
-        with mock.patch("courses.llm.llm_configured", return_value=False):
+        with mock.patch("courses.teacher_ai.ai_enabled", return_value=False):
             d = self.client.post(reverse("courses:admin_users_ai_search"), {"query": query}).json()
             self.assertEqual(d["params"]["role"], "student")
             self.assertEqual(d["params"]["status"], "never")
@@ -1745,8 +1745,8 @@ class StudentAdminAITests(TestCase):
             self.assertIn(s["level"], ("faible", "modéré", "élevé"))
             self.assertTrue(s["findings"] and s["actions"])
         # L'IA ne peut pas injecter de filtre inconnu
-        with mock.patch("courses.llm.llm_configured", return_value=True), \
-                mock.patch("courses.llm.chat_json", return_value={"role": "hacker", "status": "never", "level": "XYZ"}):
+        with mock.patch("courses.teacher_ai.ai_enabled", return_value=True), \
+                mock.patch("courses.teacher_ai._chat_json", return_value={"role": "hacker", "status": "never", "level": "XYZ"}):
             d = self.client.post(reverse("courses:admin_users_ai_search"), {"query": "comptes jamais connectés"}).json()
         self.assertEqual(d["params"], {"status": "never"})
 

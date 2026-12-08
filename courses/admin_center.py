@@ -40,7 +40,7 @@ from .models import (
 )
 from .programs import PROGRAM_CHOICES, PROGRAM_LABELS
 from .roles import admin_required, user_is_admin
-from .llm import llm_configured
+from .teacher_ai import ai_enabled as llm_configured
 
 A = AuditLog.Action
 

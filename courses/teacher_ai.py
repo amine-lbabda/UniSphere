@@ -19,7 +19,10 @@ import json
 
 from django.core.cache import cache
 
-from . import llm
+try:
+    from . import llm  # client IA commun (compatible OpenAI)
+except ImportError:  # version sans client IA : repli automatique
+    llm = None
 
 CACHE_SECONDS = 600
 FIRST_NAME = "{prenom}"
@@ -33,7 +36,11 @@ SYSTEM = (
 
 
 def ai_enabled() -> bool:
-    return llm.llm_configured()
+    return llm is not None and llm.llm_configured()
+
+
+def _chat_json(system, prompt, **kw):
+    return llm.chat_json(system, prompt, **kw)
 
 
 def _cached(key_parts, build):
@@ -51,7 +58,7 @@ def _ask(prompt: str, temperature: float = 0.4):
     if not ai_enabled():
         return None
     try:
-        return llm.chat_json(SYSTEM, prompt, temperature=temperature)
+        return _chat_json(SYSTEM, prompt, temperature=temperature)
     except Exception:  # réseau, quota… : repli automatique
         return None
 

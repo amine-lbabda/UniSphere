@@ -33,7 +33,7 @@ from .permissions import (
     role_matrix,
 )
 from .roles import admin_required, student_required, teacher_required
-from .llm import llm_configured
+from .teacher_ai import ai_enabled as llm_configured
 
 
 def _notify(user, title, message, level=Notification.Level.INFO, link=""):
