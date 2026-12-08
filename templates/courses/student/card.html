@@ -1,15 +1,17 @@
-{% extends "layouts/student.html" %}
+{% extends base_layout %}
 {% load static %}
-{% block title %}Ma carte étudiant — UniSphere{% endblock %}
-{% block page_title %}Ma carte étudiant{% endblock %}
+{% block title %}{% if back %}Carte étudiant de {{ card_user.get_full_name|default:card_user.username }}{% else %}Ma carte étudiant{% endif %} — UniSphere{% endblock %}
+{% block page_title %}{% if back %}Carte étudiant{% else %}Ma carte étudiant{% endif %}{% endblock %}
 {% block page_sub %}Carte numérique avec QR code sécurisé{% endblock %}
-{% block desk_css %}<link rel="stylesheet" href="{% static 'css/student-card.css' %}?v=5">{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/student-card.css' %}?v=7">{% endblock %}
+{% block admin_css %}<link rel="stylesheet" href="{% static 'css/student-card.css' %}?v=7">{% endblock %}
+{% block admin_actions %}{% if back %}<a href="{{ back }}" class="btn btn-secondary btn-sm">← Fiche de l’étudiant</a>{% endif %}{% endblock %}
 
 {% block content %}
 <div class="sc-page">
   <div class="sc-stage">
   <div class="sc-flip" id="sc-card" tabindex="0" role="button" aria-pressed="false"
-       aria-label="Carte étudiant de {{ user.get_full_name|default:user.username }} — cliquez ou appuyez sur Entrée pour la retourner">
+       aria-label="Carte étudiant de {{ card_user.get_full_name|default:card_user.username }} — cliquez ou appuyez sur Entrée pour la retourner">
     <div class="sc-card3d" id="sc-card3d">
       <span class="sc-edge" aria-hidden="true"></span>
       {# ─── RECTO ─── #}
@@ -26,19 +28,19 @@
         </header>
         <div class="sc-body sc-body-front">
           <div class="sc-photo">
-            {% if profile.photo %}<img src="{{ profile.photo.url }}" alt="Photo de {{ user.get_full_name }}">
-            {% else %}<span>{{ user.first_name|default:user.username|slice:":1"|upper }}</span>{% endif %}
+            {% if profile.photo %}<img src="{{ profile.photo.url }}" alt="Photo de {{ card_user.get_full_name }}">
+            {% else %}<span>{{ card_user.first_name|default:card_user.username|slice:":1"|upper }}</span>{% endif %}
           </div>
           <dl class="sc-info">
-            <div><dt>Nom</dt><dd>{{ user.last_name|upper|default:"—" }}</dd></div>
-            <div><dt>Prénom</dt><dd>{{ user.first_name|default:"—" }}</dd></div>
-            <div><dt>Identifiant</dt><dd class="sc-mono">{{ user.username }}</dd></div>
+            <div><dt>Nom</dt><dd>{{ card_user.last_name|upper|default:"—" }}</dd></div>
+            <div><dt>Prénom</dt><dd>{{ card_user.first_name|default:"—" }}</dd></div>
+            <div><dt>Identifiant</dt><dd class="sc-mono">{{ card_user.username }}</dd></div>
             <div><dt>Parcours</dt><dd>{{ profile.get_academic_level_display|default:"—" }}</dd></div>
           </dl>
           <div class="sc-hologram" aria-hidden="true">U</div>
         </div>
         <footer class="sc-foot">
-          <span>{% if user.is_active %}● Compte actif{% else %}● Compte désactivé{% endif %}</span>
+          <span>{% if card_user.is_active %}● Compte actif{% else %}● Compte désactivé{% endif %}</span>
           {% if prefs.absence_active %}<span>🏖️ Absent(e) jusqu’au {{ prefs.absence_until|date:"d/m" }}</span>{% endif %}
           <span class="sc-turn">↻ Retourner pour le QR code</span>
         </footer>
@@ -49,13 +51,19 @@
         <div class="sc-stripe" aria-hidden="true"></div>
         <div class="sc-back-body">
           <div class="sc-qr-wrap">
-            <div class="sc-qr" id="sc-qr">{{ qr|safe }}</div>
+            <div class="sc-qr-box">
+              <div class="sc-qr" id="sc-qr">{{ qr|safe }}</div>
+              <div class="sc-scan" id="sc-scan" aria-hidden="true">
+                <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+                <span class="sc-laser"></span><span class="sc-ok">✓</span>
+              </div>
+            </div>
             <div class="sc-countdown">Nouveau code dans <span id="sc-left">{{ validity }}</span> s</div>
           </div>
           <div class="sc-back-info">
-            <strong>{{ user.get_full_name|default:user.username }}</strong>
-            <span class="sc-mono">{{ user.username }}</span>
-            <small>{{ user.email }}</small>
+            <strong>{{ card_user.get_full_name|default:card_user.username }}</strong>
+            <span class="sc-mono">{{ card_user.username }}</span>
+            <small>{{ card_user.email }}</small>
             <p>Présentez ce code à l’enseignant ou à l’administration. Signé numériquement, il se renouvelle automatiquement.</p>
           </div>
         </div>
@@ -65,7 +73,9 @@
   </div>
   <div class="sc-actions">
     <button type="button" class="btn btn-primary btn-sm" id="sc-flip-btn">↻ Retourner la carte</button>
+    <button type="button" class="btn btn-secondary btn-sm" id="sc-scan-btn">📷 Scanner la carte</button>
   </div>
+  <p class="sc-scan-status" id="sc-scan-status" role="status" aria-live="polite"></p>
   </div>
 
   <aside class="sc-help">
@@ -79,6 +89,7 @@
     <button type="button" class="btn btn-secondary btn-sm" id="sc-full">⛶ Plein écran (pour la présenter)</button>
   </aside>
 </div>
+<script src="{% static 'vendor/jsqr/jsQR.js' %}"></script>
 <script>
 (function () {
   const qr = document.getElementById("sc-qr");
@@ -88,7 +99,7 @@
   let remaining = refreshAt;
   async function refresh() {
     try {
-      const r = await fetch("{% url 'courses:student_card_qr' %}", { headers: { "X-Requested-With": "fetch" } });
+      const r = await fetch("{{ qr_url }}", { headers: { "X-Requested-With": "fetch" } });
       const d = await r.json();
       qr.innerHTML = d.qr;
       qr.classList.remove("stale");
@@ -107,6 +118,7 @@
   let flipped = false;
   const setFlip = (v) => {
     flipped = v;
+    if (v) { card3d.style.setProperty("--rx", "0deg"); card3d.style.setProperty("--ry", "0deg"); }
     card.classList.toggle("is-flipped", v);
     card.setAttribute("aria-pressed", v ? "true" : "false");
   };
@@ -116,6 +128,7 @@
   document.getElementById("sc-flip-btn").addEventListener("click", toggle);
   if (!reduce) {
     card.addEventListener("pointermove", (e) => {
+      if (flipped) return; // côté QR : carte bien à plat pour le scan
       const r = card.getBoundingClientRect();
       const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
       card3d.style.setProperty("--rx", `${(0.5 - y) * 16}deg`);
@@ -127,6 +140,57 @@
     card.addEventListener("pointerleave", () => { card3d.style.setProperty("--rx", "0deg"); card3d.style.setProperty("--ry", "0deg"); });
   }
   document.getElementById("sc-full").addEventListener("click", () => { setFlip(true); card.requestFullscreen?.(); });
+
+  // Scanner la carte : animation de scan sur le QR + vrai décodage (jsQR) du code affiché
+  const scanBtn = document.getElementById("sc-scan-btn");
+  const scanBox = document.getElementById("sc-scan");
+  const status = document.getElementById("sc-scan-status");
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function decodeQr() {
+    const svg = qr.querySelector("svg");
+    const xml = new XMLSerializer().serializeToString(svg);
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
+    await img.decode();
+    const size = 480, pad = 40;
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = size + pad * 2;
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(img, pad, pad, size, size);
+    const data = ctx.getImageData(0, 0, cv.width, cv.height);
+    const code = jsQR(data.data, data.width, data.height);
+    return code && code.data;
+  }
+  scanBtn.addEventListener("click", async () => {
+    scanBtn.disabled = true;
+    status.className = "sc-scan-status";
+    status.textContent = "📷 Scan du QR code en cours…";
+    if (!flipped) { setFlip(true); await wait(reduce ? 50 : 750); }
+    scanBox.classList.remove("done", "fail");
+    scanBox.classList.add("on");
+    let raw = null;
+    try { [raw] = await Promise.all([decodeQr(), wait(reduce ? 300 : 2200)]); } catch (e) { raw = null; }
+    let target = null;
+    try {
+      const u = new URL(raw, location.href);
+      if (/^\/carte\/verifier\/[^/]+\/$/.test(u.pathname)) target = u.pathname + u.search;
+    } catch (e) { /* QR illisible */ }
+    if (!target) {
+      scanBox.classList.add("fail");
+      status.className = "sc-scan-status err";
+      status.textContent = "❌ QR code illisible. Réessayez.";
+      scanBtn.disabled = false;
+      return;
+    }
+    scanBox.classList.add("done");
+    status.className = "sc-scan-status ok";
+    status.textContent = "✅ QR code lu : ouverture du profil…";
+    await wait(reduce ? 100 : 700);
+    location.href = target;
+  });
+  if (location.hash === "#scanner") setTimeout(() => scanBtn.click(), 400);
 })();
 </script>
 {% endblock %}

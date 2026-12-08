@@ -5,7 +5,7 @@
 {% block visual_text %}Résultat de la vérification du QR code présenté par l’étudiant.{% endblock %}
 {% block auth_card %}
 {% if forbidden %}
-  <div class="auth-alert error">⛔ Seuls les enseignants et l’administration peuvent vérifier une carte étudiant.</div>
+  <div class="auth-alert error">⛔ Seuls l’étudiant lui-même, ses enseignants et l’administration peuvent ouvrir cette carte étudiant.</div>
 {% elif result.valid %}
   <div class="cv-result ok">
     <div class="cv-icon">✅</div>

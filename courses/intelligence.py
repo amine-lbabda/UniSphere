@@ -297,13 +297,16 @@ def students_needing_support(queryset=None, min_score=30):
 # ─── Matching entre étudiants ─────────────────────────────
 
 
-def match_students(user, limit=8):
+def match_students(user, limit=8, same_program=False):
     """
     Score de compatibilité 0–100 entre l'étudiant et ses pairs :
     - compétences / intérêts communs (35) ;
     - complémentarité : l'un est fort là où l'autre est faible (35) ;
     - niveau global proche (15) ;
-    - même parcours (15) ou même filière (8).
+    - même parcours (15) ou même filière (8) ;
+    - même classe cette année (+5).
+    same_program=True : uniquement les étudiants du même parcours (ex. 3IA).
+    limit=None : tous les résultats.
     """
     me = UserProfile.objects.filter(user=user).first()
     if not me or not me.is_student:
@@ -319,7 +322,7 @@ def match_students(user, limit=8):
     peers = UserProfile.objects.filter(
         role=UserProfile.Role.STUDENT,
         user__is_active=True,
-        academic_level__in=same_filiere_levels or [me.academic_level],
+        academic_level__in=[me.academic_level] if same_program else (same_filiere_levels or [me.academic_level]),
     ).exclude(user=user).exclude(
         user__preferences__matching_visible=False  # a choisi d'être invisible
     ).select_related("user")
@@ -336,6 +339,10 @@ def match_students(user, limit=8):
     my_slots = set(avail.get(user.pk) or [])
 
     course_names = dict(Course.objects.values_list("pk", "title"))
+    from .classes import class_map
+
+    classes = class_map([user.pk] + [p.user_id for p in peers])
+    my_class = classes.get(user.pk)
     results = []
     for p in peers:
         reasons = []
@@ -376,6 +383,11 @@ def match_students(user, limit=8):
             score += 8
             reasons.append(f"Même filière ({p.filiere_display})")
 
+        their_class = classes.get(p.user_id)
+        if my_class and their_class == my_class:
+            score += 5
+            reasons.append(f"Même classe ({my_class})")
+
         shared = sorted(my_slots & set(avail.get(p.user_id) or []))
         if shared:
             score += min(10, 2.5 * len(shared))
@@ -399,10 +411,12 @@ def match_students(user, limit=8):
                 "kind": kind,
                 "reasons": reasons,
                 "common": sorted(common),
+                "group": their_class or "",
+                "same_class": bool(my_class and their_class == my_class),
             }
         )
     results.sort(key=lambda r: -r["score"])
-    return results[:limit]
+    return results if limit is None else results[:limit]
 
 
 # ─── Comptes inactifs ─────────────────────────────────────

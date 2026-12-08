@@ -5,6 +5,14 @@
 {% block page_sub %}Connexions suspectes, comptes verrouillés et tentatives d’intrusion — dernières 24 h{% endblock %}
 
 {% block content %}
+<section class="ua-ai reveal" data-ai-security="{% url 'courses:admin_security_ai' %}" style="margin-bottom:1rem;">
+  {% csrf_token %}
+  <div class="ua-ai-head"><h3>✨ Analyse IA de la sécurité</h3><span class="ua-ai-mode {% if ai_enabled %}on{% endif %}" title="{% if ai_enabled %}IA connectée{% else %}Aucune clé IA dans .env : réponses automatiques par règles{% endif %}">{% if ai_enabled %}IA connectée{% else %}Mode automatique{% endif %}</span></div>
+  <p class="us-muted" style="margin:.4rem 0 .6rem;">Lecture des 7 derniers jours : niveau de risque, constats et actions à mener.</p>
+  <button type="button" class="btn btn-sm btn-primary" data-ai-run>✨ Analyser</button>
+  <div class="ua-ai-out" data-ai-out hidden aria-live="polite"></div>
+  <p class="ua-ai-privacy">🔒 Seuls des compteurs sont envoyés à l’IA : aucune adresse IP, aucun identifiant.</p>
+</section>
 <section class="studio-kpi-row" aria-label="Indicateurs de sécurité">
   <article class="studio-kpi reveal" data-accent="quizzes">
     <span class="studio-kpi-label">Échecs de connexion (24 h)</span>
@@ -142,6 +150,8 @@
 {% endblock %}
 
 {% block extra_js %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/ai-assist.css' %}?v=1">
+<script src="{% static 'js/ai-assist.js' %}?v=1" defer></script>
 <script type="module" src="{% static 'js/3d/globe.js' %}?v=3"></script>
 <script type="module" src="{% static 'js/3d/padlock.js' %}?v=1"></script>
 <script src="{% static 'js/charts.js' %}"></script>

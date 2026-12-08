@@ -775,10 +775,54 @@ class AdvancedSecurityTests(TestCase):
         r = self.client.get(reverse("courses:student_card"))
         self.assertContains(r, "Ma carte étudiant")
         url = re.search(r"/carte/verifier/[^\"'\s<]+/", self.client.get(reverse("courses:student_card_qr")).json()["url"]).group(0)
-        # Un étudiant ne peut pas vérifier
+        # L'étudiant qui scanne sa propre carte arrive sur son profil
+        self.assertRedirects(self.client.get(url), reverse("courses:profile"), fetch_redirect_response=False)
+        self.assertContains(self.client.get(url + "?verifier=1"), "Carte valide")
+        self.assertEqual(self.client.get(reverse("card_scanner")).status_code, 200)
+        # …mais un autre étudiant ne peut pas ouvrir cette carte
+        other = get_user_model().objects.get(username="etudiant2")
+        self.client.force_login(other)
         self.assertEqual(self.client.get(url).status_code, 403)
         self.client.force_login(self.teacher)
-        self.assertContains(self.client.get(url), "Carte valide")
+        # Carte valide : le profil de l'étudiant s'ouvre directement
+        from .teacher_views import my_students
+
+        r = self.client.get(url)
+        if my_students(self.teacher).filter(pk=self.student.pk).exists():
+            self.assertRedirects(r, reverse("courses:back_student_detail", args=[self.student.pk]), fetch_redirect_response=False)
+            self.assertContains(self.client.get(r.url), "Carte étudiant vérifiée")
+        else:   # pas un de ses étudiants : identité seulement
+            self.assertContains(r, "Carte valide")
+        self.assertContains(self.client.get(url + "?verifier=1"), "Carte valide")
+        admin = get_user_model().objects.create_user("adm_card", "adm_card@esprit.tn", "x", is_superuser=True, is_staff=True)
+        self.client.force_login(admin)
+        self.assertRedirects(self.client.get(url), reverse("courses:admin_user_detail", args=[self.student.pk]), fetch_redirect_response=False)
+        # L'admin ouvre la carte de l'étudiant depuis sa fiche
+        self.assertContains(self.client.get(reverse("courses:admin_user_detail", args=[self.student.pk])), "Carte étudiant")
+        r = self.client.get(reverse("courses:admin_student_card", args=[self.student.pk]))
+        self.assertContains(r, "Scanner la carte")
+        self.assertContains(r, self.student.username)
+        self.assertIn("/carte/verifier/", self.client.get(reverse("courses:admin_student_card_qr", args=[self.student.pk])).json()["url"])
+        self.assertEqual(self.client.get(reverse("courses:admin_student_card", args=[admin.pk])).status_code, 404)
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(reverse("courses:admin_student_card", args=[self.student.pk])).status_code, 403)
+        self.client.force_login(admin)
+        # Téléphone non connecté : scan -> connexion -> profil (même si le QR a expiré entre-temps)
+        resume = reverse("card_scan_resume")
+        for who, expected in ((self.student, reverse("courses:profile")),
+                              (admin, reverse("courses:admin_user_detail", args=[self.student.pk]))):
+            self.client.logout()
+            r = self.client.get(url)
+            self.assertRedirects(r, f"{reverse('login')}?next={resume}", fetch_redirect_response=False)
+            self.client.force_login(who)
+            self.assertRedirects(self.client.get(resume), expected, fetch_redirect_response=False)
+            self.assertRedirects(self.client.get(resume), reverse("courses:role_home"), fetch_redirect_response=False)
+        self.client.logout()
+        r = self.client.get(url[:-6] + "xxxxx/")
+        self.assertContains(r, "Carte non valide")
+        self.assertNotContains(r, self.student.username)
+        self.assertNotIn("card_scan", self.client.session)
+        self.client.force_login(self.teacher)
         self.assertContains(self.client.get(url[:-6] + "xxxxx/"), "Carte non valide")
         self.student.is_active = False
         self.student.save()
@@ -940,8 +984,9 @@ class TeacherSpaceTests(TestCase):
         student_client.force_login(self.student)
         card_url = student_client.get(reverse("courses:student_card_qr")).json()["url"]
         path = "/" + card_url.split("://", 1)[1].split("/", 1)[1]
-        self.assertContains(self.client.get(path), "Ajouté(e) à la feuille")
-        self.assertContains(self.client.get(path), "Déjà sur la feuille")
+        # Carte valide : le profil de l'étudiant s'ouvre, avec le message de présence
+        self.assertContains(self.client.get(path, follow=True), "Ajouté(e) à la feuille")
+        self.assertContains(self.client.get(path, follow=True), "Déjà sur la feuille")
         # Collage du lien dans la page
         peer = get_user_model().objects.get(username="etudiant3")
         student_client.force_login(peer)
@@ -967,7 +1012,7 @@ class TeacherSpaceTests(TestCase):
         session.refresh_from_db()
         self.assertFalse(session.is_open)
         # Séance clôturée : une carte vérifiée n'est plus ajoutée
-        self.assertNotContains(self.client.get(path), "feuille de présence")
+        self.assertNotContains(self.client.get(path, follow=True), "feuille de présence")
 
     # ─── 8. Annonces ───
     def test_announcement_to_program(self):
@@ -1341,3 +1386,378 @@ class AdminCenterTests(TestCase):
         self.client.post(reverse("courses:admin_privacy") + "?months=12", {"action": "anonymize", "ids": [old.pk], "confirm": "ANONYMISER"})
         old.refresh_from_db()
         self.assertTrue(old.username.startswith("anonyme-"))
+
+
+class PairAdvancedFeaturesTests(TestCase):
+    """Tâches (priorité, retard, rappel, répartition) et minuteur synchronisé."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        User = get_user_model()
+        cls.a = User.objects.get(username="etudiant1")
+        cls.b = User.objects.get(username="etudiant2")
+        cls.c = User.objects.get(username="etudiant3")
+
+    _invite = StudyPairSpaceTests._invite
+    _accept = StudyPairSpaceTests._accept
+
+    def _active_pair(self):
+        return self._accept(self._invite())
+
+    def _task(self, pair, title, **kw):
+        from .models import PairTask
+
+        return PairTask.objects.create(pair=pair, title=title, created_by=self.a, **kw)
+
+    def test_task_priority_and_overdue_display(self):
+        from .models import PairTask
+
+        pair = self._active_pair()
+        self.client.force_login(self.a)
+        self.client.post(
+            reverse("courses:pair_task_add", args=[pair.pk]),
+            {"title": "Rendre le TP", "priority": "1"},
+        )
+        self.assertEqual(PairTask.objects.get(title="Rendre le TP").priority, PairTask.Priority.HIGH)
+        self._task(pair, "Projet en retard", due_date=timezone.localdate() - timedelta(days=3))
+        r = self.client.get(reverse("courses:pair_space", args=[pair.pk]))
+        self.assertContains(r, "En retard de 3 j")
+        self.assertContains(r, "1 en retard")
+        self.assertContains(r, 'class="ps-prio p1"')
+
+    def test_reminder_sent_once_the_day_before(self):
+        from .pair_logic import send_due_reminders
+
+        pair = self._active_pair()
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        self._task(pair, "Fiche chapitre 2", due_date=tomorrow)                      # les deux
+        self._task(pair, "Exercices", due_date=tomorrow, assigned_to=self.b)          # b seul
+        self._task(pair, "Plus tard", due_date=tomorrow + timedelta(days=5))          # trop loin
+        before = Notification.objects.filter(title__startswith="⏰").count()
+        self.assertEqual(send_due_reminders(), 3)   # 2 (les deux) + 1 (b)
+        self.assertEqual(send_due_reminders(), 0)   # jamais deux fois
+        self.assertEqual(Notification.objects.filter(title__startswith="⏰").count(), before + 3)
+        self.assertTrue(Notification.objects.filter(recipient=self.b, title__contains="demain").exists())
+
+    def test_auto_split_balances_weighted_load(self):
+        from .models import PairTask
+
+        pair = self._active_pair()
+        self._task(pair, "Déjà à A", assigned_to=self.a, priority=PairTask.Priority.HIGH)  # A : 3
+        for i, prio in enumerate([1, 2, 2, 3]):
+            self._task(pair, f"Commune {i}", priority=prio)
+        self.client.force_login(self.b)
+        r = self.client.post(reverse("courses:pair_task_split", args=[pair.pk]))
+        self.assertEqual(r.status_code, 302)
+        self.assertFalse(pair.tasks.filter(done=False, assigned_to__isnull=True).exists())
+        load = {
+            u.pk: sum(t.weight for t in pair.tasks.filter(assigned_to=u)) for u in (self.a, self.b)
+        }
+        # Total 11 : la répartition gloutonne donne 5 / 6 (écart ≤ poids max)
+        self.assertLessEqual(abs(load[self.a.pk] - load[self.b.pk]), 3)
+
+    def test_shared_timer_is_seen_by_both_members(self):
+        pair = self._active_pair()
+        url = reverse("courses:pair_timer", args=[pair.pk])
+        self.client.force_login(self.a)
+        self.client.post(url, {"action": "mode", "minutes": "50"})
+        data = self.client.post(url, {"action": "start"}).json()["timer"]
+        self.assertEqual(data["status"], "running")
+        self.assertEqual(data["minutes"], 50)
+        # B voit le même minuteur via le rafraîchissement de l'espace
+        self.client.force_login(self.b)
+        seen = self.client.get(reverse("courses:pair_chat", args=[pair.pk])).json()["timer"]
+        self.assertEqual(seen["status"], "running")
+        self.assertEqual(seen["by_id"], self.a.pk)
+        self.assertGreater(seen["left"], 49 * 60)
+        # B met en pause : A le voit
+        self.client.post(url, {"action": "pause"})
+        self.client.force_login(self.a)
+        seen = self.client.get(reverse("courses:pair_chat", args=[pair.pk])).json()["timer"]
+        self.assertEqual(seen["status"], "paused")
+        self.client.post(url, {"action": "reset"})
+        pair.refresh_from_db()
+        self.assertIsNone(pair.timer_ends_at)
+
+    def test_timer_reserved_to_members_of_active_pair(self):
+        pair = self._invite()                      # en attente : pas encore actif
+        url = reverse("courses:pair_timer", args=[pair.pk])
+        self.client.force_login(self.a)
+        self.assertEqual(self.client.post(url, {"action": "start"}).status_code, 400)
+        self.client.force_login(self.c)
+        self.assertEqual(self.client.post(url, {"action": "start"}).status_code, 404)
+
+
+class ClassesAndMatchingTests(TestCase):
+    """Classes 3IA1…3IAn (répartition admin + affectation automatique) et matching par parcours."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_user("adm", "adm@esprit.tn", "x", is_superuser=True, is_staff=True)
+        UserProfile.objects.filter(user=self.admin).update(role="admin")
+        self.students = []
+        for i in range(13):
+            u = User.objects.create_user(f"ia{i:02d}", f"ia{i}@esprit.tn", "x", first_name=f"Prenom{i}", last_name=f"Nom{i:02d}")
+            p = u.profile
+            p.role, p.academic_level = "student", "3IA"
+            p.save()
+            self.students.append(u)
+        self.other = User.objects.create_user("gc1", "gc1@esprit.tn", "x", first_name="Gael", last_name="Civil")
+        p = self.other.profile
+        p.role, p.academic_level = "student", "1GC"
+        p.save()
+
+    def _split(self, **extra):
+        from .models import StudentGroup
+
+        data = {"action": "split", "program": "3IA", "count": "6", "academic_year": StudentGroup.current_year()}
+        data.update(extra)
+        self.client.force_login(self.admin)
+        return self.client.post(reverse("courses:admin_groups"), data)
+
+    def test_admin_creates_3ia1_to_3ia6_balanced(self):
+        from .classes import program_classes
+
+        self._split()
+        classes = program_classes("3IA")
+        self.assertEqual([g.name for g in classes], [f"3IA{i}" for i in range(1, 7)])
+        sizes = [g.students.count() for g in classes]
+        self.assertEqual(sum(sizes), 13)
+        self.assertLessEqual(max(sizes) - min(sizes), 1)
+        # Relancer ne crée pas de nouvelles classes et ne déplace personne
+        self._split()
+        self.assertEqual(len(program_classes("3IA")), 6)
+        self.assertEqual(sum(g.students.count() for g in program_classes("3IA")), 13)
+
+    def test_new_student_is_auto_assigned_to_smallest_class(self):
+        from .classes import current_class, program_classes
+
+        self._split()
+        smallest = min(program_classes("3IA"), key=lambda g: (g.students.count(), g.name))
+        u = get_user_model().objects.create_user("newbie", "newbie@esprit.tn", "x")
+        p = u.profile
+        p.role, p.academic_level = "student", "3IA"
+        p.save()
+        self.assertEqual(current_class(u), smallest)
+        # Changement de parcours : quitte la classe 3IA
+        p.academic_level = "1GC"
+        p.save()
+        self.assertIsNone(current_class(u))
+
+    def test_matching_only_same_program_with_class_search_and_sort(self):
+        self._split()
+        me = self.students[0]
+        self.client.force_login(me)
+        url = reverse("courses:student_matching")
+        r = self.client.get(url)
+        users = [m["user"] for m in r.context["matches"]]
+        self.assertNotIn(self.other, users)                 # autre parcours exclu
+        self.assertEqual(len(users), 12)
+        self.assertContains(r, "🏫 3IA")
+        # Recherche par nom
+        r = self.client.get(url, {"q": "nom05"})
+        self.assertEqual([m["user"].username for m in r.context["matches"]], ["ia05"])
+        # Filtre par classe
+        mine = r.context["my_class"].name
+        r = self.client.get(url, {"classe": mine})
+        self.assertTrue(all(m["group"] == mine for m in r.context["matches"]))
+        # Tri par nom
+        r = self.client.get(url, {"tri": "nom"})
+        names = [m["user"].last_name for m in r.context["matches"]]
+        self.assertEqual(names, sorted(names))
+        # « Ma classe d'abord »
+        r = self.client.get(url, {"tri": "ma_classe"})
+        flags = [m["same_class"] for m in r.context["matches"]]
+        self.assertEqual(flags, sorted(flags, reverse=True))
+
+    def test_legacy_whole_program_group_is_merged_into_classes(self):
+        from .classes import program_classes
+        from .models import StudentGroup
+
+        teacher = get_user_model().objects.create_user("prof", "prof@esprit.tn", "x")
+        UserProfile.objects.filter(user=teacher).update(role="teacher")
+        legacy = StudentGroup.objects.create(name="3IA", program="3IA", academic_year=StudentGroup.current_year())
+        legacy.students.add(*self.students[:4])
+        legacy.teachers.add(teacher)
+        self._split()
+        self.assertFalse(StudentGroup.objects.filter(name="3IA").exists())
+        classes = program_classes("3IA")
+        self.assertEqual([g.name for g in classes], [f"3IA{i}" for i in range(1, 7)])
+        self.assertEqual(sum(g.students.count() for g in classes), 13)
+        self.assertTrue(all(teacher in g.teachers.all() for g in classes))
+
+
+class TeacherAITests(TestCase):
+    """IA de l'espace enseignant : analyse étudiant, annonces, synthèse de classe."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        User = get_user_model()
+        cls.teacher = User.objects.get(username="enseignant")
+        cls.student = User.objects.get(username="etudiant2")
+        cls.foreign = User.objects.get(username="etudiant_gc")
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.client.force_login(self.teacher)
+
+    def test_pages_show_ai_blocks(self):
+        self.assertContains(self.client.get(reverse("courses:back_student_detail", args=[self.student.pk])), "Analyse IA")
+        self.assertContains(self.client.get(reverse("courses:back_announcements")), "Rédiger avec l’IA")
+        self.assertContains(self.client.get(reverse("courses:back_stats")), "Synthèse IA")
+
+    def test_fallback_without_api_key(self):
+        from unittest import mock
+
+        with mock.patch("courses.llm.llm_configured", return_value=False):
+            d = self.client.post(reverse("courses:back_ai_student", args=[self.student.pk])).json()
+            self.assertEqual(d["source"], "auto")
+            self.assertTrue(d["summary"] and d["actions"])
+            self.assertIn(self.student.first_name or self.student.username, d["message"])
+            a = self.client.post(reverse("courses:back_ai_announcement"), {"idea": "TP3 reporté à jeudi"}).json()
+            self.assertEqual(a["source"], "auto")
+            self.assertIn("TP3 reporté à jeudi", a["message"])
+            c = self.client.post(reverse("courses:back_ai_stats")).json()
+            self.assertEqual(c["source"], "auto")
+            self.assertTrue(c["recommendations"])
+
+    def test_llm_answer_used_and_no_personal_data_sent(self):
+        from unittest import mock
+
+        prompts = []
+
+        def fake(system, prompt, **kw):
+            prompts.append(prompt)
+            return {"summary": "Résumé IA", "explanation": "Parce que…", "actions": ["Appeler"],
+                    "message": "Bonjour {prenom}, courage !", "title": "Titre IA", "highlights": ["x"],
+                    "recommendations": ["y"]}
+
+        with mock.patch("courses.llm.llm_configured", return_value=True), mock.patch("courses.llm.chat_json", side_effect=fake):
+            d = self.client.post(reverse("courses:back_ai_student", args=[self.student.pk])).json()
+            self.client.post(reverse("courses:back_ai_stats"))
+        self.assertEqual(d["source"], "ia")
+        self.assertEqual(d["message"], f"Bonjour {self.student.first_name or self.student.username}, courage !")
+        sent = "\n".join(prompts)
+        for private in (self.student.username, self.student.email, self.student.last_name):
+            if private:
+                self.assertNotIn(private, sent)
+
+    def test_access_rules(self):
+        self.assertEqual(self.client.get(reverse("courses:back_ai_stats")).status_code, 405)
+        self.assertEqual(self.client.post(reverse("courses:back_ai_student", args=[self.foreign.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("courses:back_ai_announcement"), {"idea": "x"}).status_code, 400)
+        self.client.force_login(self.student)
+        r = self.client.post(reverse("courses:back_ai_stats"))
+        self.assertNotEqual(r.status_code, 200)
+
+
+class StudentAdminAITests(TestCase):
+    """IA des espaces étudiant (binômes) et admin (recherche, sécurité)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        User = get_user_model()
+        cls.admin = User.objects.get(username="admin")
+        cls.student = User.objects.get(username="etudiant2")
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def _match(self):
+        m = intelligence.match_students(self.student, limit=None, same_program=True)
+        if not m:
+            self.skipTest("aucun camarade compatible dans les données de démo")
+        return m[0]["user"]
+
+    def _pair(self):
+        from .models import StudyPair
+
+        peer = get_user_model().objects.filter(profile__role="student").exclude(pk=self.student.pk).first()
+        return StudyPair.objects.create(inviter=self.student, invitee=peer, status=StudyPair.Status.ACCEPTED)
+
+    def test_student_invite_and_plan_fallback(self):
+        from unittest import mock
+
+        from .models import PairTask
+
+        self.client.force_login(self.student)
+        peer = self._match()
+        pair = self._pair()
+        self.assertContains(self.client.get(reverse("courses:student_matching")), "Message IA")
+        self.assertContains(self.client.get(reverse("courses:pair_space", args=[pair.pk])), "Planifier avec l’IA")
+        with mock.patch("courses.llm.llm_configured", return_value=False):
+            d = self.client.post(reverse("courses:pair_ai_invite", args=[peer.pk])).json()
+            self.assertEqual(d["source"], "auto")
+            self.assertTrue(d["message"].startswith(f"Salut {peer.first_name or peer.username}"))
+            plan = self.client.post(reverse("courses:pair_ai_plan", args=[pair.pk]), {"objective": "Préparer l'examen de BD"}).json()
+        self.assertGreaterEqual(len(plan["tasks"]), 4)
+        r = self.client.post(reverse("courses:pair_ai_plan", args=[pair.pk]),
+                             {"action": "add", "tasks": json.dumps(plan["tasks"][:3])}).json()
+        self.assertEqual(r["added"], 3)
+        self.assertEqual(PairTask.objects.filter(pair=pair).count(), 3)
+
+    def test_student_ai_answer_without_personal_data(self):
+        from unittest import mock
+
+        self.client.force_login(self.student)
+        peer = self._match()
+        prompts = []
+
+        def fake(system, prompt, **kw):
+            prompts.append(prompt)
+            return {"message": "Salut {prenom} ! On révise ensemble ?", "why": "Profils complémentaires."}
+
+        with mock.patch("courses.llm.llm_configured", return_value=True), mock.patch("courses.llm.chat_json", side_effect=fake):
+            d = self.client.post(reverse("courses:pair_ai_invite", args=[peer.pk])).json()
+        self.assertEqual(d["source"], "ia")
+        self.assertIn(peer.first_name or peer.username, d["message"])
+        sent = "\n".join(prompts)
+        for private in (self.student.username, self.student.email, peer.username, peer.email, peer.last_name):
+            if private:
+                self.assertNotIn(private, sent)
+
+    def test_admin_search_and_security(self):
+        from unittest import mock
+
+        from .models import StudentGroup
+
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("courses:admin_users")), "Recherche intelligente")
+        self.assertContains(self.client.get(reverse("courses:admin_security")), "Analyse IA de la sécurité")
+        g = StudentGroup.objects.filter(academic_year=StudentGroup.current_year()).first()
+        query = "étudiants jamais connectés" + (f" de {g.name}" if g else "")
+        with mock.patch("courses.llm.llm_configured", return_value=False):
+            d = self.client.post(reverse("courses:admin_users_ai_search"), {"query": query}).json()
+            self.assertEqual(d["params"]["role"], "student")
+            self.assertEqual(d["params"]["status"], "never")
+            if g:
+                self.assertEqual(d["params"]["group"], str(g.pk))
+            self.assertTrue(d["url"].startswith(reverse("courses:admin_users") + "?"))
+            self.assertEqual(self.client.get(d["url"]).status_code, 200)
+            s = self.client.post(reverse("courses:admin_security_ai")).json()
+            self.assertIn(s["level"], ("faible", "modéré", "élevé"))
+            self.assertTrue(s["findings"] and s["actions"])
+        # L'IA ne peut pas injecter de filtre inconnu
+        with mock.patch("courses.llm.llm_configured", return_value=True), \
+                mock.patch("courses.llm.chat_json", return_value={"role": "hacker", "status": "never", "level": "XYZ"}):
+            d = self.client.post(reverse("courses:admin_users_ai_search"), {"query": "comptes jamais connectés"}).json()
+        self.assertEqual(d["params"], {"status": "never"})
+
+    def test_access_rules(self):
+        self.client.force_login(self.student)
+        self.assertNotEqual(self.client.post(reverse("courses:admin_security_ai")).status_code, 200)
+        self.assertNotEqual(self.client.post(reverse("courses:admin_users_ai_search"), {"query": "abc"}).status_code, 200)
+        from .models import StudyPair
+
+        others = get_user_model().objects.filter(profile__role="student").exclude(pk=self.student.pk)[:2]
+        foreign = StudyPair.objects.create(inviter=others[0], invitee=others[1], status=StudyPair.Status.ACCEPTED)
+        self.assertEqual(self.client.post(reverse("courses:pair_ai_plan", args=[foreign.pk]), {"objective": "abcd"}).status_code, 404)
+        self.client.force_login(self.admin)
+        self.assertNotEqual(self.client.post(reverse("courses:pair_ai_invite", args=[self.student.pk])).status_code, 200)

@@ -3,7 +3,9 @@
  * Aucune image n'est envoyée au serveur : seule la signature de 128 valeurs l'est.
  */
 window.UniFace = (function () {
-  const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
+  // Modèles servis par le projet (static/vendor/face-api/model/) : pas de CDN externe,
+  // donc pas de blocage par la prévention du suivi du navigateur ni d'attente réseau.
+  const MODEL_URL = new URL("../vendor/face-api/model/", document.currentScript.src).href;
   let modelsReady = null;
   let stream = null;
 
@@ -17,6 +19,9 @@ window.UniFace = (function () {
     }
     return modelsReady;
   }
+
+  // Lance le chargement en arrière-plan sans bloquer (erreur gérée au moment du clic).
+  function preload() { loadModels().catch(() => { modelsReady = null; }); }
 
   async function startCamera(video) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -166,5 +171,5 @@ window.UniFace = (function () {
     return data;
   }
 
-  return { loadModels, startCamera, stopCamera, captureWithBlink, captureOnce, captureSamples, postJSON };
+  return { loadModels, preload, startCamera, stopCamera, captureWithBlink, captureOnce, captureSamples, postJSON };
 })();

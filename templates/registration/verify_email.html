@@ -1,20 +1,119 @@
 <!DOCTYPE html>
-<html lang="fr">
-<body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
-  <table role="presentation" width="100%" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;">
-    <tr><td style="background:linear-gradient(125deg,#071624,#1494a8);padding:24px;color:#ffffff;">
-      <h1 style="margin:0;font-size:22px;">UniSphere</h1>
-      <p style="margin:4px 0 0;opacity:.85;">Confirmation de votre email ESPRIT</p>
-    </td></tr>
-    <tr><td style="padding:24px;line-height:1.55;">
-      <p>Bonjour <strong>{{ user.first_name|default:user.username }}</strong>,</p>
-      <p>Bienvenue sur UniSphere ! Pour créer votre compte étudiant <strong>{{ user.username }}</strong>, confirmez votre adresse email :</p>
-      <p style="text-align:center;margin:28px 0;">
-        <a href="{{ link }}" style="background:#1494a8;color:#ffffff;text-decoration:none;padding:14px 26px;border-radius:12px;font-weight:bold;display:inline-block;">
-          Confirmer mon email
-        </a>
-      </p>
-      <p style="font-size:13px;color:#64748b;">Ce lien est valable {{ hours }} heure{{ hours|pluralize }}. Si vous n’avez pas demandé d’inscription sur UniSphere, ignorez cet email : aucun compte ne sera créé.</p>
+<html lang="fr" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light only">
+  <title>Confirmez votre adresse email — UniSphere</title>
+</head>
+{# Mail compatible Gmail / Outlook : tableaux, styles en ligne, couleurs pleines (bgcolor) #}
+{# en secours des dégradés, aucune image externe. #}
+<body style="margin:0;padding:0;background:#eef2f7;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;-webkit-font-smoothing:antialiased;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
+    Plus qu’une étape : confirmez votre email pour activer votre compte {{ user.username }}.
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef2f7" style="background:#eef2f7;">
+    <tr><td align="center" style="padding:32px 16px;">
+
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;">
+
+        {# ─── Marque ─── #}
+        <tr><td align="center" style="padding:0 0 20px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+            <td width="40" height="40" align="center" valign="middle" bgcolor="#4338ca"
+                style="width:40px;height:40px;border-radius:12px;background:#4338ca;background-image:linear-gradient(135deg,#4338ca,#0e7490);color:#ffffff;font-size:20px;font-weight:800;line-height:40px;">U</td>
+            <td style="padding-left:10px;font-size:20px;font-weight:800;letter-spacing:-.3px;color:#0f172a;">UniSphere</td>
+          </tr></table>
+        </td></tr>
+
+        {# ─── Carte ─── #}
+        <tr><td bgcolor="#ffffff" style="background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 12px 32px rgba(15,23,42,.08);">
+
+          {# En-tête coloré #}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr><td align="center" bgcolor="#1e1b4b"
+                    style="background:#1e1b4b;background-image:linear-gradient(135deg,#1e1b4b 0%,#4338ca 55%,#0e7490 100%);padding:40px 32px 36px;border-radius:20px 20px 0 0;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+                <td width="64" height="64" align="center" valign="middle"
+                    style="width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);font-size:30px;line-height:64px;">✉️</td>
+              </tr></table>
+              <h1 style="margin:18px 0 6px;font-size:24px;line-height:1.3;font-weight:800;color:#ffffff;">Confirmez votre adresse email</h1>
+              <p style="margin:0;font-size:14px;color:#c7d2fe;">Plus qu’une étape avant d’accéder à votre espace étudiant</p>
+            </td></tr>
+          </table>
+
+          {# Contenu #}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr><td style="padding:32px 36px 8px;font-size:15px;line-height:1.65;color:#334155;">
+              <p style="margin:0 0 8px;text-align:center;">
+                <img src="cid:avatar-wave" width="176" height="160" alt="Avatar UniSphere qui vous salue"
+                     style="display:inline-block;width:176px;height:160px;border:0;outline:none;">
+              </p>
+              <p style="margin:0 0 14px;font-size:17px;color:#0f172a;text-align:center;">Bonjour <strong>{{ user.first_name|default:user.username }}</strong> 👋</p>
+              <p style="margin:0 0 20px;">Bienvenue sur UniSphere ! Votre compte étudiant est prêt à être activé. Cliquez sur le bouton ci-dessous pour confirmer votre adresse email ESPRIT.</p>
+
+              {# Identifiant #}
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr><td bgcolor="#f5f7ff" style="background:#f5f7ff;border:1px solid #e0e7ff;border-radius:14px;padding:14px 18px;">
+                  <span style="display:block;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#6366f1;font-weight:700;">Votre identifiant</span>
+                  <span style="display:block;margin-top:2px;font-family:Consolas,'Courier New',monospace;font-size:20px;font-weight:700;letter-spacing:2px;color:#1e1b4b;">{{ user.username }}</span>
+                </td></tr>
+              </table>
+            </td></tr>
+
+            {# Bouton #}
+            <tr><td align="center" style="padding:24px 36px 8px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+                <td align="center" bgcolor="#4338ca" style="border-radius:14px;background:#4338ca;background-image:linear-gradient(135deg,#4338ca,#0e7490);box-shadow:0 8px 20px rgba(67,56,202,.28);">
+                  <a href="{{ link }}" target="_blank"
+                     style="display:inline-block;padding:16px 38px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:14px;">Confirmer mon email &nbsp;→</a>
+                </td>
+              </tr></table>
+              <p style="margin:12px 0 0;font-size:12px;color:#94a3b8;">⏱ Lien valable {{ hours }} heure{{ hours|pluralize }}</p>
+            </td></tr>
+
+            {# Étapes #}
+            <tr><td style="padding:28px 36px 4px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td width="33%" align="center" valign="top" style="padding:0 4px;">
+                    <div style="width:30px;height:30px;line-height:30px;margin:0 auto;border-radius:50%;background:#4338ca;color:#ffffff;font-size:13px;font-weight:700;">1</div>
+                    <p style="margin:8px 0 0;font-size:12px;line-height:1.4;color:#0f172a;font-weight:600;">Confirmer<br>l’email</p>
+                  </td>
+                  <td width="33%" align="center" valign="top" style="padding:0 4px;">
+                    <div style="width:30px;height:30px;line-height:30px;margin:0 auto;border-radius:50%;background:#e0e7ff;color:#4338ca;font-size:13px;font-weight:700;">2</div>
+                    <p style="margin:8px 0 0;font-size:12px;line-height:1.4;color:#64748b;">Se connecter<br>avec l’identifiant</p>
+                  </td>
+                  <td width="33%" align="center" valign="top" style="padding:0 4px;">
+                    <div style="width:30px;height:30px;line-height:30px;margin:0 auto;border-radius:50%;background:#e0e7ff;color:#4338ca;font-size:13px;font-weight:700;">3</div>
+                    <p style="margin:8px 0 0;font-size:12px;line-height:1.4;color:#64748b;">Découvrir<br>son espace</p>
+                  </td>
+                </tr>
+              </table>
+            </td></tr>
+
+            {# Lien de secours + sécurité #}
+            <tr><td style="padding:28px 36px 34px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr><td style="border-top:1px solid #e2e8f0;padding-top:20px;font-size:12px;line-height:1.6;color:#64748b;">
+                  <p style="margin:0 0 8px;">Le bouton ne fonctionne pas ? Copiez ce lien dans votre navigateur :</p>
+                  <p style="margin:0 0 16px;word-break:break-all;"><a href="{{ link }}" style="color:#4338ca;text-decoration:underline;">{{ link }}</a></p>
+                  <p style="margin:0;">🔒 Vous n’avez pas demandé d’inscription sur UniSphere ? Ignorez simplement cet email : aucun compte ne sera créé.</p>
+                </td></tr>
+              </table>
+            </td></tr>
+          </table>
+
+        </td></tr>
+
+        {# ─── Pied de page ─── #}
+        <tr><td align="center" style="padding:22px 16px 0;font-size:12px;line-height:1.6;color:#94a3b8;">
+          <strong style="color:#64748b;">ESPRIT · UniSphere</strong><br>
+          Plateforme universitaire — cet email a été envoyé automatiquement, merci de ne pas y répondre.
+        </td></tr>
+
+      </table>
     </td></tr>
   </table>
 </body>

@@ -33,6 +33,7 @@ from .permissions import (
     role_matrix,
 )
 from .roles import admin_required, student_required, teacher_required
+from .llm import llm_configured
 
 
 def _notify(user, title, message, level=Notification.Level.INFO, link=""):
@@ -313,11 +314,39 @@ def back_support(request):
 @student_required
 @permission_required("use_matching")
 def student_matching(request):
-    matches = intelligence.match_students(request.user, limit=12)
+    """Camarades du même parcours : recherche, filtre par classe / type et tri."""
+    from .classes import current_class, program_classes
+
+    profile = request.user.profile
+    all_matches = intelligence.match_students(request.user, limit=None, same_program=True)
+    matches = list(all_matches)
     kind = (request.GET.get("kind") or "").strip()
     if kind:
         matches = [m for m in matches if m["kind"] == kind]
-    profile = request.user.profile
+    group = (request.GET.get("classe") or "").strip()
+    if group:
+        matches = [m for m in matches if m["group"] == group]
+    q = (request.GET.get("q") or "").strip()
+    if q:
+        needle = q.lower()
+
+        def _hit(m):
+            u, p = m["user"], m["profile"]
+            hay = " ".join([u.get_full_name(), u.username, m["group"], *p.skill_list, *p.interest_list])
+            return needle in hay.lower()
+
+        matches = [m for m in matches if _hit(m)]
+    sort = request.GET.get("tri") or "score"
+    if sort == "nom":
+        matches.sort(key=lambda m: (m["user"].last_name.lower(), m["user"].first_name.lower(), m["user"].username))
+    elif sort == "classe":
+        matches.sort(key=lambda m: (not m["group"], m["group"], -m["score"]))
+    elif sort == "ma_classe":
+        matches.sort(key=lambda m: (not m["same_class"], -m["score"]))
+    else:
+        sort = "score"
+        matches.sort(key=lambda m: -m["score"])
+    my_class = current_class(request.user)
     from .models import StudyPair
 
     open_pairs = {}
@@ -340,8 +369,19 @@ def student_matching(request):
         "courses/student/matching.html",
         {
             "matches": matches,
+            "total": len(all_matches),
             "pairs_count": len(open_pairs),
             "kind": kind,
+            "q": q,
+            "sort": sort,
+            "group": group,
+            "my_class": my_class,
+            "class_names": [g.name for g in program_classes(profile.academic_level)]
+            or sorted({m["group"] for m in all_matches if m["group"]}),
+            "sorts": [("score", "Compatibilité"), ("ma_classe", "Ma classe d’abord"), ("classe", "Classe"), ("nom", "Nom (A → Z)")],
+            "program_label": profile.get_academic_level_display(),
+            "filtered": bool(q or group or kind),
+            "ai_enabled": llm_configured(),
             "kinds": ["Binôme d’entraide", "Profil similaire", "Camarade de parcours"],
             "has_tags": bool(profile.skill_list or profile.interest_list),
         },

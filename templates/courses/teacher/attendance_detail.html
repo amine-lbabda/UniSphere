@@ -9,7 +9,7 @@
 {% endblock %}
 
 {% block content %}
-<section class="ts-att-head reveal" data-state-url="{% url 'courses:back_attendance_state' session.pk %}" data-count="{{ records|length }}" data-open="{% if session.is_open %}1{% else %}0{% endif %}">
+<section class="ts-att-head reveal" data-state-url="{% url 'courses:back_attendance_state' session.pk %}" data-present="{{ records|length }}" data-open="{% if session.is_open %}1{% else %}0{% endif %}">
   <div class="ts-att-counter">
     <strong id="att-count">{{ records|length }}</strong>
     <span>présent{{ records|length|pluralize }}{% if total %} sur {{ total }} étudiant{{ total|pluralize }} ({{ rate }} %){% endif %}</span>
@@ -34,7 +34,11 @@
       <video id="ts-video" playsinline muted aria-label="Caméra"></video>
       <p id="ts-scan-msg" class="help" aria-live="polite">Visez le QR code de la carte…</p>
     </div>
-    <button type="button" class="btn btn-secondary btn-sm" id="ts-scan-btn" hidden>📷 Scanner avec la caméra de cet appareil</button>
+    <div class="ts-scan-actions">
+      <button type="button" class="btn btn-secondary btn-sm" id="ts-scan-btn">📷 Scanner avec la caméra de cet appareil</button>
+      <label class="btn btn-secondary btn-sm" for="ts-file">🖼️ Importer une photo du QR</label>
+      <input type="file" id="ts-file" accept="image/*" capture="environment" hidden>
+    </div>
     <form method="post" class="ts-inline" id="ts-card-form">
       {% csrf_token %}<input type="hidden" name="action" value="card">
       <input name="token" id="ts-token" class="form-control" placeholder="…ou collez le lien de la carte" aria-label="Lien de la carte étudiant" required>
@@ -103,13 +107,14 @@
 
 {% block teacher_js %}
 <script type="module" src="{% static 'js/3d/amphi.js' %}?v=1"></script>
+<script src="{% static 'vendor/jsqr/jsQR.js' %}"></script>
 <script>
 (function () {
   const head = document.querySelector(".ts-att-head");
   if (!head || head.dataset.open !== "1") return;
 
   // 1) Mise à jour automatique quand une carte est vérifiée depuis un téléphone
-  let known = parseInt(head.dataset.count, 10);
+  let known = parseInt(head.dataset.present, 10);
   setInterval(async () => {
     if (document.hidden) return;
     try {
@@ -124,42 +129,75 @@
     } catch (e) { /* hors ligne : on réessaie */ }
   }, 4000);
 
-  // 2) Scanner intégré (navigateurs qui gèrent BarcodeDetector : Chrome Android, Edge…)
-  if (!("BarcodeDetector" in window) || !navigator.mediaDevices) return;
+  // 2) Scanner intégré : jsQR (tous navigateurs : Edge/Chrome Windows, Firefox, Safari, Android…)
   const btn = document.getElementById("ts-scan-btn");
   const box = document.getElementById("ts-scanner");
   const video = document.getElementById("ts-video");
   const msg = document.getElementById("ts-scan-msg");
-  btn.hidden = false;
+  const fileInput = document.getElementById("ts-file");
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  let stream = null, done = false;
+
+  function submitCard(raw) {
+    if (done || !raw || !raw.includes("/carte/verifier/")) return false;
+    done = true;
+    msg.textContent = "✅ QR détecté, vérification…";
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    sessionStorage.setItem("ts-autoscan", stream ? "1" : ""); // relance la caméra pour l'étudiant suivant
+    document.getElementById("ts-token").value = raw;
+    document.getElementById("ts-card-form").submit();
+    return true;
+  }
+  function decode(source, w, h) {
+    const scale = Math.min(1, 900 / Math.max(w, h));
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = window.jsQR && jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+    return code ? code.data : null;
+  }
+  function tick() {
+    if (done || !stream) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      const raw = decode(video, video.videoWidth, video.videoHeight);
+      if (raw && !submitCard(raw)) msg.textContent = "Ce QR code n’est pas une carte étudiant UniSphere.";
+    }
+    setTimeout(tick, 150);
+  }
   btn.addEventListener("click", async () => {
-    let detector;
-    try {
-      detector = new BarcodeDetector({ formats: ["qr_code"] });
-      video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-    } catch (e) {
-      msg.textContent = "Caméra indisponible : autorisez l’accès ou collez le lien.";
-      box.hidden = false;
+    box.hidden = false;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      msg.textContent = "📵 Caméra bloquée par le navigateur sur une adresse http://IP : ouvrez UniSphere via http://localhost:8000, scannez avec votre téléphone, ou importez une photo du QR.";
       return;
     }
-    box.hidden = false;
+    msg.textContent = "Activation de la caméra…";
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    } catch (e) {
+      msg.textContent = "Caméra indisponible : autorisez l’accès à la caméra, importez une photo du QR ou collez le lien.";
+      return;
+    }
+    video.srcObject = stream;
+    await video.play().catch(() => {});
     btn.hidden = true;
-    await video.play();
-    const tick = async () => {
-      try {
-        const codes = await detector.detect(video);
-        const hit = codes.find((c) => c.rawValue.includes("/carte/verifier/"));
-        if (hit) {
-          msg.textContent = "✅ QR détecté, vérification…";
-          video.srcObject.getTracks().forEach((t) => t.stop());
-          sessionStorage.setItem("ts-autoscan", "1"); // relance le scanner pour l'étudiant suivant
-          document.getElementById("ts-token").value = hit.rawValue;
-          document.getElementById("ts-card-form").submit();
-          return;
-        }
-      } catch (e) { /* image pas prête */ }
-      requestAnimationFrame(tick);
-    };
+    msg.textContent = "Visez le QR code de la carte…";
     tick();
+  });
+  fileInput.addEventListener("change", () => {
+    const f = fileInput.files[0];
+    if (!f) return;
+    box.hidden = false;
+    msg.textContent = "Lecture de la photo…";
+    const img = new Image();
+    img.onload = () => {
+      const raw = decode(img, img.naturalWidth, img.naturalHeight);
+      URL.revokeObjectURL(img.src);
+      if (!submitCard(raw)) msg.textContent = raw ? "Ce QR code n’est pas une carte étudiant UniSphere." : "Aucun QR code lisible sur cette photo : recadrez et réessayez.";
+      fileInput.value = "";
+    };
+    img.src = URL.createObjectURL(f);
   });
   if (sessionStorage.getItem("ts-autoscan") === "1") {
     sessionStorage.removeItem("ts-autoscan");

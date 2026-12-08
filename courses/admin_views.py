@@ -5,6 +5,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Avg, Count, Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -44,6 +45,7 @@ from .programs import PROGRAM_CHOICES, PROGRAM_LABELS
 from .models import UserPreferences
 from .programs import PROGRAM_GROUPS, dept_levels_by_category_id
 from .roles import admin_required
+from .llm import llm_configured
 
 
 def _querystring_without_page(request):
@@ -208,6 +210,7 @@ def admin_users(request):
             "absent_ids": UserPreferences.absent_user_ids(),
             "group": group,
             "all_groups": StudentGroup.objects.filter(academic_year=StudentGroup.current_year()),
+            "ai_enabled": llm_configured(),
             "program_choices": PROGRAM_CHOICES,
             "locked_ids": set(AccountLock.objects.filter(locked_until__gt=timezone.now()).values_list("user_id", flat=True)),
         },
@@ -990,3 +993,21 @@ def admin_teachers(request):
             "unassigned": sum(1 for c in coats if not c["classes"]),
         },
     )
+
+
+@login_required
+@admin_required
+@require_POST
+def admin_users_ai_search(request):
+    """Recherche d'utilisateurs en langage naturel → URL de la liste filtrée (JSON)."""
+    from urllib.parse import urlencode
+
+    from . import admin_ai
+
+    query = (request.POST.get("query") or "").strip()
+    if len(query) < 3:
+        return JsonResponse({"error": "Décrivez les utilisateurs recherchés."}, status=400)
+    groups = list(StudentGroup.objects.filter(academic_year=StudentGroup.current_year()).values_list("pk", "name"))
+    result = admin_ai.parse_user_search(query, list(PROGRAM_CHOICES), groups)
+    result["url"] = reverse("courses:admin_users") + ("?" + urlencode(result["params"]) if result["params"] else "")
+    return JsonResponse(result)

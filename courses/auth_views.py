@@ -28,6 +28,7 @@ from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_POST
 
 from . import face
+from .mail_assets import attach_avatar
 from .models import LoginHistory, UserProfile
 from .roles import get_profile
 from .signals import client_ip
@@ -57,6 +58,9 @@ class EmailVerificationTokenGenerator(PasswordResetTokenGenerator):
 
 email_verification_token = EmailVerificationTokenGenerator()
 
+def _attach_avatar(msg):
+    attach_avatar(msg, "avatar-wave")
+
 
 def send_verification_email(request, user):
     uid = urlsafe_base64_encode(force_bytes(user.pk))
@@ -71,6 +75,7 @@ def send_verification_email(request, user):
         to=[user.email],
     )
     msg.attach_alternative(render_to_string("registration/verify_email.html", ctx), "text/html")
+    _attach_avatar(msg)
     msg.send()
 
 
@@ -84,6 +89,7 @@ def _send_confirmation(to, ctx):
         to=[to],
     )
     msg.attach_alternative(render_to_string("registration/verify_email.html", ctx), "text/html")
+    _attach_avatar(msg)
     try:
         msg.send()
     except Exception as exc:

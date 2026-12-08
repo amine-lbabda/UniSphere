@@ -1,0 +1,39 @@
+/* UniSphere — blocs IA des espaces étudiant et admin */
+.ua-ai { border: 1px solid rgba(124, 58, 237, .22); background: linear-gradient(135deg, rgba(124, 58, 237, .06), rgba(34, 211, 238, .06)); border-radius: 16px; padding: 1rem 1.1rem; }
+.ua-ai-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.ua-ai-head h3, .ua-ai-head strong { margin: 0; }
+.ua-ai-mode { font-size: .72rem; font-weight: 700; padding: .2rem .6rem; border-radius: 999px; background: #f1f5f9; color: #475569; }
+.ua-ai-mode.on { background: rgba(16, 185, 129, .14); color: #047857; }
+.ua-ai-row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .6rem; }
+.ua-ai-row .form-control { flex: 1 1 220px; width: auto; }
+.ua-ai-row input[type=date] { flex: 0 0 170px; }
+.ua-ai-out { margin-top: .8rem; padding: .8rem 1rem; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; }
+.ua-ai-out h4 { margin: .8rem 0 .3rem; font-size: .88rem; }
+.ua-ai-src { display: inline-block; font-size: .72rem; font-weight: 700; padding: .15rem .55rem; border-radius: 999px; margin: 0 .4rem .4rem 0; }
+.ua-ai-src.is-ia { background: rgba(124, 58, 237, .12); color: #6d28d9; }
+.ua-ai-src.is-auto { background: #f1f5f9; color: #475569; }
+.ua-ai-summary { font-weight: 700; margin: .2rem 0; }
+.ua-ai-list { margin: 0; padding-left: 1.15rem; }
+.ua-ai-list li { margin-bottom: .25rem; }
+.ua-ai-error { margin: 0; color: #dc2626; }
+.ua-ai-tip { margin: .6rem 0; color: #475569; font-size: .9rem; }
+.ua-ai-privacy { margin: .55rem 0 0; font-size: .76rem; color: #64748b; }
+.ua-ai-level { display: inline-block; font-size: .78rem; font-weight: 700; padding: .15rem .6rem; border-radius: 999px; margin-bottom: .4rem; }
+.ua-ai-level.lvl-faible { background: rgba(16, 185, 129, .14); color: #047857; }
+.ua-ai-level.lvl-modere { background: rgba(245, 158, 11, .16); color: #b45309; }
+.ua-ai-level.lvl-eleve { background: rgba(239, 68, 68, .14); color: #b91c1c; }
+/* Plan de tâches */
+.ua-ai-tasks { list-style: none; margin: 0 0 .7rem; padding: 0; display: grid; gap: .35rem; }
+.ua-ai-tasks label { display: grid; grid-template-columns: auto 1fr; column-gap: .55rem; align-items: start; padding: .45rem .6rem; border-radius: 10px; background: #f8fafc; cursor: pointer; }
+.ua-ai-tasks input { margin-top: .2rem; grid-row: span 2; }
+.ua-ai-task-meta { color: #64748b; }
+/* Invitation de binôme */
+.mt-invite { display: grid; gap: .45rem; width: 100%; }
+.mt-invite-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.mt-invite textarea { font-size: .88rem; }
+.mt-invite-why { margin: 0; font-size: .8rem; color: #475569; }
+/* Recherche admin */
+.ua-ai-search { margin-bottom: .8rem; }
+.ua-ai-search .ua-ai-out { margin-top: .5rem; padding: .5rem .8rem; font-size: .88rem; }
+body.dark .ua-ai-out, [data-theme="dark"] .ua-ai-out { background: rgba(15, 23, 42, .6); border-color: #334155; }
+body.dark .ua-ai-tasks label, [data-theme="dark"] .ua-ai-tasks label { background: rgba(30, 41, 59, .7); }
