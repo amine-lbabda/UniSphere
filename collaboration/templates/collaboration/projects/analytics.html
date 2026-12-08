@@ -1,0 +1,58 @@
+{% extends 'collaboration/base.html' %}
+{% load l10n %}
+{% block title %}Analytique · {{ project.title }} · UniSphere{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <div class="eyebrow">{{ project.group.name }}</div>
+    <h1 class="h2">{{ project.title }} · Analytique</h1>
+    <p class="text-secondary mb-0">Mesures calculées depuis les tâches, jalons et activités enregistrés.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-primary" href="{% url 'project-detail' project.pk %}">Projet</a>
+    <a class="btn btn-outline-primary" href="{% url 'project-evaluations' project.pk %}">Évaluations</a>
+    <a class="btn btn-outline-primary" href="{% url 'team-performance' %}?project={{ project.pk }}">Performance de l’équipe</a>
+  </div>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3"><div class="card p-3 h-100"><div class="text-secondary">Progression</div><div class="display-6 fw-semibold">{{ task_totals.progress }}%</div><small>{{ task_totals.completed }} tâche(s) terminée(s) sur {{ task_totals.total }}</small></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card p-3 h-100"><div class="text-secondary">Tâches en retard</div><div class="display-6 fw-semibold">{{ task_totals.overdue }}</div><small>Échéance passée et statut non terminé</small></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card p-3 h-100"><div class="text-secondary">Jalons terminés</div><div class="display-6 fw-semibold">{{ milestone_totals.progress }}%</div><small>{{ milestone_totals.completed }} sur {{ milestone_totals.total }}</small></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card p-3 h-100"><div class="text-secondary">Tâches ouvertes</div><div class="display-6 fw-semibold">{{ task_totals.todo|add:task_totals.in_progress|add:task_totals.review }}</div><small>{{ task_totals.in_progress }} en cours · {{ task_totals.review }} à vérifier</small></div></div>
+</div>
+<div class="row g-4 mb-4">
+  <div class="col-lg-5"><section class="card p-4 h-100"><h2 class="h5">Tâches par statut</h2><div style="max-width:360px;margin:auto"><canvas id="task-status-chart" role="img" aria-label="Répartition des tâches par statut"></canvas></div></section></div>
+  <div class="col-lg-7"><section class="card p-4 h-100"><h2 class="h5">Activité des six derniers mois</h2><canvas id="project-activity-chart" role="img" aria-label="Activité mensuelle du projet"></canvas></section></div>
+</div>
+<div class="row g-4">
+  <div class="col-lg-7"><section class="card p-4 h-100"><h2 class="h5">Échéances à venir</h2><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Élément</th><th>Type</th><th>Échéance</th></tr></thead><tbody>
+    {% for item in upcoming_deadlines %}<tr><td>{{ item.title }}</td><td>{{ item.kind }}</td><td>{{ item.deadline|date:'d/m/Y' }}</td></tr>{% empty %}<tr><td colspan="3" class="text-secondary">Aucune échéance à venir.</td></tr>{% endfor %}
+  </tbody></table></div></section></div>
+  <div class="col-lg-5"><section class="card p-4 h-100"><h2 class="h5">Avancement des jalons</h2><div class="progress mb-3" role="progressbar" aria-valuenow="{{ milestone_totals.progress|unlocalize }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-danger" style="width:{{ milestone_totals.progress|unlocalize }}%"></div></div><div class="d-flex justify-content-between"><span>Terminés</span><strong>{{ milestone_totals.completed }}</strong></div><div class="d-flex justify-content-between"><span>En cours</span><strong>{{ milestone_totals.in_progress }}</strong></div><div class="d-flex justify-content-between"><span>À venir</span><strong>{{ milestone_totals.pending }}</strong></div></section></div>
+</div>
+{{ task_totals.todo|json_script:"todo-count" }}
+{{ task_totals.in_progress|json_script:"in-progress-count" }}
+{{ task_totals.review|json_script:"review-count" }}
+{{ task_totals.completed|json_script:"completed-count" }}
+{{ activity_labels|json_script:"activity-labels" }}
+{{ activity_values|json_script:"activity-values" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+  const taskStatusLabels = ['À faire', 'En cours', 'À vérifier', 'Terminées'];
+  const taskStatusValues = ['todo-count', 'in-progress-count', 'review-count', 'completed-count']
+    .map(id => JSON.parse(document.getElementById(id).textContent));
+  new Chart(document.getElementById('task-status-chart'), {
+    type: 'doughnut',
+    data: { labels: taskStatusLabels, datasets: [{ data: taskStatusValues, backgroundColor: ['#9ca3af', '#2563eb', '#f59e0b', '#16a34a'] }] },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+  });
+  new Chart(document.getElementById('project-activity-chart'), {
+    type: 'line',
+    data: {
+      labels: JSON.parse(document.getElementById('activity-labels').textContent),
+      datasets: [{ label: 'Activités', data: JSON.parse(document.getElementById('activity-values').textContent), borderColor: '#e30613', backgroundColor: 'rgba(227,6,19,.12)', fill: true, tension: .3 }]
+    },
+    options: { responsive: true, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+</script>
+{% endblock %}

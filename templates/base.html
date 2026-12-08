@@ -35,6 +35,7 @@
         <li><a href="{% url 'clubs:liste' %}" class="{% if request.resolver_match.app_name == 'clubs' %}active{% endif %}">Clubs</a></li>
         <li><a href="{% url 'events:liste' %}" class="{% if request.resolver_match.app_name == 'events' %}active{% endif %}">Événements</a></li>
         {% endif %}
+        <li><a href="{% url 'collaboration-home' %}" class="{% if request.path|slice:':15' == '/collaboration/' %}active{% endif %}">Collaboration</a></li>
         {% if user.is_authenticated %}
         <li><a href="{% url 'courses:front_notifications' %}" class="{% if 'notification' in request.resolver_match.url_name %}active{% endif %}">
           Notifications{% if unread_notifications %}<span class="nav-badge">{{ unread_notifications }}</span>{% endif %}

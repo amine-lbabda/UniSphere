@@ -1,0 +1,47 @@
+{% extends 'collaboration/base.html' %}
+{% block title %}Évaluations · {{ project.title }} · UniSphere{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div><div class="eyebrow">{{ project.group.name }}</div><h1 class="h2">Évaluation des contributions</h1><p class="text-secondary mb-0">{{ project.title }} · Chaque évaluation repose sur cinq critères, notés de 0 à 5.</p></div>
+  <div class="d-flex gap-2"><a class="btn btn-outline-primary" href="{% url 'project-detail' project.pk %}">Projet</a><a class="btn btn-outline-primary" href="{% url 'project-analytics' project.pk %}">Analytique</a></div>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card p-3 h-100"><div class="text-secondary">Évaluations soumises</div><strong class="display-6">{{ summary.submitted }}</strong></div></div>
+  <div class="col-md-4"><div class="card p-3 h-100"><div class="text-secondary">En attente</div><strong class="display-6">{{ summary.pending }}</strong></div></div>
+  <div class="col-md-4"><div class="card p-3 h-100"><div class="text-secondary">Évaluations attendues</div><strong class="display-6">{{ summary.expected }}</strong></div></div>
+</div>
+<section class="card p-4 mb-4">
+  <h2 class="h5">Synthèse de l’équipe</h2>
+  {% if summary.submitted %}<div class="row g-3"><div class="col-sm-4 col-lg-2"><div class="text-secondary">Moyenne globale</div><strong class="fs-4">{{ summary.team_overall|floatformat:2 }}/5</strong></div><div class="col-sm-4 col-lg-2"><div class="text-secondary">Collaboration</div><strong class="fs-4">{{ summary.team_averages.collaboration|floatformat:1 }}</strong></div><div class="col-sm-4 col-lg-2"><div class="text-secondary">Communication</div><strong class="fs-4">{{ summary.team_averages.communication|floatformat:1 }}</strong></div><div class="col-sm-4 col-lg-2"><div class="text-secondary">Fiabilité</div><strong class="fs-4">{{ summary.team_averages.reliability|floatformat:1 }}</strong></div><div class="col-sm-4 col-lg-2"><div class="text-secondary">Participation</div><strong class="fs-4">{{ summary.team_averages.participation|floatformat:1 }}</strong></div><div class="col-sm-4 col-lg-2"><div class="text-secondary">Qualité</div><strong class="fs-4">{{ summary.team_averages.quality|floatformat:1 }}</strong></div></div>{% else %}<p class="text-secondary mb-0">La synthèse sera disponible après la première évaluation.</p>{% endif %}
+</section>
+<section class="card p-4 mb-4">
+  <h2 class="h5">Résultats de l’équipe</h2>
+  <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Membre</th><th>Collaboration</th><th>Communication</th><th>Fiabilité</th><th>Participation</th><th>Qualité</th><th>Moyenne</th><th>Reçues / attendues</th></tr></thead><tbody>
+    {% for result in summary.members %}<tr><th scope="row">{{ result.member.group_member.user.get_username }}</th><td>{{ result.averages.collaboration|default_if_none:'—'|floatformat:1 }}</td><td>{{ result.averages.communication|default_if_none:'—'|floatformat:1 }}</td><td>{{ result.averages.reliability|default_if_none:'—'|floatformat:1 }}</td><td>{{ result.averages.participation|default_if_none:'—'|floatformat:1 }}</td><td>{{ result.averages.quality|default_if_none:'—'|floatformat:1 }}</td><td><strong>{{ result.overall|default_if_none:'—' }}</strong></td><td>{{ result.submitted }} / {{ result.expected }} <small class="text-secondary">({{ result.pending }} en attente)</small></td></tr>{% empty %}<tr><td colspan="8" class="text-secondary">Aucun participant actif n’est inscrit à ce projet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% if can_submit %}
+<section class="card p-4 mb-4">
+  <h2 class="h5">Soumettre une évaluation</h2><p class="text-secondary">Vous ne pouvez évaluer que les autres participants actifs, une seule fois chacun. Les soumissions sont conservées dans l’historique.</p>
+  <form method="post" class="row g-3">{% csrf_token %}
+    <div class="col-12"><label class="form-label" for="{{ form.project_member.id_for_label }}">{{ form.project_member.label }}</label>{{ form.project_member }}{% for error in form.project_member.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+    {% for field in form %}
+      {% if field.name != 'project_member' and field.name != 'feedback' %}
+      <fieldset class="col-md-6"><legend class="fs-6">{{ field.label }}</legend><div class="d-flex flex-wrap gap-3">{% for choice in field %}<label class="form-check form-check-inline mb-0">{{ choice.tag }} <span class="form-check-label">{{ choice.choice_label }}</span></label>{% endfor %}</div>{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</fieldset>
+      {% endif %}
+    {% endfor %}
+    <div class="col-12"><label class="form-label" for="{{ form.feedback.id_for_label }}">{{ form.feedback.label }}</label>{{ form.feedback }}{% for error in form.feedback.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+    {% if form.non_field_errors %}<div class="col-12 text-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="col-12"><button class="btn btn-primary" type="submit">Envoyer l’évaluation</button></div>
+  </form>
+</section>
+{% elif project.archived_at %}
+<div class="alert alert-secondary">Ce projet est archivé; aucune nouvelle évaluation ne peut être soumise.</div>
+{% endif %}
+<section class="card p-4">
+  <h2 class="h5">Historique des évaluations</h2>
+  <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Date</th><th>Évaluateur</th><th>Membre évalué</th><th>Critères</th><th>Moyenne</th><th>Commentaire</th></tr></thead><tbody>
+    {% for evaluation in summary.history %}<tr><td>{{ evaluation.created_at|date:'d/m/Y H:i' }}</td><td>{{ evaluation.evaluated_by.get_username }}</td><td>{{ evaluation.project_member.group_member.user.get_username }}</td><td>C {{ evaluation.collaboration_score }} · Com {{ evaluation.communication_score }} · F {{ evaluation.reliability_score }} · P {{ evaluation.participation_score }} · Q {{ evaluation.work_quality_score }}</td><td>{{ evaluation.overall_score }}/5</td><td>{{ evaluation.feedback|default:'—' }}</td></tr>{% empty %}<tr><td colspan="6" class="text-secondary">Aucune évaluation soumise.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

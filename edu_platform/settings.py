@@ -20,6 +20,7 @@ INSTALLED_APPS = [
     "ClubsApp",
     "EventsApp",
     'IdeasApp',
+    "collaboration.apps.CollaborationConfig",
 ]
 
 MIDDLEWARE = [
@@ -51,6 +52,7 @@ TEMPLATES = [
                 "courses.context_processors.assistant",
                 "courses.context_processors.ui_preferences",
                 "courses.context_processors.impersonation",
+                "collaboration.context_processors.group_notifications",
             ],
         },
     },
