@@ -32,7 +32,7 @@ VIEW_LABELS = {
 }
 
 SKIP_PREFIXES = ("/static/", "/media/", "/admin/jsi18n/", "/favicon", "/assistant/")
-SKIP_VIEWS = {"pair_chat"}
+SKIP_VIEWS = {"pair_chat", "pair_timer"}
 DEDUP_SECONDS = 30
 
 
@@ -41,6 +41,7 @@ class ActivityTrackingMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        self._pair_reminders(request)
         response = self.get_response(request)
         try:
             self._track(request, response)
@@ -48,6 +49,19 @@ class ActivityTrackingMiddleware:
             if settings.DEBUG:
                 raise
         return response
+
+    def _pair_reminders(self, request):
+        """Rappels des tâches de binôme (veille de l'échéance), au plus toutes les 10 min."""
+        user = getattr(request, "user", None)
+        if not user or not user.is_authenticated or request.path.startswith(SKIP_PREFIXES):
+            return
+        try:
+            from .pair_logic import maybe_send_reminders_for
+
+            maybe_send_reminders_for(user)
+        except Exception:  # un rappel ne doit jamais casser une page
+            if settings.DEBUG:
+                raise
 
     def _track(self, request, response):
         user = getattr(request, "user", None)

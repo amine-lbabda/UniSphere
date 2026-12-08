@@ -344,9 +344,7 @@ class UniSphereLoginForm(AuthenticationForm):
 
     error_messages = {
         **AuthenticationForm.error_messages,
-        "invalid_login": (
-            "Identifiant ou mot de passe incorrect. Vérifiez vos informations."
-        ),
+        "invalid_login": "Identifiant ou mot de passe incorrect.",
         "inactive": (
             "Votre compte est désactivé. Veuillez contacter l’administrateur."
         ),
@@ -1161,6 +1159,29 @@ ChoiceFormSet = forms.inlineformset_factory(
 )
 
 
+def _mail_link_parts(protocol, domain):
+    """Protocole et domaine des liens envoyés par email.
+
+    Même règle que ``auth_views.site_link`` : SITE_URL (.env) est prioritaire,
+    sinon « 127.0.0.1 » devient « localhost ». Outlook / Microsoft 365 (messagerie
+    ESPRIT) met en quarantaine les mails dont les liens pointent vers une adresse
+    IP brute — surtout un mail de réinitialisation de mot de passe.
+    """
+    from urllib.parse import urlsplit
+
+    from django.conf import settings
+
+    base = (getattr(settings, "SITE_URL", "") or "").strip().rstrip("/")
+    if base:
+        parts = urlsplit(base)
+        if parts.scheme and parts.netloc:
+            return {"protocol": parts.scheme, "domain": parts.netloc}
+    domain = domain or ""
+    if domain == "127.0.0.1" or domain.startswith("127.0.0.1:"):
+        domain = "localhost" + domain[len("127.0.0.1"):]
+    return {"protocol": protocol, "domain": domain}
+
+
 class UniSpherePasswordResetForm(PasswordResetForm):
     """Mot de passe oublié : l'email du compte reçoit un lien sécurisé."""
 
@@ -1174,6 +1195,42 @@ class UniSpherePasswordResetForm(PasswordResetForm):
                 "autocomplete": "email",
             }
         )
+
+    def send_mail(self, subject_template_name, email_template_name, context,
+                  from_email, to_email, html_email_template_name=None):
+        """Envoi du lien avec une nouvelle tentative et un journal lisible.
+
+        Django masque toute erreur d'envoi (coupure SMTP passagère, etc.) : le
+        lien n'arrivait alors jamais sans aucune trace. On réessaie une fois et
+        on journalise le résultat, comme pour l'email de confirmation.
+        """
+        import logging
+        import time
+
+        from django.core.mail import EmailMultiAlternatives
+        from django.template import loader
+
+        log = logging.getLogger("unisphere.mail")
+        context = dict(context, **_mail_link_parts(context.get("protocol"), context.get("domain")))
+        subject = "".join(loader.render_to_string(subject_template_name, context).splitlines())
+        msg = EmailMultiAlternatives(
+            subject, loader.render_to_string(email_template_name, context), from_email, [to_email]
+        )
+        if html_email_template_name:
+            msg.attach_alternative(loader.render_to_string(html_email_template_name, context), "text/html")
+            from .mail_assets import attach_avatar
+
+            attach_avatar(msg, "avatar-key")
+        for attempt in (1, 2):
+            try:
+                msg.send()
+                log.info("📧 Email de réinitialisation envoyé à %s", to_email)
+                return
+            except Exception as exc:  # SMTP indisponible, connexion coupée…
+                log.error("❌ Échec d'envoi de l'email de réinitialisation à %s (essai %s) : %s",
+                          to_email, attempt, exc)
+                if attempt == 1:
+                    time.sleep(2)
 
 
 class UniSphereSetPasswordForm(SetPasswordForm):

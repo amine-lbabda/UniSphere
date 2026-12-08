@@ -37,8 +37,9 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
-<script src="{% static 'js/face-auth.js' %}?v=3"></script>
+<script src="{% static 'vendor/face-api/face-api.js' %}"></script>
+<script src="{% static 'js/face-auth.js' %}?v=4"></script>
+<script>UniFace.preload();</script>
 <script type="module" src="{% static 'js/3d/face-scan.js' %}?v=1"></script>
 <script>
 (function () {
@@ -59,11 +60,12 @@
     if (!username) { showError("Saisissez votre identifiant."); return; }
     btn.disabled = true;
     try {
-      status("Chargement de la reconnaissance faciale…");
-      await UniFace.loadModels();
+      const models = UniFace.loadModels();   // en parallèle de la caméra
       status("Activation de la caméra…");
       await UniFace.startCamera(video);
       placeholder.hidden = true;
+      status("Chargement de la reconnaissance faciale…");
+      await models;
       const descriptor = await UniFace.captureWithBlink(video, status);
       stage.classList.add("ok");
       status("Vérification…");

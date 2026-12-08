@@ -933,6 +933,18 @@ class StudyPair(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
 
+    # ─── Minuteur partagé (Pomodoro synchronisé entre les deux membres) ───
+    # En cours : timer_ends_at renseigné. En pause : timer_left renseigné.
+    # À l'arrêt : les deux vides (durée complète du mode choisi).
+    timer_minutes = models.PositiveSmallIntegerField("Minuteur (min)", default=25)
+    timer_ends_at = models.DateTimeField(null=True, blank=True)
+    timer_left = models.PositiveIntegerField(null=True, blank=True)
+    timer_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+",
+    )
+    timer_updated_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         ordering = ["-created_at"]
         verbose_name = "Binôme"
@@ -982,8 +994,20 @@ class PairMessage(models.Model):
 
 
 class PairTask(models.Model):
+    class Priority(models.IntegerChoices):
+        HIGH = 1, "Haute"
+        NORMAL = 2, "Normale"
+        LOW = 3, "Basse"
+
+    # Poids utilisés pour répartir équitablement la charge de travail.
+    WEIGHTS = {Priority.HIGH: 3, Priority.NORMAL: 2, Priority.LOW: 1}
+
     pair = models.ForeignKey(StudyPair, on_delete=models.CASCADE, related_name="tasks")
     title = models.CharField("Tâche", max_length=200)
+    priority = models.PositiveSmallIntegerField(
+        "Priorité", choices=Priority.choices, default=Priority.NORMAL
+    )
+    reminder_sent = models.BooleanField("Rappel envoyé", default=False)
     assigned_to = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="+", verbose_name="Assignée à",
@@ -996,7 +1020,11 @@ class PairTask(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["done", "due_date", "created_at"]
+        ordering = ["done", "priority", "due_date", "created_at"]
+
+    @property
+    def weight(self):
+        return self.WEIGHTS.get(self.priority, 2)
 
 
 class PairSession(models.Model):
@@ -1074,7 +1102,7 @@ class UserPreferences(models.Model):
     # Accessibilité
     dyslexia_font = models.BooleanField("Police adaptée à la dyslexie", default=False)
     high_contrast = models.BooleanField("Contraste élevé", default=False)
-    tts_enabled = models.BooleanField("Lecture vocale des pages", default=False)
+    tts_enabled = models.BooleanField("Lecture vocale des pages", default=True)
 
     # Mode absence
     class AbsenceReason(models.TextChoices):

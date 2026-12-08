@@ -9,6 +9,7 @@
   {% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">🕵️ Se connecter en tant que…</button>
 </form>
 {% endif %}
+{% if profile.role == "student" %}<a href="{% url 'courses:admin_student_card' edit_user.pk %}" class="btn btn-secondary btn-sm">🪪 Carte étudiant</a>{% endif %}
 <a href="{% url 'courses:admin_user_edit' edit_user.pk %}" class="btn btn-primary btn-sm">Modifier</a>
 <a href="{% url 'courses:admin_users' %}" class="btn btn-secondary btn-sm">Retour à la liste</a>
 {% endblock %}

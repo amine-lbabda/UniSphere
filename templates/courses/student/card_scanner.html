@@ -1,0 +1,170 @@
+{% extends "registration/auth_base.html" %}
+{% load static %}
+{% block title %}Scanner une carte étudiant — UniSphere{% endblock %}
+{% block visual_eyebrow %}Carte étudiant{% endblock %}
+{% block visual_title %}Scanner<br><em>une carte.</em>{% endblock %}
+{% block visual_text %}Placez le QR code de la carte étudiant devant la caméra : le profil de l’étudiant s’ouvre dès que le code est lu.{% endblock %}
+{% block auth_css %}
+<style>
+  .sc-scan { display: grid; gap: .9rem; }
+  .sc-scan h2 { margin: 0; }
+  .sc-frame { position: relative; aspect-ratio: 4 / 3; border-radius: 18px; overflow: hidden; background: #0f172a; box-shadow: 0 14px 34px rgba(15, 23, 42, .25); }
+  .sc-frame video, .sc-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .sc-frame canvas { display: none; }
+  .sc-aim { position: absolute; inset: 14% 22%; border-radius: 16px; box-shadow: 0 0 0 999px rgba(15, 23, 42, .45); pointer-events: none; }
+  .sc-aim::before, .sc-aim::after { content: ""; position: absolute; inset: 0; border-radius: 16px; border: 3px solid rgba(255, 255, 255, .85); clip-path: polygon(0 0, 22% 0, 22% 4%, 4% 4%, 4% 22%, 0 22%, 0 78%, 4% 78%, 4% 96%, 22% 96%, 22% 100%, 78% 100%, 78% 96%, 96% 96%, 96% 78%, 100% 78%, 100% 22%, 96% 22%, 96% 4%, 78% 4%, 78% 0, 100% 0, 100% 100%, 0 100%); }
+  .sc-aim::after { border: 0; clip-path: none; height: 3px; top: 50%; background: linear-gradient(90deg, transparent, #22d3ee, transparent); animation: sc-laser 1.8s ease-in-out infinite; }
+  .sc-frame.found .sc-aim::before { border-color: #34d399; }
+  .sc-idle { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: #cbd5e1; padding: 1.5rem; font-size: .92rem; }
+  .sc-status { margin: 0; font-weight: 600; color: #0f172a; min-height: 1.4em; }
+  .sc-status.err { color: #b91c1c; }
+  .sc-status.ok { color: #047857; }
+  .sc-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .sc-actions .btn { flex: 1 1 auto; }
+  .sc-hint { font-size: .8rem; color: #64748b; margin: 0; }
+  @keyframes sc-laser { 0%, 100% { transform: translateY(-60px); opacity: .4; } 50% { transform: translateY(60px); opacity: 1; } }
+  body[data-motion="reduce"] .sc-aim::after { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .sc-aim::after { animation: none; } }
+</style>
+{% endblock %}
+{% block auth_foot %}{% endblock %}
+{% block auth_card %}
+<div class="sc-scan">
+  <h2>📷 Scanner une carte étudiant</h2>
+  <div class="sc-frame" id="sc-frame">
+    <video id="sc-video" playsinline muted></video>
+    <canvas id="sc-canvas"></canvas>
+    <div class="sc-aim" aria-hidden="true"></div>
+    <div class="sc-idle" id="sc-idle">Activation de la caméra…</div>
+  </div>
+  <p class="sc-status" id="sc-status" role="status" aria-live="polite">Visez le QR code au dos de la carte.</p>
+  <div class="sc-actions">
+    <button type="button" class="btn btn-secondary btn-sm" id="sc-switch" hidden>🔄 Changer de caméra</button>
+    <label class="btn btn-secondary btn-sm" for="sc-file" style="cursor:pointer;">🖼️ Importer une photo du QR code</label>
+    <input type="file" id="sc-file" accept="image/*" capture="environment" hidden>
+  </div>
+  <p class="sc-hint">Le QR code se renouvelle toutes les 2 minutes : scannez la carte affichée en direct. Rien n’est enregistré : l’image de la caméra reste sur cet appareil.</p>
+  <a href="{{ back }}" class="sc-hint">← Retour</a>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'vendor/jsqr/jsQR.js' %}"></script>
+<script>
+(function () {
+  const frame = document.getElementById("sc-frame");
+  const video = document.getElementById("sc-video");
+  const canvas = document.getElementById("sc-canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const idle = document.getElementById("sc-idle");
+  const statusEl = document.getElementById("sc-status");
+  const switchBtn = document.getElementById("sc-switch");
+  const fileInput = document.getElementById("sc-file");
+  const CARD_PATH = /^\/carte\/verifier\/[^/]+\/$/;
+  let stream = null, cams = [], camIndex = 0, done = false, last = 0;
+
+  const status = (text, kind) => { statusEl.textContent = text; statusEl.className = "sc-status" + (kind ? " " + kind : ""); };
+
+  // Le QR contient l'adresse réseau du PC (ex. http://192.168.x.x:8000/…). On ne garde
+  // que le chemin : la page s'ouvre sur l'adresse actuelle, avec la session déjà connectée.
+  function handle(data) {
+    let url;
+    try { url = new URL(data, location.href); } catch (e) { url = null; }
+    if (!url || !CARD_PATH.test(url.pathname)) {
+      status("❌ Ce QR code n’est pas une carte étudiant UniSphere.", "err");
+      return false;
+    }
+    done = true;
+    frame.classList.add("found");
+    status("✅ Carte détectée — ouverture du profil…", "ok");
+    stop();
+    location.href = url.pathname + url.search;
+    return true;
+  }
+
+  function decode(width, height) {
+    const img = ctx.getImageData(0, 0, width, height);
+    const code = jsQR(img.data, width, height, { inversionAttempts: "dontInvert" });
+    return code && code.data ? code.data : null;
+  }
+
+  function tick(t) {
+    if (done || !stream) return;
+    if (t - last > 120 && video.readyState >= 2) {      // ~8 analyses par seconde
+      last = t;
+      const w = video.videoWidth, h = video.videoHeight;
+      if (w && h) {
+        canvas.width = w; canvas.height = h;
+        ctx.drawImage(video, 0, 0, w, h);
+        const data = decode(w, h);
+        if (data && handle(data)) return;
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function stop() {
+    if (stream) stream.getTracks().forEach((tr) => tr.stop());
+    stream = null;
+  }
+
+  async function start() {
+    stop();
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      idle.textContent = "📵 Le navigateur bloque la caméra sur cette adresse (http://…). Sur téléphone, utilisez l’appareil photo du téléphone pour scanner la carte, ou importez une photo du QR code ci-dessous.";
+      status("Caméra indisponible ici : importez une photo du QR code.", "err");
+      return;
+    }
+    try {
+      const constraints = cams.length
+        ? { video: { deviceId: { exact: cams[camIndex].deviceId } }, audio: false }
+        : { video: { facingMode: "environment" }, audio: false };
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      video.srcObject = stream;
+      await video.play();
+      idle.hidden = true;
+      status("Visez le QR code au dos de la carte.");
+      if (!cams.length) {
+        cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+        camIndex = Math.max(0, cams.findIndex((d) => d.deviceId === stream.getVideoTracks()[0]?.getSettings().deviceId));
+      }
+      switchBtn.hidden = cams.length < 2;
+      requestAnimationFrame(tick);
+    } catch (err) {
+      idle.hidden = false;
+      idle.textContent = err.name === "NotAllowedError"
+        ? "🔒 Accès à la caméra refusé : autorisez la caméra dans le navigateur, ou importez une photo du QR code."
+        : "📵 Aucune caméra disponible : importez une photo du QR code.";
+      status("Caméra indisponible.", "err");
+    }
+  }
+
+  switchBtn.addEventListener("click", () => { camIndex = (camIndex + 1) % cams.length; start(); });
+
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => {
+      // Réduit les très grandes photos pour accélérer la lecture
+      const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+      canvas.width = w; canvas.height = h;
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(img.src);
+      const data = decode(w, h) || (function () {
+        const im = ctx.getImageData(0, 0, w, h);
+        const c = jsQR(im.data, w, h, { inversionAttempts: "attemptBoth" });
+        return c && c.data;
+      })();
+      if (!data) status("❌ Aucun QR code trouvé sur cette image. Essayez une photo plus nette.", "err");
+      else handle(data);
+    };
+    img.src = URL.createObjectURL(file);
+    fileInput.value = "";
+  });
+
+  window.addEventListener("pagehide", stop);
+  start();
+})();
+</script>
+{% endblock %}

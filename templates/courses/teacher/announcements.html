@@ -1,4 +1,5 @@
 {% extends "layouts/teacher.html" %}
+{% load static %}
 {% block title %}Annonces — Studio académique{% endblock %}
 {% block page_title %}Annonces{% endblock %}
 {% block page_sub %}Prévenez un groupe d’étudiants en un clic : ils reçoivent une notification{% endblock %}
@@ -13,6 +14,15 @@
       <select id="an-audience" name="audience" class="form-control" required>
         {% for key, label, n in options %}<option value="{{ key }}" data-n="{{ n }}" {% if f.audience == key %}selected{% endif %}{% if not n %} disabled{% endif %}>{{ label }}</option>{% endfor %}
       </select>
+      <div class="ts-ai ts-ai-inline" data-ai-announce="{% url 'courses:back_ai_announcement' %}">
+        <div class="ts-ai-head"><strong>✨ Rédiger avec l’IA</strong><span class="ts-ai-mode {% if ai_enabled %}on{% endif %}" title="{% if ai_enabled %}IA connectée{% else %}Aucune clé IA dans .env : analyse automatique par règles{% endif %}">{% if ai_enabled %}IA connectée{% else %}Mode automatique{% endif %}</span></div>
+        <div class="ts-ai-row">
+          <input name="ai_idea" class="form-control" maxlength="400" placeholder="Ex. : TP3 reporté à jeudi 14h salle B12, apporter son PC" aria-label="Idée de l’annonce en quelques mots">
+          <select name="ai_tone" class="form-control" aria-label="Ton">{% for v, l in ai_tones %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+          <button type="button" class="btn btn-secondary btn-sm" data-ai-run>✨ Rédiger</button>
+        </div>
+        <div class="ts-ai-out" data-ai-out hidden aria-live="polite"></div>
+      </div>
       <label for="an-title">Titre *</label>
       <input id="an-title" name="title" class="form-control" maxlength="150" required value="{{ f.title }}" placeholder="Ex. Rattrapage du TP 3 jeudi à 14h">
       <label for="an-message">Message *</label>
@@ -58,6 +68,7 @@
 {% endblock %}
 
 {% block teacher_js %}
+<script src="{% static 'js/teacher-ai.js' %}?v=1" defer></script>
 <script>
 (function () {
   const form = document.getElementById("ts-announce");

@@ -216,3 +216,27 @@ body.dark .ac-audit-item, [data-theme="dark"] .ac-audit-item,
 body.dark .ac-group-card, [data-theme="dark"] .ac-group-card,
 body.dark .ac-list li, [data-theme="dark"] .ac-list li { background: rgba(255, 255, 255, .04); border-color: #334155; }
 @media (max-width: 900px) { .ac-grid-2 { grid-template-columns: 1fr; } }
+
+/* Liste des utilisateurs : tableau compact pour que toutes les colonnes tiennent ;
+   si l'écran est trop étroit, le tableau défile et la colonne Actions reste fixée à droite. */
+.table-wrap.us-users-table { overflow-x: auto; }
+.us-users-table .data-table th,
+.us-users-table .data-table td { padding: .75rem .6rem; font-size: .88rem; }
+.us-users-table .data-table th { font-size: .72rem; letter-spacing: .03em; }
+.us-users-table .data-table th:first-child,
+.us-users-table .data-table td:first-child { padding-left: 1rem; }
+.us-users-table .data-table td:nth-child(4) { min-width: 5.5rem; }
+.us-users-table .data-table td:nth-child(5) { white-space: nowrap; }
+.us-users-table .data-table td:nth-child(8) { min-width: 6.5rem; }
+.us-users-table .chip, .us-users-table .data-table td:nth-child(7) { white-space: nowrap; }
+.us-users-table .ua-row { gap: .3rem; }
+.us-users-table .ua-btn { width: 32px; height: 32px; }
+.us-users-table .ua-btn svg { width: 15px; height: 15px; }
+.us-users-table .data-table th:last-child,
+.us-users-table .data-table td:last-child {
+  position: sticky; right: 0; z-index: 1; padding-right: 1rem;
+  background: var(--us-surface, #fff);
+}
+.us-users-table .data-table th:last-child { background: var(--paper, #f8fafc); }
+.theme-study .us-users-table .data-table td:last-child { background: #151827; }
+.theme-study .us-users-table .data-table th:last-child { background: inherit; }

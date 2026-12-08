@@ -1,8 +1,10 @@
 {% extends "layouts/admin.html" %}
+{% load static %}
 {% block title %}Utilisateurs — Centre de contrôle{% endblock %}
 {% block page_title %}Utilisateurs{% endblock %}
 {% block page_sub %}Étudiants · enseignants · administrateurs{% endblock %}
 {% block admin_actions %}
+<a href="{% url 'card_scanner' %}" class="btn btn-secondary btn-sm" title="Scanner la carte étudiant d’un étudiant">📷 Scanner une carte</a>
 <a href="{% url 'courses:admin_users_import' %}" class="btn btn-secondary btn-sm">⬆️ Importer</a>
 <a href="?{{ filter_qs }}{% if filter_qs %}&{% endif %}format=xlsx" class="btn btn-secondary btn-sm" title="Exporter la liste filtrée">📊 Excel</a>
 <a href="?{{ filter_qs }}{% if filter_qs %}&{% endif %}format=pdf" class="btn btn-secondary btn-sm" title="Exporter la liste filtrée">📄 PDF</a>
@@ -10,6 +12,15 @@
 {% endblock %}
 
 {% block content %}
+<form class="ua-ai ua-ai-search reveal" data-ai-search="{% url 'courses:admin_users_ai_search' %}" role="search" aria-label="Recherche intelligente">
+  {% csrf_token %}
+  <div class="ua-ai-head"><strong>✨ Recherche intelligente</strong><span class="ua-ai-mode {% if ai_enabled %}on{% endif %}" title="{% if ai_enabled %}IA connectée{% else %}Aucune clé IA dans .env : réponses automatiques par règles{% endif %}">{% if ai_enabled %}IA connectée{% else %}Mode automatique{% endif %}</span></div>
+  <div class="ua-ai-row">
+    <input name="ai_query" class="form-control" maxlength="200" placeholder="Ex. : étudiants de 3IA2 jamais connectés · enseignants désactivés · comptes triés par nom" aria-label="Décrivez les utilisateurs recherchés">
+    <button type="submit" class="btn btn-sm btn-primary">✨ Chercher</button>
+  </div>
+  <div class="ua-ai-out" data-ai-out hidden aria-live="polite"></div>
+</form>
 <form method="get" class="user-toolbar reveal" id="user-filter" data-no-busy>
   <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Rechercher : nom, email, téléphone…" style="max-width:280px;" aria-label="Rechercher des utilisateurs">
   <select name="role" class="form-control" style="width:auto;min-width:180px;" aria-label="Filtrer par rôle">
@@ -81,7 +92,7 @@
   <input name="confirm" class="form-control bulk-extra" data-for="delete" placeholder="Tapez SUPPRIMER" aria-label="Confirmation de suppression" hidden autocomplete="off">
   <button type="submit" class="btn btn-primary btn-sm" id="bulk-go" disabled>Appliquer</button>
 </form>
-<div class="table-wrap reveal">
+<div class="table-wrap reveal us-users-table">
   <table class="data-table">
     <thead>
       <tr>
@@ -89,12 +100,10 @@
         <th>ID</th>
         <th>Photo</th>
         <th>Nom</th>
-        <th>Email</th>
-        <th>Téléphone</th>
+        <th>Contact</th>
         <th>Rôle</th>
         <th>Statut</th>
-        <th>Inscrit le</th>
-        <th>Dernière connexion</th>
+        <th>Inscription · connexion</th>
         <th>Actions</th>
       </tr>
     </thead>
@@ -114,8 +123,7 @@
           <strong>{{ u.get_full_name|default:u.username }}</strong>
           {% if u.get_full_name %}<br><small style="color:var(--studio-muted);">{{ u.username }}</small>{% endif %}
         </td>
-        <td>{{ u.email|default:"—" }}</td>
-        <td>{% if u.profile and u.profile.phone %}{{ u.profile.phone }}{% else %}—{% endif %}</td>
+        <td>{{ u.email|default:"—" }}{% if u.profile and u.profile.phone %}<br><small class="us-muted">{{ u.profile.phone }}</small>{% endif %}</td>
         <td>{% if u.profile %}<span class="chip">{{ u.profile.get_role_display }}</span>{% else %}—{% endif %}</td>
         <td>
           {% if u.pk in locked_ids %}<span class="badge" style="background:#fee2e2;color:#991b1b;" title="Verrouillé après des mots de passe incorrects">🔒 Verrouillé</span><br>{% endif %}
@@ -126,8 +134,7 @@
           <span class="badge badge-archived">Inactif</span>
           {% endif %}
         </td>
-        <td>{{ u.date_joined|date:"d/m/Y" }}</td>
-        <td>{% if u.last_login %}{{ u.last_login|date:"d/m/Y H:i" }}{% else %}<span class="us-muted">Jamais</span>{% endif %}</td>
+        <td><span title="Inscrit le">{{ u.date_joined|date:"d/m/Y" }}</span><br><small class="us-muted" title="Dernière connexion">{% if u.last_login %}Vu le {{ u.last_login|date:"d/m/Y H:i" }}{% else %}Jamais connecté{% endif %}</small></td>
         <td>
           <div class="ua-row">
             <a href="{% url 'courses:admin_user_detail' u.pk %}" class="ua-btn view" title="Voir le profil" aria-label="Voir le profil">
@@ -186,6 +193,8 @@
 {% endblock %}
 
 {% block admin_js %}
+<link rel="stylesheet" href="{% static 'css/ai-assist.css' %}?v=1">
+<script src="{% static 'js/ai-assist.js' %}?v=1" defer></script>
 <script>
 (function () {
   // Filtres appliqués automatiquement : changement de liste = filtrage immédiat,

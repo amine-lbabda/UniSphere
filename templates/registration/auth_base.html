@@ -36,9 +36,9 @@
       <div class="auth-alert {% if message.tags == 'error' %}error{% else %}success{% endif %}">{{ message }}</div>
       {% endfor %}
       {% block auth_card %}{% endblock %}
-      <div class="auth-foot">
+      {% block auth_foot %}<div class="auth-foot">
         <a href="{% url 'login' %}">← Retour à la connexion</a>
-      </div>
+      </div>{% endblock %}
     </div>
   </section>
 </div>

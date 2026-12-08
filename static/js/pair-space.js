@@ -1,4 +1,4 @@
-/* UniSphere — espace binôme : discussion en direct, notes auto-enregistrées, minuteur. */
+/* UniSphere — espace binôme : discussion en direct, notes auto-enregistrées, minuteur partagé. */
 (function () {
   const root = document.getElementById("pair-space");
   if (!root) return;
@@ -51,6 +51,7 @@
       (data.messages || []).forEach(addMessage);
       if (atBottom || body) scrollDown();
       setPresence(!!data.partner_online);
+      if (window.uPairTimer && data.timer) window.uPairTimer(data.timer, !!data.partner_online);
     } catch (e) { /* réseau momentanément indisponible */ }
     finally { busy = false; }
   }
@@ -58,6 +59,7 @@
   if (log) {
     scrollDown();
     setInterval(() => { if (!document.hidden) sync(); }, 5000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
   }
   form?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -108,43 +110,126 @@
     })
   );
 
-  // ─── Minuteur de travail (Pomodoro) ───
+  // ─── Minuteur partagé (Pomodoro synchronisé) ───
+  // L'état vit sur le serveur ; chaque rafraîchissement de la discussion
+  // (toutes les 5 s) le renvoie, donc les deux membres voient le même décompte.
   const clock = document.getElementById("ps-clock");
+  const bar = document.getElementById("ps-timer-bar");
   const startBtn = document.getElementById("ps-timer-start");
   const resetBtn = document.getElementById("ps-timer-reset");
+  const statusBox = document.getElementById("ps-timer-status");
+  const byLine = document.getElementById("ps-timer-by");
   const modes = document.querySelectorAll(".ps-timer-modes button");
-  let total = 25 * 60, left = total, tick = null;
+  const meId = parseInt(root.dataset.me || "0", 10);
+  const partnerName = root.dataset.partner || "Votre binôme";
+  const dataEl = document.getElementById("ps-timer-data");
+  let timer = dataEl ? JSON.parse(dataEl.textContent) : null;
+  let endAt = null;            // horodatage local de fin (si en cours)
+  let partnerOnline = !!(presence && presence.classList.contains("on"));
+  let rungFor = null;          // version déjà annoncée comme terminée
 
-  const render = () => {
-    const m = String(Math.floor(left / 60)).padStart(2, "0");
-    const s = String(left % 60).padStart(2, "0");
-    clock.textContent = `${m}:${s}`;
-    document.title = tick ? `${m}:${s} — Espace binôme` : "Espace binôme — UniSphere";
-  };
-  const stop = () => { clearInterval(tick); tick = null; startBtn.textContent = "Démarrer"; render(); };
+  const fmt = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 
-  modes.forEach((b) => b.addEventListener("click", () => {
-    modes.forEach((x) => x.classList.remove("on"));
-    b.classList.add("on");
-    stop();
-    total = left = parseInt(b.dataset.min, 10) * 60;
+  function leftNow() {
+    if (!timer) return 0;
+    if (timer.status === "running" && endAt) return Math.max(0, Math.round((endAt - Date.now()) / 1000));
+    return timer.left;
+  }
+
+  function ring() {
+    if (rungFor === timer.version) return;
+    rungFor = timer.version;
+    clock.classList.add("ring");
+    setTimeout(() => clock.classList.remove("ring"), 4000);
+    try {   // petit signal sonore, sans fichier audio
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.25, 0.5].forEach((t) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.15, ctx.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2);
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
+      });
+    } catch (e) { /* audio indisponible */ }
+  }
+
+  function statusText(left) {
+    const focus = timer.kind === "focus";
+    if (timer.status === "running" && left > 0) {
+      const icon = focus ? "🎯" : "☕";
+      const what = focus ? "en focus" : "en pause";
+      return partnerOnline
+        ? [`${icon} ${partnerName} et vous êtes ${what}`, focus ? "focus" : "pause"]
+        : [`${icon} Vous êtes ${what} · ${partnerName} n’est pas dans l’espace`, focus ? "focus" : "pause"];
+    }
+    if (timer.status === "running" || timer.status === "finished") return ["✅ Temps écoulé ! Pause ou tâche suivante.", "done"];
+    if (timer.status === "paused") return [`⏸ Minuteur en pause${timer.by ? " (par " + (timer.by_id === meId ? "vous" : timer.by) + ")" : ""}`, "paused"];
+    return [`Minuteur à l’arrêt — il démarrera aussi chez ${partnerName}`, "idle"];
+  }
+
+  function render() {
+    if (!timer || !clock) return;
+    const left = leftNow();
+    clock.textContent = fmt(left);
+    if (bar) bar.style.width = `${timer.total ? 100 * (1 - left / timer.total) : 0}%`;
+    const running = timer.status === "running" && left > 0;
+    document.title = running ? `${fmt(left)} — Espace binôme` : "Espace binôme — UniSphere";
+    if (startBtn) startBtn.textContent = running ? "Pause" : timer.status === "paused" ? "Reprendre" : "Démarrer";
+    modes.forEach((b) => b.classList.toggle("on", parseInt(b.dataset.min, 10) === timer.minutes));
+    const [text, state] = statusText(left);
+    if (statusBox) {
+      statusBox.dataset.state = state;
+      statusBox.querySelector(".ps-state-text").textContent = text;
+    }
+    if (byLine) {
+      byLine.textContent = timer.by && timer.status !== "idle"
+        ? (timer.by_id === meId ? "Dernière action : vous" : `Dernière action : ${timer.by}`)
+        : "";
+    }
+    if ((timer.status === "finished" || (timer.status === "running" && left <= 0)) && timer.version) ring();
+  }
+
+  function applyTimer(t) {
+    if (!t) return;
+    const changed = !timer || t.version !== timer.version || t.status !== timer.status;
+    timer = t;
+    if (t.status === "running") {
+      const target = Date.now() + t.left * 1000;
+      // Recale seulement si l'écart dépasse 1,5 s (évite les sauts d'affichage)
+      if (changed || !endAt || Math.abs(target - endAt) > 1500) endAt = target;
+    } else {
+      endAt = null;
+    }
     render();
-  }));
-  startBtn?.addEventListener("click", () => {
-    if (tick) return stop();
-    startBtn.textContent = "Pause";
-    tick = setInterval(() => {
-      left -= 1;
-      if (left <= 0) {
-        left = 0;
-        stop();
-        clock.classList.add("ring");
-        setTimeout(() => clock.classList.remove("ring"), 4000);
-        alert("⏱ Temps écoulé ! Faites une pause ou passez à la tâche suivante.");
-        return;
-      }
-      render();
-    }, 1000);
-  });
-  resetBtn?.addEventListener("click", () => { stop(); left = total; render(); });
+  }
+
+  async function timerAction(action, minutes) {
+    const body = new FormData();
+    body.append("action", action);
+    if (minutes) body.append("minutes", minutes);
+    try {
+      const res = await fetch(root.dataset.timerUrl, {
+        method: "POST",
+        headers: { "X-CSRFToken": csrf(), "X-Requested-With": "fetch" },
+        body,
+      });
+      const data = await res.json();
+      if (data.ok) applyTimer(data.timer);
+    } catch (e) { /* réseau momentanément indisponible */ }
+  }
+
+  if (timer && clock) {
+    applyTimer(timer);
+    if (timer.status === "finished") rungFor = timer.version; // ne pas sonner au chargement
+    setInterval(render, 500);
+    window.uPairTimer = (t, online) => { partnerOnline = online; applyTimer(t); };
+    if (active) {
+      modes.forEach((b) => b.addEventListener("click", () => timerAction("mode", b.dataset.min)));
+      startBtn?.addEventListener("click", () => {
+        const running = timer.status === "running" && leftNow() > 0;
+        timerAction(running ? "pause" : "start");
+      });
+      resetBtn?.addEventListener("click", () => timerAction("reset"));
+    }
+  }
 })();

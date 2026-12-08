@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="stylesheet" href="{% static 'css/u3d.css' %}?v=1">
   {% block extra_css %}{% endblock %}
-  <link rel="stylesheet" href="{% static 'css/users-plus.css' %}?v=4">
-  <link rel="stylesheet" href="{% static 'css/preferences.css' %}?v=5">
+  <link rel="stylesheet" href="{% static 'css/users-plus.css' %}?v=8">
+  <link rel="stylesheet" href="{% static 'css/preferences.css' %}?v=6">
 </head>
 <body class="app-body {% block body_class %}{% endblock %}"{% if ui_prefs %} data-theme-pref="{{ ui_prefs.theme }}" data-accent="{{ ui_prefs.accent }}" data-text="{{ ui_prefs.text_size }}"{% if ui_prefs.reduce_motion %} data-motion="reduce"{% endif %}{% if ui_prefs.dyslexia_font %} data-dyslexia="1"{% endif %}{% if ui_prefs.high_contrast %} data-contrast="high"{% endif %}{% endif %}>
   {% if impersonator %}
