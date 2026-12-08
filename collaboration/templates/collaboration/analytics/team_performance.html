@@ -1,0 +1,46 @@
+{% extends 'collaboration/base.html' %}
+{% block title %}Performance de l’équipe · UniSphere{% endblock %}
+{% block collab_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div><div class="eyebrow">Analytique</div><h1 class="h2">Performance de l’équipe</h1><p class="text-secondary mb-0">Les dates filtrent les tâches selon leur échéance. Les heures sont agrégées au niveau du projet pour éviter de les compter plusieurs fois par membre.</p></div>
+</div>
+<form method="get" class="card p-3 mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-3"><label class="form-label" for="filter-group">Groupe</label><select class="form-select" name="group" id="filter-group"><option value="">Tous les groupes accessibles</option>{% for group in groups %}<option value="{{ group.pk }}" {% if selected_group.pk == group.pk %}selected{% endif %}>{{ group.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label" for="filter-project">Projet</label><select class="form-select" name="project" id="filter-project"><option value="">Tous les projets</option>{% for project_option in projects %}<option value="{{ project_option.pk }}" {% if selected_project.pk == project_option.pk %}selected{% endif %}>{{ project_option.title }} · {{ project_option.group.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label" for="filter-start">Échéance à partir du</label><input class="form-control" type="date" name="start_date" id="filter-start" value="{{ start_date }}"></div>
+    <div class="col-md-2"><label class="form-label" for="filter-end">Échéance jusqu’au</label><input class="form-control" type="date" name="end_date" id="filter-end" value="{{ end_date }}"></div>
+    <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Filtrer</button></div>
+  </div>
+</form>
+<div class="row g-4 mb-4">
+  <div class="col-lg-5"><section class="card p-4 h-100"><h2 class="h5">Tâches attribuées par membre</h2>{% if members %}<canvas id="member-workload-chart" role="img" aria-label="Tâches attribuées par membre"></canvas>{% else %}<p class="text-secondary mb-0">Aucune affectation ne correspond aux filtres.</p>{% endif %}</section></div>
+  <div class="col-lg-7"><section class="card p-4 h-100"><h2 class="h5">Charge estimée et heures réelles</h2>{% if has_time_tracking %}<div class="row g-3"><div class="col-6"><div class="text-secondary">Heures estimées</div><strong class="fs-3">{{ hour_totals.estimated|default_if_none:0|floatformat:2 }}</strong></div><div class="col-6"><div class="text-secondary">Heures réelles enregistrées</div><strong class="fs-3">{{ hour_totals.actual|default_if_none:0|floatformat:2 }}</strong></div><div class="col-12"><small class="text-secondary">Comptabilisées une fois par tâche dans le périmètre sélectionné.</small></div></div>{% else %}<p class="text-secondary mb-0">Aucune heure réelle n’est enregistrée pour cette sélection.</p>{% endif %}</section></div>
+</div>
+<section class="card p-4">
+  <h2 class="h5">Répartition et retards</h2>
+  <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Membre</th><th>Projet</th><th>Rôle</th><th>Tâches attribuées</th><th>Terminées</th><th>En retard</th></tr></thead><tbody>
+    {% for member in members %}<tr><td>{{ member.group_member.user.get_full_name|default:member.group_member.user.get_username }}</td><td><a href="{% url 'collaboration:project-detail' member.project_id %}">{{ member.project.title }}</a></td><td>{{ member.role.name }}</td><td>{{ member.tasks_assigned }}</td><td>{{ member.tasks_completed }}</td><td>{% if member.tasks_overdue %}<span class="badge text-bg-danger">{{ member.tasks_overdue }}</span>{% else %}0{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="text-secondary">Aucun membre de projet dans ce périmètre.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{{ member_chart_labels|json_script:"member-chart-labels" }}
+{{ member_chart_values|json_script:"member-chart-values" }}
+{% if members %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+  new Chart(document.getElementById('member-workload-chart'), {
+    type: 'bar',
+    data: {
+      labels: JSON.parse(document.getElementById('member-chart-labels').textContent),
+      datasets: [{ label: 'Tâches attribuées', data: JSON.parse(document.getElementById('member-chart-values').textContent), backgroundColor: '#e30613' }]
+    },
+    options: { indexAxis: 'y', responsive: true, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { display: false } } }
+  });
+</script>
+{% endif %}
+<script>
+  document.getElementById('filter-group').addEventListener('change', () => {
+    document.getElementById('filter-project').value = '';
+  });
+</script>
+{% endblock %}

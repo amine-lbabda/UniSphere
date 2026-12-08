@@ -75,6 +75,7 @@ urlpatterns = [
     path("clubs/", include("ClubsApp.urls")),
     path("events/", include("EventsApp.urls")),
     path('ideas/', include('IdeasApp.urls')),
+    path('collaboration/', include('collaboration.urls')),
     path("", include("courses.urls")),
 ]
 

@@ -1558,9 +1558,9 @@ class SidebarGroupsTests(BaseFixture):
         from .navigation import build_nav, group_nav
 
         expected = {
-            "student": ["Cours et ressources", "Vie étudiante"],
-            "teacher": ["Cours et ressources", "Suivi des étudiants"],
-            "admin": ["Cours et ressources", "Utilisateurs", "Sécurité", "Vie étudiante"],
+            "student": ["Cours et ressources", "Vie étudiante", "Projets d'équipe"],
+            "teacher": ["Cours et ressources", "Suivi des étudiants", "Projets d'équipe"],
+            "admin": ["Cours et ressources", "Utilisateurs", "Sécurité", "Vie étudiante", "Projets d'équipe"],
         }
         for space, parts in expected.items():
             blocks = group_nav(build_nav(space, "profile", perms={"use_matching"}))

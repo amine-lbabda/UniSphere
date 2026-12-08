@@ -1,0 +1,73 @@
+{% extends "layouts/student.html" %}
+{% comment %}
+  Espace Collaboration (projets, tâches, réunions…) intégré à la coquille UniSphere :
+  même barre latérale, même en-tête, mêmes messages que le reste de la plateforme.
+  Les pages de l'app utilisent Bootstrap : il est chargé dans une couche CSS
+  (@layer) pour que les styles de la plateforme restent prioritaires.
+{% endcomment %}
+
+{% block title %}{{ page_title|default:"Projets & tâches" }} — UniSphere{% endblock %}
+{% block page_title %}{% block page_heading %}{{ page_title|default:"Projets & tâches" }}{% endblock %}{% endblock %}
+{% block page_sub %}Groupes, projets, tâches, réunions et décisions de votre équipe{% endblock %}
+
+{% block desk_css %}
+<style>
+  @import url("https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css") layer(bootstrap);
+
+  .collab { --esp-red:#e30613; --esp-red-dark:#b8050f; --esp-dark:#1d1d1f; }
+  .collab a:not(.btn):not(.collab-tab):not(.card-link) { color:var(--esp-red); }
+  .collab a:not(.btn):not(.collab-tab):not(.card-link):hover { color:var(--esp-red-dark); }
+  .collab .btn-primary { --bs-btn-bg:var(--esp-red); --bs-btn-border-color:var(--esp-red); --bs-btn-hover-bg:var(--esp-red-dark); --bs-btn-hover-border-color:var(--esp-red-dark); --bs-btn-active-bg:var(--esp-red-dark); --bs-btn-active-border-color:var(--esp-red-dark); }
+  .collab .btn-outline-primary { --bs-btn-color:var(--esp-red); --bs-btn-border-color:var(--esp-red); --bs-btn-hover-bg:var(--esp-red); --bs-btn-hover-border-color:var(--esp-red); --bs-btn-active-bg:var(--esp-red-dark); --bs-btn-active-border-color:var(--esp-red-dark); }
+  .collab .card { border:0; border-radius:16px; box-shadow:0 2px 12px rgba(30,35,50,.045); transition:transform .16s,box-shadow .16s; }
+  .collab a.card-link { color:inherit; text-decoration:none; }
+  .collab a.card-link:hover .card { transform:translateY(-2px); box-shadow:0 8px 22px rgba(30,35,50,.09); }
+  .collab .table-light { --bs-table-bg:#fff; }
+  .collab .form-control:focus, .collab .form-select:focus { border-color:var(--esp-red); box-shadow:0 0 0 .25rem rgba(227,6,19,.15); }
+  .collab form input:not([type=checkbox]):not([type=radio]):not([type=hidden]), .collab form select, .collab form textarea {
+    display:block; width:100%; padding:.55rem .75rem; color:var(--esp-dark); background:#fff; border:1px solid #ced4da; border-radius:.5rem; }
+  .collab form input[type=checkbox], .collab form input[type=radio] { accent-color:var(--esp-red); }
+  .collab .eyebrow { color:var(--esp-red); font-size:.78rem; font-weight:600; letter-spacing:.1em; text-transform:uppercase; }
+
+  /* Sous-menu de l'espace Collaboration */
+  .collab-tabs { display:flex; gap:.35rem; overflow-x:auto; padding:.35rem; margin-bottom:1.5rem;
+    background:var(--us-surface, #fff); border:1px solid rgba(120,120,150,.18); border-radius:14px; scrollbar-width:thin; }
+  .collab-tab { display:inline-flex; align-items:center; gap:.4rem; white-space:nowrap; padding:.5rem .85rem; border-radius:10px;
+    color:inherit; text-decoration:none; font-size:.88rem; font-weight:500; opacity:.8; transition:background .18s, opacity .18s, color .18s; }
+  .collab-tab:hover { opacity:1; background:rgba(227,6,19,.06); color:inherit; }
+  .collab-tab:focus-visible { outline:2px solid var(--esp-red); outline-offset:2px; }
+  .collab-tab.is-active { opacity:1; background:#fff0f1; color:var(--esp-red-dark); font-weight:600; }
+  .collab-tab .badge { font-size:.7rem; }
+  @media (prefers-reduced-motion: reduce) { .collab-tab, .collab .card { transition:none; } .collab a.card-link:hover .card { transform:none; } }
+</style>
+{% block extra_head %}{% endblock %}
+{% endblock %}
+
+{% block content %}
+<div class="collab">
+  {% with name=request.resolver_match.url_name %}
+  <nav class="collab-tabs" aria-label="Espace Collaboration">
+    <a class="collab-tab {% if name == 'dashboard' or name == 'home' %}is-active{% endif %}" href="{% url 'collaboration:dashboard' %}">Vue d'ensemble</a>
+    <a class="collab-tab {% if name == 'group-list' or name == 'group-detail' or name == 'group-create' or name == 'group-update' or name == 'group-contract' or name == 'group-discussions' or name == 'group-files' %}is-active{% endif %}" href="{% url 'collaboration:group-list' %}">Mes groupes</a>
+    <a class="collab-tab {% if name == 'group-discover' %}is-active{% endif %}" href="{% url 'collaboration:group-discover' %}">Découvrir</a>
+    <a class="collab-tab {% if name == 'group-my-requests' %}is-active{% endif %}" href="{% url 'collaboration:group-my-requests' %}">Mes demandes</a>
+    <a class="collab-tab {% if name == 'group-review-requests' %}is-active{% endif %}" href="{% url 'collaboration:group-review-requests' %}">Demandes à traiter{% if pending_group_requests %} <span class="badge rounded-pill text-bg-danger">{{ pending_group_requests }}</span>{% endif %}</a>
+    <a class="collab-tab {% if name == 'invitation-list' %}is-active{% endif %}" href="{% url 'collaboration:invitation-list' %}">Invitations{% if pending_group_invitations %} <span class="badge rounded-pill text-bg-danger">{{ pending_group_invitations }}</span>{% endif %}</a>
+    <a class="collab-tab {% if 'project' in name %}is-active{% endif %}" href="{% url 'collaboration:project-list' %}">Projets</a>
+    <a class="collab-tab {% if 'task' in name %}is-active{% endif %}" href="{% url 'collaboration:task-list' %}">Tâches</a>
+    <a class="collab-tab {% if 'meeting' in name and name != 'meeting-calendar' %}is-active{% endif %}" href="{% url 'collaboration:meeting-list' %}">Réunions &amp; décisions</a>
+    <a class="collab-tab {% if name == 'meeting-calendar' %}is-active{% endif %}" href="{% url 'collaboration:meeting-calendar' %}">Calendrier</a>
+    <a class="collab-tab {% if 'file' in name %}is-active{% endif %}" href="{% url 'collaboration:shared-file-list' %}">Fichiers</a>
+    <a class="collab-tab {% if name == 'team-performance' %}is-active{% endif %}" href="{% url 'collaboration:team-performance' %}">Performance d'équipe</a>
+    <a class="collab-tab {% if name == 'activity-feed' %}is-active{% endif %}" href="{% url 'collaboration:activity-feed' %}">Activité</a>
+    <a class="collab-tab {% if 'message' in name or 'conversation' in name %}is-active{% endif %}" href="{% url 'collaboration:message-inbox' %}">Messages d'équipe</a>
+    <a class="collab-tab {% if 'notification' in name %}is-active{% endif %}" href="{% url 'collaboration:notification-list' %}">Notifications{% if unread_notification_count %} <span class="badge rounded-pill text-bg-danger">{{ unread_notification_count }}</span>{% endif %}</a>
+  </nav>
+  {% endwith %}
+  {% block collab_content %}{% endblock %}
+</div>
+{% endblock %}
+
+{% block desk_js %}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+{% endblock %}

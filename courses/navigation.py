@@ -41,10 +41,28 @@ def _home(url_name):
 GROUPS = {
     "cours": {"label": "Cours et ressources", "icon": "books"},
     "vie": {"label": "Vie étudiante", "icon": "star"},
+    "projets": {"label": "Projets d'équipe", "icon": "milestone"},
     "suivi": {"label": "Suivi des étudiants", "icon": "users"},
     "utilisateurs": {"label": "Utilisateurs", "icon": "user"},
     "securite": {"label": "Sécurité", "icon": "shield"},
 }
+
+
+def _collab_section():
+    """Espace Collaboration (app collaboration, routes « collaboration:… »)."""
+    return ("Projets & tâches", [
+        _item("Vue d'ensemble", "collaboration:dashboard", "dashboard", ["collaboration:dashboard", "collaboration:home",
+              "collaboration:activity-feed", "collaboration:notification-", "collaboration:message-",
+              "collaboration:conversation-", "collaboration:team-performance"]),
+        _item("Groupes", "collaboration:group-list", "users", ["collaboration:group-", "collaboration:invitation-"]),
+        _item("Projets", "collaboration:project-list", "folder", ["collaboration:project-", "collaboration:shared-file-"]),
+        _item("Tâches", "collaboration:task-list", "exercise", ["collaboration:task-"]),
+        _item("Réunions", "collaboration:meeting-list", "chat", ["collaboration:meeting-list", "collaboration:meeting-create",
+              "collaboration:meeting-detail", "collaboration:meeting-update", "collaboration:meeting-delete",
+              "collaboration:meeting-minutes", "collaboration:meeting-decisions", "collaboration:meeting-convert-action",
+              "collaboration:meeting-attendance", "collaboration:meeting-cancel", "collaboration:meeting-invite-participant"]),
+        _item("Calendrier", "collaboration:meeting-calendar", "calendar", ["collaboration:meeting-calendar"]),
+    ], "projets")
 
 
 NAV = {
@@ -79,6 +97,7 @@ NAV = {
             _item("Mes binômes", "pair_list", "users", ["pair_"], perm="use_matching"),
             _item("Ma carte étudiant", "student_card", "card", ["student_card", "student_card_qr"], perm="use_matching"),
         ], "vie"),
+        _collab_section(),
         ("Compte", [
             _item("Notes", "front_notifications", "bell", ["front_notifications"], badge="unread"),
             _item("Profil", "profile", "user", ["profile", "profile_edit"]),
@@ -112,6 +131,7 @@ NAV = {
             _item("Annonces", "back_announcements", "announcement", ["back_announcements"]),
             _item("Statistiques", "back_stats", "chart", ["back_stats"]),
         ], "suivi"),
+        _collab_section(),
         ("Compte", [
             _item("Notifications", "front_notifications", "bell", ["front_notifications"], badge="unread"),
             _item("Profil", "profile", "user", ["profile", "profile_edit"]),
@@ -155,6 +175,7 @@ NAV = {
             _item("Discussions", "admin_discussions", "chat", ["admin_discussion"]),
             _item("Idées", "ideas:admin_idea_list", "idea", ["ideas:"]),
         ], "vie"),
+        _collab_section(),
         ("Compte", [
             _item("Profil", "profile", "user", ["profile", "profile_edit"]),
             _item("Paramètres", "settings", "settings", ["settings"]),
@@ -186,7 +207,7 @@ def detect_space(url_name, is_admin, is_teacher, is_student):
 
 
 def _matches(url_name, patterns):
-    return any(url_name == p or (p.endswith(("_", ":")) and url_name.startswith(p)) for p in patterns)
+    return any(url_name == p or (p.endswith(("_", ":", "-")) and url_name.startswith(p)) for p in patterns)
 
 
 def _query_matches(query, params):
