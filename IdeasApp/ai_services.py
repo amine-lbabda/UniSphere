@@ -3,15 +3,61 @@ import json
 import requests
 from django.conf import settings
 
+from courses import llm
+
+
 def _ask(system, user, json_format=False, temperature=0.2):
+    """Interroge le modèle de langage de la plateforme.
+
+    1) l'API compatible OpenAI configurée dans .env (Groq par défaut, comme le
+       reste de UniSphere) ;
+    2) sinon, ou si l'API ne répond pas, le serveur Ollama local.
+    Lève une exception si aucun des deux ne répond.
+    """
+    messages = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
+    text = llm.chat_messages(messages, temperature=temperature, json_mode=json_format)
+    if not text:
+        text = _ask_ollama(messages, json_format, temperature)
+    if json_format:
+        data = llm.parse_json_object(text)
+        if data is None:
+            raise ValueError("Réponse JSON invalide du modèle")
+        return json.dumps(data, ensure_ascii=False)
+    return text.strip()
+
+
+_ollama_resolved = {}
+
+
+def _ollama_model():
+    """Modèle Ollama à utiliser : celui des réglages s'il est installé, sinon une
+    autre version du même modèle (ex. llama3.2:latest), sinon le premier installé."""
+    wanted = settings.OLLAMA_MODEL
+    if wanted in _ollama_resolved:
+        return _ollama_resolved[wanted]
+    base_url = settings.OLLAMA_URL.rsplit("/api/", 1)[0]
+    resp = requests.get(f"{base_url}/api/tags", timeout=5)
+    resp.raise_for_status()
+    names = [m["name"] for m in resp.json().get("models", [])]
+    if not names:
+        raise RuntimeError("Aucun modèle Ollama installé (ollama pull llama3.2)")
+    family = wanted.split(":")[0]
+    chosen = wanted if wanted in names else next(
+        (n for n in names if n.split(":")[0] == family), names[0]
+    )
+    _ollama_resolved[wanted] = chosen
+    return chosen
+
+
+def _ask_ollama(messages, json_format, temperature):
     payload = {
-        "model": settings.OLLAMA_MODEL,
+        "model": _ollama_model(),
         "stream": False,
         "options": {"temperature": temperature},
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
+        "messages": messages,
     }
     if json_format:
         payload["format"] = "json"
