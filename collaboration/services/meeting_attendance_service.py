@@ -90,3 +90,33 @@ def get_meeting_attendance(meeting):
     ).select_related(
         'group_member__user'
     )
+
+
+@transaction.atomic
+def record_meeting_presence(meeting, requester, presences):
+    """Présence réelle notée après le début de la réunion. presences = {attendance_id: 'present'|'late'|'absent'|''}."""
+    is_leader = GroupMember.objects.filter(
+        group=meeting.related_group, user=requester, role='leader', status='active'
+    ).exists()
+    if meeting.organizer_id != requester.id and not is_leader:
+        raise ValueError("Seul l’organisateur ou le responsable du groupe peut noter les présences.")
+    if meeting.status == 'cancelled':
+        raise ValueError("Une réunion annulée n’a pas de présences.")
+    if meeting.date > timezone.localdate():
+        raise ValueError("Les présences se notent le jour de la réunion ou après.")
+    allowed = {value for value, _ in MeetingAttendance.PRESENCE_CHOICES} | {''}
+    now = timezone.now()
+    changed = 0
+    for attendance in MeetingAttendance.objects.filter(meeting=meeting, pk__in=list(presences)):
+        value = presences.get(attendance.pk, '')
+        if value not in allowed:
+            raise ValueError("Valeur de présence invalide.")
+        if attendance.presence != value:
+            attendance.presence = value
+            attendance.presence_recorded_at = now if value else None
+            attendance.save(update_fields=['presence', 'presence_recorded_at'])
+            changed += 1
+    if changed:
+        record_meeting_activity(meeting, requester, 'meeting_updated',
+            f'{requester.get_username()} a noté les présences de « {meeting.title} ».')
+    return changed

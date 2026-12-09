@@ -15,8 +15,9 @@ RUBRIC_FIELDS = (
 
 @transaction.atomic
 def evaluate_member(project, project_member, requester, *, collaboration_score, communication_score,
-                    reliability_score, participation_score, work_quality_score, feedback=''):
-    """Submit an immutable peer review for another active project member."""
+                    reliability_score, participation_score, work_quality_score, feedback='', is_anonymous=False):
+    """Évaluation immuable d'un membre actif : par un pair (éventuellement anonyme) ou par
+    soi-même (auto-évaluation, jamais anonyme et exclue des moyennes des pairs)."""
     if project.archived_at:
         raise ValueError('Un projet archivé ne peut pas recevoir d’évaluation.')
     if project_member.project_id != project.pk or project_member.group_member.status != 'active':
@@ -26,8 +27,7 @@ def evaluate_member(project, project_member, requester, *, collaboration_score, 
     ).first()
     if not evaluator:
         raise ValueError('Seuls les membres actifs du projet peuvent évaluer.')
-    if evaluator.pk == project_member.pk:
-        raise ValueError('Vous ne pouvez pas évaluer votre propre contribution.')
+    is_self = evaluator.pk == project_member.pk
     scores = {
         'collaboration_score': collaboration_score,
         'communication_score': communication_score,
@@ -44,7 +44,8 @@ def evaluate_member(project, project_member, requester, *, collaboration_score, 
     try:
         with transaction.atomic():
             return ContributionEvaluation.objects.create(project=project, project_member=project_member,
-                evaluated_by=requester, **scores, feedback=(feedback or '').strip()[:5000])
+                evaluated_by=requester, **scores, feedback=(feedback or '').strip()[:5000],
+                is_anonymous=bool(is_anonymous) and not is_self)
     except IntegrityError as exc:
         raise ValueError('Une évaluation identique a déjà été soumise.') from exc
 
@@ -116,7 +117,20 @@ def get_evaluation_summary(project):
     team_criteria = [team_averages[key] for key in (
         'collaboration', 'communication', 'reliability', 'participation', 'quality'
     )]
+    self_assessments = {
+        evaluation.project_member_id: evaluation
+        for evaluation in ContributionEvaluation.objects.filter(
+            project=project, project_member_id__in=member_ids, participation_score__isnull=False,
+            evaluated_by_id=F('project_member__group_member__user_id'),
+        )
+    }
+    for item in results:
+        own = self_assessments.get(item['member'].pk)
+        item['self_assessment'] = own
+        item['self_gap'] = (round(own.overall_score - item['overall'], 2)
+                            if own is not None and item['overall'] is not None else None)
     return {'members': results, 'submitted': submitted_total,
+        'self_assessments': list(self_assessments.values()),
         'pending': max(expected_total - submitted_total, 0), 'expected': expected_total,
         'team_averages': team_averages,
         'team_overall': round(sum(team_criteria) / len(team_criteria), 2)

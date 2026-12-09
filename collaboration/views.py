@@ -28,6 +28,9 @@ from .services.project_dashboard_service import get_project_dashboard
 from .services.project_query_service import get_project_details
 from .services.project_role_service import assign_project_role, create_project_role
 from .models import ProjectRole
+from .models import ContributionEvaluation, DirectMessageReaction, ProjectObjective, TaskCommentReaction
+from decimal import Decimal
+from .services.reaction_service import attach_reaction_summary, notify_task_comment_mentions, toggle_reaction
 from .services.invitation_service import get_user_invitations, respond_to_invitation, send_invitation
 from .services.member_service import change_member_role, remove_member
 from .services.group_membership_service import archive_group, request_group_membership, restore_group, review_join_request
@@ -40,7 +43,7 @@ from .services.discussion_service import (can_access_scope, create_discussion, d
     edit_discussion, pin_discussion, toggle_discussion_reaction)
 from .services.direct_message_service import (get_or_create_conversation, mark_conversation_read,
     send_direct_message, user_conversation)
-from .services.meeting_attendance_service import initialize_meeting_attendance, respond_to_meeting
+from .services.meeting_attendance_service import initialize_meeting_attendance, record_meeting_presence, respond_to_meeting
 from .services.meeting_service import invite_meeting_participant
 from .services.notification_service import mark_all_notifications_read, mark_notification_read
 from .services.shared_file_service import (accessible_group_ids, accessible_project_ids, can_manage_shared_file,
@@ -272,7 +275,8 @@ class DirectConversationView(LoginRequiredMixin, View):
             raise Http404
         mark_conversation_read(request.user, conversation)
         partner = conversation.memberships.exclude(user=request.user).select_related('user').first()
-        messages_qs = conversation.messages.select_related('sender')
+        messages_qs = attach_reaction_summary(
+            list(conversation.messages.select_related('sender').prefetch_related('reactions')), request.user)
         return render(request, 'collaboration/messages/conversation.html', {
             'conversation': conversation, 'partner': partner.user if partner else None,
             'direct_messages': messages_qs,
@@ -282,6 +286,13 @@ class DirectConversationView(LoginRequiredMixin, View):
         conversation = user_conversation(request.user, pk)
         if not conversation:
             raise Http404
+        if request.POST.get('action') == 'react':
+            message = get_object_or_404(DirectMessage, pk=request.POST.get('message'), conversation=conversation)
+            try:
+                toggle_reaction(DirectMessageReaction, 'message', message, request.user, request.POST.get('reaction'))
+            except ValueError as exc:
+                messages.error(request, str(exc))
+            return redirect(reverse('collaboration:conversation-detail', args=[pk]) + f'#message-{message.pk}')
         try:
             send_direct_message(request.user, conversation, request.POST.get('body', ''))
         except ValueError as exc:
@@ -748,6 +759,14 @@ class ProjectDetailView(ActiveMemberQuerysetMixin, DetailView):
         ).exists()
         context['milestone_form'] = ProjectMilestoneForm(project=self.object)
         context['project_templates'] = ProjectTemplate.objects.filter(created_by=self.request.user)
+        objectives = list(self.object.objectives.all())
+        context['objectives'] = objectives
+        context['objectives_achieved'] = sum(1 for objective in objectives if objective.achieved)
+        context['can_update_objectives'] = context['is_project_leader'] or ProjectMember.objects.filter(
+            project=self.object, group_member__user=self.request.user, group_member__status='active'
+        ).exists()
+        from collaboration.services.insights_service import workload_imbalance
+        context['imbalance'] = workload_imbalance(self.object)
         context['duplicate_groups'] = Group.objects.filter(members__user=self.request.user, members__status='active', members__role='leader').exclude(project__isnull=False).distinct()
         return context
 
@@ -811,8 +830,20 @@ def team_performance(request):
         performance_projects, start_date=start_date, end_date=end_date
     )
     member_rows = list(performance['members'])
+    from collaboration.services.insights_service import member_insights, team_insights, workload_imbalance
+    insights = member_insights(member_rows, start_date=start_date, end_date=end_date)
+    for row in member_rows:
+        row.insights = insights[row.pk]
+    imbalances = [
+        {'project': project, **result}
+        for project in performance_projects
+        for result in [workload_imbalance(project)] if result['alerts']
+    ]
     return render(request, 'collaboration/analytics/team_performance.html', {
         **performance,
+        'team': team_insights(performance_projects, insights, start_date=start_date, end_date=end_date),
+        'imbalances': imbalances,
+        'week_labels': [item['week'] for item in next(iter(insights.values()))['weekly']] if insights else [],
         'groups': groups,
         'projects': project_choices,
         'selected_group': selected_group,
@@ -852,14 +883,17 @@ def project_evaluations(request, pk):
     ).select_related('group_member__user', 'role').order_by(
         'group_member__user__username'
     )
-    eligible_participants = participants.exclude(pk=evaluator.pk) if evaluator else participants.none()
-    form = ContributionEvaluationForm(project_members=eligible_participants)
+    # Les pairs et soi-même (auto-évaluation) ; une seule évaluation par membre et par évaluateur.
+    already = ContributionEvaluation.objects.filter(project=project, evaluated_by=request.user).values('project_member_id')
+    eligible_participants = participants.exclude(pk__in=already) if evaluator else participants.none()
+    form = ContributionEvaluationForm(project_members=eligible_participants, current_user=request.user)
     if request.method == 'POST':
         if evaluator is None:
             raise Http404
         form = ContributionEvaluationForm(
-            request.POST, project_members=eligible_participants
+            request.POST, project_members=participants, current_user=request.user
         )
+        form._current_user_id = request.user.pk
         if form.is_valid():
             try:
                 evaluate_member(
@@ -872,6 +906,7 @@ def project_evaluations(request, pk):
                     participation_score=form.cleaned_data['participation_score'],
                     work_quality_score=form.cleaned_data['work_quality_score'],
                     feedback=form.cleaned_data['feedback'],
+                    is_anonymous=form.cleaned_data.get('is_anonymous', False),
                 )
             except ValueError as exc:
                 messages.error(request, str(exc))
@@ -901,8 +936,12 @@ def project_timeline(request, pk):
     period_start = anchor.replace(day=1)
     period_end = (period_start.replace(day=28) + timedelta(days=4)).replace(day=1)
     entries = []
-    for task in project.tasks.all():
-        entries.append({'title': task.title, 'kind': 'Tâche', 'start': task.start_date or task.deadline, 'end': task.deadline, 'status': task.status, 'progress': 100 if task.status == 'completed' else (50 if task.status in ('in_progress', 'review') else 0)})
+    for task in project.tasks.prefetch_related('depends_on'):
+        prerequisites = list(task.depends_on.all())
+        entries.append({'title': task.title, 'kind': 'Tâche', 'start': task.start_date or task.deadline, 'end': task.deadline, 'status': task.status, 'progress': 100 if task.status == 'completed' else (50 if task.status in ('in_progress', 'review') else 0),
+            'url': reverse('collaboration:task-detail', args=[task.pk]),
+            'depends_on': [item.title for item in prerequisites],
+            'blocked': task.status != 'completed' and any(item.status != 'completed' for item in prerequisites)})
     for milestone in project.milestones.all():
         entries.append({'title': milestone.title, 'kind': 'Jalon', 'start': milestone.start_date, 'end': milestone.due_date, 'status': milestone.status, 'progress': 100 if milestone.status == 'completed' else 0})
     entries = [item for item in entries if item['start'] < period_end and item['end'] >= period_start]
@@ -1082,6 +1121,24 @@ def project_duplicate(request, pk):
 
 
 @login_required
+def project_contribution_report(request, pk):
+    """Rapport de contribution par membre (CSV, séparateur « ; » pour Excel FR)."""
+    project = get_object_or_404(Project.objects.filter(group__members__user=request.user, group__members__status='active').distinct(), pk=pk)
+    from collaboration.services.insights_service import contribution_report_rows
+    header, rows = contribution_report_rows(project)
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="projet-{project.pk}-contributions.csv"'
+    response.write('﻿')
+    writer = csv.writer(response, delimiter=';')
+    writer.writerow(['Rapport de contribution', project.title])
+    writer.writerow(['Généré le', timezone.localtime().strftime('%d/%m/%Y %H:%M')])
+    writer.writerow([])
+    writer.writerow(header)
+    writer.writerows(rows)
+    return response
+
+
+@login_required
 def project_report(request, pk):
     project = get_object_or_404(Project.objects.filter(group__members__user=request.user, group__members__status='active').distinct(), pk=pk)
     # Rapport CSV lisible directement dans Excel (FR) : BOM UTF-8 une seule fois, séparateur « ; ».
@@ -1121,6 +1178,54 @@ def project_report(request, pk):
         user = member.group_member.user
         writer.writerow([user.get_full_name() or user.get_username(), member.role.name])
     return response
+
+
+def _decimal_field(raw, label, *, minimum):
+    from decimal import Decimal, InvalidOperation
+    try:
+        value = Decimal(str(raw).strip().replace(',', '.'))
+    except (InvalidOperation, ValueError):
+        raise ValueError(f'{label} doit être un nombre valide.')
+    if value < minimum or value > Decimal('99999999'):
+        raise ValueError(f'{label} est hors limites.')
+    return value.quantize(Decimal('0.01'))
+
+
+def _manage_objective(project, user, action, data):
+    """Objectifs mesurables : le responsable les crée/supprime, tout membre du projet met à jour l'avancement."""
+    is_leader = _project_leader(project, user)
+    if action == 'objective_add':
+        if not is_leader:
+            raise ValueError('Seul le responsable du groupe peut définir les objectifs.')
+        title = (data.get('title') or '').strip()
+        if not title or len(title) > 200:
+            raise ValueError('L’objectif doit contenir entre 1 et 200 caractères.')
+        due_date = parse_date(data.get('due_date') or '') if data.get('due_date') else None
+        objective = ProjectObjective.objects.create(
+            project=project, title=title, unit=(data.get('unit') or '').strip()[:40],
+            target_value=_decimal_field(data.get('target_value'), 'La valeur cible', minimum=Decimal('0.01')),
+            due_date=due_date, created_by=user)
+        ProjectActivity.objects.create(project=project, actor=user, event='objective_created',
+            description=f'Objectif défini : {objective.title}.')
+        return objective
+    objective = get_object_or_404(ProjectObjective, pk=data.get('objective'), project=project)
+    if action == 'objective_delete':
+        if not is_leader:
+            raise ValueError('Seul le responsable du groupe peut supprimer un objectif.')
+        ProjectActivity.objects.create(project=project, actor=user, event='objective_deleted',
+            description=f'Objectif supprimé : {objective.title}.')
+        objective.delete()
+        return None
+    if not is_leader and not ProjectMember.objects.filter(
+            project=project, group_member__user=user, group_member__status='active').exists():
+        raise ValueError('Seuls les membres du projet peuvent mettre à jour un objectif.')
+    was_achieved = objective.achieved
+    objective.current_value = _decimal_field(data.get('current_value'), 'La valeur atteinte', minimum=Decimal('0'))
+    objective.save(update_fields=['current_value', 'updated_at'])
+    description = (f'Objectif atteint : {objective.title} 🎯' if objective.achieved and not was_achieved
+        else f'Objectif « {objective.title} » : {objective.current_value} / {objective.target_value} {objective.unit}'.strip())
+    ProjectActivity.objects.create(project=project, actor=user, event='objective_progress', description=description[:255])
+    return objective
 
 
 class ProjectManageView(LoginRequiredMixin, View):
@@ -1209,6 +1314,11 @@ class ProjectManageView(LoginRequiredMixin, View):
                     new_value={'weekly_capacity_hours': str(capacity) if capacity is not None else None},
                 )
                 messages.success(request, 'La capacité hebdomadaire a été mise à jour.')
+            elif action in ('objective_add', 'objective_progress', 'objective_delete'):
+                _manage_objective(project, request.user, action, request.POST)
+                messages.success(request, {'objective_add': 'Objectif ajouté.',
+                    'objective_progress': 'Avancement de l’objectif mis à jour.',
+                    'objective_delete': 'Objectif supprimé.'}[action])
             else:
                 raise ValueError('Cette action n’est pas disponible.')
         except (ValueError, GroupMember.DoesNotExist, ProjectRole.DoesNotExist, ProjectMember.DoesNotExist) as exc:
@@ -1390,7 +1500,12 @@ class TaskDetailView(ActiveMemberQuerysetMixin, DetailView):
             'completed': self.object.subtasks.filter(status='completed').count(),
         }
         context['blocked_by'] = self.object.depends_on.exclude(status='completed')
-        context['comments'] = self.object.comments.filter(parent__isnull=True).select_related('author').prefetch_related('replies__author')
+        comments = list(self.object.comments.filter(parent__isnull=True).select_related('author').prefetch_related(
+            'replies__author', 'replies__reactions', 'reactions'))
+        attach_reaction_summary(comments, self.request.user)
+        for comment in comments:
+            attach_reaction_summary(comment.replies.all(), self.request.user)
+        context['comments'] = comments
         context['recent_task_activity'] = self.object.activity.select_related('actor')[:20]
         context['assignment_history'] = self.object.assignment_history.select_related('actor')[:15]
         context['task_labels'] = TaskLabel.objects.filter(project=self.object.project)
@@ -1457,6 +1572,7 @@ class TaskInteractionView(LoginRequiredMixin, View):
                 if not body or len(body) > 5000:
                     raise ValueError('Le commentaire doit contenir entre 1 et 5000 caractères.')
                 comment = TaskComment.objects.create(task=task, author=request.user, parent=parent, body=body)
+                notify_task_comment_mentions(comment, request.user)
                 record_task_activity(task, request.user, 'commented', 'Commentaire ajouté.')
                 messages.success(request, 'Commentaire ajouté.')
             elif action in ('comment-edit', 'comment-delete'):
@@ -1473,8 +1589,13 @@ class TaskInteractionView(LoginRequiredMixin, View):
                         raise ValueError('Le commentaire doit contenir entre 1 et 5000 caractères.')
                     comment.body = body
                     comment.save(update_fields=['body', 'updated_at'])
+                    notify_task_comment_mentions(comment, request.user)
                     record_task_activity(task, request.user, 'comment_edited', 'Commentaire modifié.')
                     messages.success(request, 'Commentaire modifié.')
+            elif action == 'comment-react':
+                comment = get_object_or_404(TaskComment, pk=request.POST.get('comment'), task=task)
+                toggle_reaction(TaskCommentReaction, 'comment', comment, request.user, request.POST.get('reaction'))
+                return redirect(reverse('collaboration:task-detail', args=[pk]) + f'#comment-{comment.parent_id or comment.pk}')
             elif action == 'subtask':
                 if not leader:
                     raise ValueError('Seul le responsable du groupe peut créer une sous-tâche.')
@@ -1774,6 +1895,9 @@ class MeetingDetailView(ActiveMemberQuerysetMixin, DetailView):
         ).exists()
         invited_ids = self.object.attendances.values_list('group_member_id', flat=True)
         context['invite_candidates'] = context['meeting_group_members'].exclude(pk__in=invited_ids)
+        context['can_record_presence'] = (context['can_manage_meeting'] and self.object.status != 'cancelled'
+            and self.object.date <= timezone.localdate())
+        context['presence_choices'] = MeetingAttendance.PRESENCE_CHOICES
         context['can_convert_action_items'] = bool(self.object.project_id and GroupMember.objects.filter(
             group=meeting_group, user=self.request.user, role='leader', status='active'
         ).exists())
@@ -2047,6 +2171,21 @@ class MeetingAttendanceResponseView(LoginRequiredMixin, View):
         try:
             respond_to_meeting(meeting, request.user, request.POST.get('status'))
             messages.success(request, 'Votre présence a été mise à jour.')
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        return redirect('collaboration:meeting-detail', pk=pk)
+
+
+class MeetingPresenceView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        meeting = get_object_or_404(Meeting.objects.select_related('project__group', 'group'), pk=pk)
+        presences = {}
+        for key, value in request.POST.items():
+            if key.startswith('presence_') and key[9:].isdigit():
+                presences[int(key[9:])] = value
+        try:
+            record_meeting_presence(meeting, request.user, presences)
+            messages.success(request, 'Les présences ont été enregistrées.')
         except ValueError as exc:
             messages.error(request, str(exc))
         return redirect('collaboration:meeting-detail', pk=pk)

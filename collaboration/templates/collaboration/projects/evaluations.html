@@ -22,15 +22,16 @@
 </section>
 {% if can_submit %}
 <section class="card p-4 mb-4">
-  <h2 class="h5">Soumettre une évaluation</h2><p class="text-secondary">Vous ne pouvez évaluer que les autres participants actifs, une seule fois chacun. Les soumissions sont conservées dans l’historique.</p>
+  <h2 class="h5">Soumettre une évaluation</h2><p class="text-secondary">Évaluez chaque participant actif une seule fois, et vous-même (auto-évaluation, exclue des moyennes des pairs). Les évaluations des pairs peuvent être anonymes. Les soumissions sont conservées dans l’historique.</p>
   <form method="post" class="row g-3">{% csrf_token %}
     <div class="col-12"><label class="form-label" for="{{ form.project_member.id_for_label }}">{{ form.project_member.label }}</label>{{ form.project_member }}{% for error in form.project_member.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
     {% for field in form %}
-      {% if field.name != 'project_member' and field.name != 'feedback' %}
+      {% if field.name != 'project_member' and field.name != 'feedback' and field.name != 'is_anonymous' %}
       <fieldset class="col-md-6"><legend class="fs-6">{{ field.label }}</legend><div class="d-flex flex-wrap gap-3">{% for choice in field %}<label class="form-check form-check-inline mb-0">{{ choice.tag }} <span class="form-check-label">{{ choice.choice_label }}</span></label>{% endfor %}</div>{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</fieldset>
       {% endif %}
     {% endfor %}
     <div class="col-12"><label class="form-label" for="{{ form.feedback.id_for_label }}">{{ form.feedback.label }}</label>{{ form.feedback }}{% for error in form.feedback.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+    <div class="col-12 form-check ms-1">{{ form.is_anonymous }} <label class="form-check-label" for="{{ form.is_anonymous.id_for_label }}">{{ form.is_anonymous.label }}</label></div>
     {% if form.non_field_errors %}<div class="col-12 text-danger">{{ form.non_field_errors }}</div>{% endif %}
     <div class="col-12"><button class="btn btn-primary" type="submit">Envoyer l’évaluation</button></div>
   </form>
@@ -38,10 +39,18 @@
 {% elif project.archived_at %}
 <div class="alert alert-secondary">Ce projet est archivé; aucune nouvelle évaluation ne peut être soumise.</div>
 {% endif %}
+<section class="card p-4 mb-4">
+  <h2 class="h5">Auto-évaluations</h2>
+  <p class="small text-secondary">Comparaison entre la note que chacun se donne et la moyenne reçue de ses pairs.</p>
+  <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Membre</th><th>Auto-évaluation</th><th>Moyenne des pairs</th><th>Écart</th><th>Commentaire</th></tr></thead><tbody>
+    {% for result in summary.members %}{% if result.self_assessment %}<tr><th scope="row">{{ result.member.group_member.user.get_full_name|default:result.member.group_member.user.get_username }}</th><td>{{ result.self_assessment.overall_score }}/5</td><td>{{ result.overall|default_if_none:'—' }}</td><td>{% if result.self_gap != None %}<span class="badge {% if result.self_gap > 0.5 %}text-bg-warning{% elif result.self_gap < -0.5 %}text-bg-info{% else %}cb-chip{% endif %}">{% if result.self_gap > 0 %}+{% endif %}{{ result.self_gap }}</span>{% else %}—{% endif %}</td><td>{{ result.self_assessment.feedback|default:'—' }}</td></tr>{% endif %}{% endfor %}
+    {% if not summary.self_assessments %}<tr><td colspan="5" class="text-secondary">Aucune auto-évaluation soumise.</td></tr>{% endif %}
+  </tbody></table></div>
+</section>
 <section class="card p-4">
   <h2 class="h5">Historique des évaluations</h2>
   <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Date</th><th>Évaluateur</th><th>Membre évalué</th><th>Critères</th><th>Moyenne</th><th>Commentaire</th></tr></thead><tbody>
-    {% for evaluation in summary.history %}<tr><td>{{ evaluation.created_at|date:'d/m/Y H:i' }}</td><td>{{ evaluation.evaluated_by.get_full_name|default:evaluation.evaluated_by.get_username }}</td><td>{{ evaluation.project_member.group_member.user.get_full_name|default:evaluation.project_member.group_member.user.get_username }}</td><td>C {{ evaluation.collaboration_score }} · Com {{ evaluation.communication_score }} · F {{ evaluation.reliability_score }} · P {{ evaluation.participation_score }} · Q {{ evaluation.work_quality_score }}</td><td>{{ evaluation.overall_score }}/5</td><td>{{ evaluation.feedback|default:'—' }}</td></tr>{% empty %}<tr><td colspan="6" class="text-secondary">Aucune évaluation soumise.</td></tr>{% endfor %}
+    {% for evaluation in summary.history %}<tr><td>{{ evaluation.created_at|date:'d/m/Y H:i' }}</td><td>{% if evaluation.is_anonymous and evaluation.evaluated_by_id != request.user.pk %}<span class="text-secondary">Anonyme</span>{% else %}{{ evaluation.evaluated_by.get_full_name|default:evaluation.evaluated_by.get_username }}{% if evaluation.is_anonymous %} <small class="text-secondary">(anonyme pour les autres)</small>{% endif %}{% endif %}</td><td>{{ evaluation.project_member.group_member.user.get_full_name|default:evaluation.project_member.group_member.user.get_username }}</td><td>C {{ evaluation.collaboration_score }} · Com {{ evaluation.communication_score }} · F {{ evaluation.reliability_score }} · P {{ evaluation.participation_score }} · Q {{ evaluation.work_quality_score }}</td><td>{{ evaluation.overall_score }}/5</td><td>{{ evaluation.feedback|default:'—' }}</td></tr>{% empty %}<tr><td colspan="6" class="text-secondary">Aucune évaluation soumise.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% endblock %}

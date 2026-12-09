@@ -68,3 +68,27 @@ def create_due_meeting_reminders(*, now=None, hours_ahead=24):
             if was_created:
                 created.append(notification)
     return created
+
+
+REMINDER_INTERVAL_SECONDS = 15 * 60
+
+
+def run_due_reminders_if_needed():
+    """Rappels automatiques (échéances, retards, réunions dans les 24 h) sans tâche planifiée :
+    déclenchés au plus une fois par quart d'heure lors d'une visite de l'espace collaboration.
+    Les rappels sont idempotents (une notification par événement), un double passage est sans effet."""
+    import logging
+
+    from django.conf import settings
+    from django.core.cache import cache
+
+    if not getattr(settings, 'COLLAB_AUTO_REMINDERS', True):
+        return False
+    if not cache.add('collaboration:auto-reminders', 1, REMINDER_INTERVAL_SECONDS):
+        return False
+    try:
+        create_due_task_reminders()
+        create_due_meeting_reminders()
+    except Exception:  # un rappel raté ne doit jamais casser la page
+        logging.getLogger(__name__).exception('Rappels automatiques de collaboration en échec')
+    return True

@@ -11,6 +11,8 @@ def group_notifications(request):
     if not request.user.is_authenticated:
         return {'pending_group_invitations': 0, 'pending_group_requests': 0,
                 'unread_notification_count': 0, 'recent_notifications': []}
+    from collaboration.services.task_reminder_service import run_due_reminders_if_needed
+    run_due_reminders_if_needed()
     now = timezone.now()
     pending_invitations = GroupInvitation.objects.filter(
         invited_user=request.user,

@@ -627,6 +627,7 @@ class Task(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField('Terminée le', null=True, blank=True)
     class Meta:
         verbose_name = "Tâche du projet"
         verbose_name_plural = "Tâches du projet"
@@ -635,6 +636,18 @@ class Task(models.Model):
             condition=Q(original_task__isnull=False), name='unique_recurring_task_date')]
     def __str__(self):
         return self.title
+
+    def save(self, *args, **kwargs):
+        # Date de fin réelle : sert au temps moyen de réalisation et à la
+        # progression individuelle dans le temps.
+        if self.status == 'completed' and self.completed_at is None:
+            self.completed_at = timezone.now()
+        elif self.status != 'completed' and self.completed_at is not None:
+            self.completed_at = None
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None and 'status' in update_fields and 'completed_at' not in update_fields:
+            kwargs['update_fields'] = list(update_fields) + ['completed_at']
+        super().save(*args, **kwargs)
 
     def clean(self):
         if self.parent_task_id:
@@ -921,6 +934,16 @@ class MeetingAttendance(models.Model):
         blank=True
     )
 
+    # Présence réelle, notée par l'organisateur ou le responsable après la réunion
+    # (la réponse à l'invitation ci-dessus n'est qu'une intention).
+    PRESENCE_CHOICES = [
+        ('present', 'Présent'),
+        ('late', 'En retard'),
+        ('absent', 'Absent'),
+    ]
+    presence = models.CharField('Présence réelle', max_length=10, choices=PRESENCE_CHOICES, blank=True)
+    presence_recorded_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         constraints = [
             models.UniqueConstraint(
@@ -1051,6 +1074,8 @@ class ContributionEvaluation(models.Model):
     participation_score = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(5)])
 
     feedback = models.TextField(blank=True)
+    # Le nom de l'évaluateur est masqué aux autres membres (y compris au responsable).
+    is_anonymous = models.BooleanField('Évaluation anonyme', default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -1090,3 +1115,67 @@ class ContributionEvaluation(models.Model):
     @property
     def is_peer_evaluation(self):
         return self.participation_score is not None
+
+    @property
+    def is_self_assessment(self):
+        return self.evaluated_by_id is not None and self.evaluated_by_id == self.project_member.group_member.user_id
+
+
+# ─── Objectifs mesurables, réactions supplémentaires ─────────────
+
+
+class ProjectObjective(models.Model):
+    """Objectif mesurable d'un projet : valeur cible, valeur atteinte, unité."""
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='objectives')
+    title = models.CharField('Objectif', max_length=200)
+    unit = models.CharField('Unité', max_length=40, blank=True)
+    target_value = models.DecimalField('Valeur cible', max_digits=10, decimal_places=2,
+        validators=[MinValueValidator(0.01)])
+    current_value = models.DecimalField('Valeur atteinte', max_digits=10, decimal_places=2, default=0,
+        validators=[MinValueValidator(0)])
+    due_date = models.DateField('Échéance', null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['due_date', 'pk']
+        verbose_name = 'Objectif du projet'
+        verbose_name_plural = 'Objectifs du projet'
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def progress(self):
+        if not self.target_value:
+            return 0
+        return min(100, round(float(self.current_value) / float(self.target_value) * 100))
+
+    @property
+    def achieved(self):
+        return self.current_value >= self.target_value
+
+    @property
+    def overdue(self):
+        return bool(self.due_date and not self.achieved and self.due_date < timezone.localdate())
+
+
+class TaskCommentReaction(models.Model):
+    comment = models.ForeignKey(TaskComment, on_delete=models.CASCADE, related_name='reactions')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    reaction = models.CharField(max_length=8, choices=DiscussionReaction.REACTION_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['comment', 'user', 'reaction'], name='unique_task_comment_reaction')]
+
+
+class DirectMessageReaction(models.Model):
+    message = models.ForeignKey(DirectMessage, on_delete=models.CASCADE, related_name='reactions')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    reaction = models.CharField(max_length=8, choices=DiscussionReaction.REACTION_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['message', 'user', 'reaction'], name='unique_direct_message_reaction')]

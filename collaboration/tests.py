@@ -1363,3 +1363,186 @@ class OpenGroupWithoutLevelTests(AcademicLevelScopingTests):
         self.client.force_login(self.b2)
         self.assertContains(self.client.get(reverse('collaboration:group-discover')), 'Encadrement')
         self.assertEqual(self.client.get(reverse('collaboration:group-detail', args=[open_group.pk])).status_code, 200)
+
+
+class AsmaFeatureCompletionTests(TestCase):
+    """Fonctions ajoutées au cahier des charges collaboration : objectifs, dépendances du Gantt,
+    mentions et réactions, présence réelle, rappels automatiques, statistiques et évaluations."""
+
+    def setUp(self):
+        ProjectAnalyticsAndEvaluationTests.setUp(self)
+
+    def test_completed_at_follows_status(self):
+        from collaboration.models import Task as T
+        task = T.objects.get(pk=self.upcoming_task.pk)
+        self.assertIsNone(task.completed_at)
+        update_task_status(task, self.leader, 'in_progress')
+        update_task_status(task, self.leader, 'completed')
+        task.refresh_from_db()
+        self.assertIsNotNone(task.completed_at)
+        update_task_status(task, self.leader, 'in_progress')
+        task.refresh_from_db()
+        self.assertIsNone(task.completed_at)
+
+    def test_measurable_objectives(self):
+        from collaboration.models import ProjectObjective
+        url = reverse('collaboration:project-manage', args=[self.project.pk])
+        self.client.force_login(self.member)
+        self.client.post(url, {'action': 'objective_add', 'title': 'Refus', 'target_value': '10'})
+        self.assertFalse(ProjectObjective.objects.exists())  # réservé au responsable
+        self.client.force_login(self.leader)
+        self.client.post(url, {'action': 'objective_add', 'title': 'Pages du rapport', 'target_value': '40', 'unit': 'pages'})
+        objective = ProjectObjective.objects.get()
+        self.client.force_login(self.member)
+        self.client.post(url, {'action': 'objective_progress', 'objective': objective.pk, 'current_value': '30'})
+        objective.refresh_from_db()
+        self.assertEqual(objective.progress, 75)
+        self.assertFalse(objective.achieved)
+        self.client.post(url, {'action': 'objective_progress', 'objective': objective.pk, 'current_value': '40'})
+        objective.refresh_from_db()
+        self.assertTrue(objective.achieved)
+        page = self.client.get(reverse('collaboration:project-detail', args=[self.project.pk]))
+        self.assertContains(page, 'Objectifs mesurables')
+        self.assertContains(page, 'Pages du rapport')
+        self.assertContains(page, '1 / 1 atteint(s)')
+        self.client.force_login(self.outsider)
+        self.client.post(url, {'action': 'objective_progress', 'objective': objective.pk, 'current_value': '1'})
+        objective.refresh_from_db()
+        self.assertEqual(objective.current_value, 40)
+
+    def test_gantt_shows_dependencies(self):
+        add_task_dependency(self.upcoming_task, self.overdue_task, self.leader)
+        self.client.force_login(self.member)
+        page = self.client.get(reverse('collaboration:project-timeline', args=[self.project.pk]))
+        self.assertContains(page, 'Bloquée par')
+        self.assertContains(page, 'Overdue task')
+
+    def test_task_comment_mention_and_reactions(self):
+        from collaboration.models import Notification, TaskComment, TaskCommentReaction
+        self.client.force_login(self.member)
+        url = reverse('collaboration:task-interaction', args=[self.completed_task.pk, 'comment'])
+        self.client.post(url, {'body': 'Peux-tu relire @analytics-other et @analytics-outsider ?'})
+        self.assertTrue(Notification.objects.filter(recipient=self.other_member, category='mention').exists())
+        self.assertFalse(Notification.objects.filter(recipient=self.outsider).exists())  # hors du groupe
+        comment = TaskComment.objects.get()
+        react = reverse('collaboration:task-interaction', args=[self.completed_task.pk, 'comment-react'])
+        self.client.post(react, {'comment': comment.pk, 'reaction': '👍'})
+        self.assertEqual(TaskCommentReaction.objects.count(), 1)
+        self.client.post(react, {'comment': comment.pk, 'reaction': '👍'})  # second clic : retirée
+        self.assertEqual(TaskCommentReaction.objects.count(), 0)
+        self.client.post(react, {'comment': comment.pk, 'reaction': '💣'})
+        self.assertEqual(TaskCommentReaction.objects.count(), 0)
+
+    def test_direct_message_reaction(self):
+        from collaboration.models import DirectMessageReaction
+        conversation = get_or_create_conversation(self.member, self.other_member)
+        message = send_direct_message(self.member, conversation, 'Bonjour')
+        self.client.force_login(self.other_member)
+        url = reverse('collaboration:conversation-detail', args=[conversation.pk])
+        self.client.post(url, {'action': 'react', 'message': message.pk, 'reaction': '❤️'})
+        self.assertEqual(DirectMessageReaction.objects.get().user, self.other_member)
+        self.assertContains(self.client.get(url), '❤️ 1')
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.post(url, {'action': 'react', 'message': message.pk, 'reaction': '👍'}).status_code, 404)
+
+    def _meeting(self, day):
+        meeting = Meeting.objects.create(project=self.project, title='Point', date=day,
+            start_time=time(10, 0), end_time=time(11, 0), organizer=self.leader)
+        for link in (self.member_link, self.other_member_link):
+            MeetingAttendance.objects.create(meeting=meeting, group_member=link, status='accepted')
+        return meeting
+
+    def test_meeting_presence_and_attendance_rate(self):
+        meeting = self._meeting(self.today - timedelta(days=1))
+        a_member = meeting.attendances.get(group_member=self.member_link)
+        a_other = meeting.attendances.get(group_member=self.other_member_link)
+        url = reverse('collaboration:meeting-presence', args=[meeting.pk])
+        self.client.force_login(self.member)
+        self.client.post(url, {f'presence_{a_member.pk}': 'present'})
+        a_member.refresh_from_db()
+        self.assertEqual(a_member.presence, '')  # seul l'organisateur / responsable
+        self.client.force_login(self.leader)
+        self.client.post(url, {f'presence_{a_member.pk}': 'present', f'presence_{a_other.pk}': 'absent'})
+        a_member.refresh_from_db()
+        self.assertEqual(a_member.presence, 'present')
+        future = self._meeting(self.today + timedelta(days=3))
+        attendance = future.attendances.first()
+        self.client.post(reverse('collaboration:meeting-presence', args=[future.pk]), {f'presence_{attendance.pk}': 'present'})
+        attendance.refresh_from_db()
+        self.assertEqual(attendance.presence, '')  # pas avant la réunion
+        page = self.client.get(reverse('collaboration:team-performance') + f'?project={self.project.pk}')
+        self.assertEqual(page.context['team']['attendance_rate'], 50)
+
+    def test_reminders_run_automatically_once_per_interval(self):
+        from django.core.cache import cache
+        from collaboration.models import Notification
+        from collaboration.services.task_reminder_service import run_due_reminders_if_needed
+        cache.delete('collaboration:auto-reminders')
+        self._meeting(self.today)  # réunion imminente
+        Meeting.objects.update(start_time=(timezone.localtime() + timedelta(hours=2)).time(),
+                               end_time=(timezone.localtime() + timedelta(hours=3)).time(),
+                               date=timezone.localdate(timezone.now() + timedelta(hours=2)))
+        self.client.force_login(self.member)
+        self.client.get(reverse('collaboration:project-list'))
+        self.assertTrue(Notification.objects.filter(recipient=self.member, category='task').exists())
+        self.assertTrue(Notification.objects.filter(recipient=self.member, category='meeting').exists())
+        self.assertFalse(run_due_reminders_if_needed())  # déjà fait dans ce quart d'heure
+        cache.delete('collaboration:auto-reminders')
+
+    def test_individual_and_team_insights(self):
+        from collaboration.services.insights_service import member_insights, workload_imbalance
+        Task.objects.filter(pk=self.completed_task.pk).update(completed_at=timezone.now())
+        create_discussion(self.member, 'Idée', project=self.project)
+        rows = member_insights([self.member_project_member])
+        data = rows[self.member_project_member.pk]
+        self.assertEqual(data['tasks_completed'], 1)
+        self.assertEqual(data['tasks_overdue'], 1)
+        self.assertEqual(data['avg_completion_days'], 4.0)  # début il y a 4 jours, clôturée aujourd'hui
+        self.assertEqual(data['estimated_hours'], 5.0)
+        self.assertEqual(data['actual_hours'], 5.0)
+        self.assertEqual(data['discussions'], 1)
+        self.assertEqual(data['weekly_total'], 1)
+        self.assertEqual(data['weekly'][-1]['count'], 1)
+        imbalance = workload_imbalance(self.project)
+        self.assertEqual(imbalance['basis'], 'heures estimées')
+        statuses = {row['member']: row['status'] for row in imbalance['members']}
+        self.assertEqual(statuses[self.leader], 'under')  # aucune tâche ouverte
+        self.client.force_login(self.member)
+        page = self.client.get(reverse('collaboration:team-performance') + f'?project={self.project.pk}')
+        self.assertContains(page, 'Statistiques individuelles')
+        self.assertContains(page, 'Progression individuelle dans le temps')
+        self.assertContains(page, 'Déséquilibre de charge détecté')
+        self.assertEqual(page.context['team']['delayed_tasks'], 1)
+        self.assertEqual(page.context['team']['completed_tasks'], 1)
+
+    def test_contribution_report_csv(self):
+        self.client.force_login(self.member)
+        response = self.client.get(reverse('collaboration:project-contribution-report', args=[self.project.pk]))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode('utf-8-sig')
+        self.assertIn('Rapport de contribution', content)
+        self.assertIn('analytics-member', content)
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(reverse('collaboration:project-contribution-report', args=[self.project.pk])).status_code, 404)
+
+    def test_self_assessment_and_anonymous_feedback(self):
+        url = reverse('collaboration:project-evaluations', args=[self.project.pk])
+        scores = {'collaboration_score': '4', 'communication_score': '4', 'reliability_score': '4',
+                  'participation_score': '4', 'work_quality_score': '4'}
+        self.client.force_login(self.member)
+        self.client.post(url, {**scores, 'project_member': self.member_project_member.pk, 'feedback': 'Je progresse'})
+        self.client.post(url, {**scores, 'project_member': self.other_project_member.pk,
+                               'feedback': 'Retour honnête', 'is_anonymous': 'on'})
+        own = ContributionEvaluation.objects.get(project_member=self.member_project_member)
+        self.assertTrue(own.is_self_assessment)
+        self.assertFalse(own.is_anonymous)
+        summary = get_evaluation_summary(self.project)
+        self.assertEqual(summary['submitted'], 1)  # l'auto-évaluation n'entre pas dans les moyennes des pairs
+        self.assertEqual(len(summary['self_assessments']), 1)
+        self.client.force_login(self.other_member)
+        page = self.client.get(url).content.decode()
+        self.assertIn('Retour honnête', page)
+        self.assertIn('Anonyme', page)
+        self.assertIn('Auto-évaluations', page)
+        self.client.force_login(self.leader)
+        self.assertNotIn('analytics-member</td><td>analytics-other', self.client.get(url).content.decode())

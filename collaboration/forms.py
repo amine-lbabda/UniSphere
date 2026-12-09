@@ -261,17 +261,36 @@ class ContributionEvaluationForm(forms.Form):
         required=False, max_length=5000, label='Commentaire',
         widget=forms.Textarea(attrs={'rows': 3}),
     )
+    is_anonymous = forms.BooleanField(
+        required=False, label='Envoyer anonymement (votre nom ne sera visible par personne d’autre)',
+    )
 
-    def __init__(self, *args, project_members=None, **kwargs):
+    def __init__(self, *args, project_members=None, current_user=None, **kwargs):
         super().__init__(*args, **kwargs)
         if project_members is not None:
             self.fields['project_member'].queryset = project_members
+        user_id = getattr(current_user, 'pk', None)
+
+        def label(member):
+            user = member.group_member.user
+            name = user.get_full_name() or user.get_username()
+            return f'Moi-même — auto-évaluation ({name})' if user.pk == user_id else name
+
+        self.fields['project_member'].label_from_instance = label
         for field in self.fields.values():
             field.widget.attrs.setdefault(
-                'class', 'form-check-input' if isinstance(field.widget, forms.RadioSelect)
+                'class', 'form-check-input' if isinstance(field.widget, (forms.RadioSelect, forms.CheckboxInput))
                 else 'form-select' if isinstance(field.widget, forms.Select)
                 else 'form-control'
             )
+
+    def clean(self):
+        cleaned = super().clean()
+        member = cleaned.get('project_member')
+        # Une auto-évaluation n'a pas à être anonyme : chacun sait qui s'évalue.
+        if member and cleaned.get('is_anonymous') and getattr(self, '_current_user_id', None) == member.group_member.user_id:
+            cleaned['is_anonymous'] = False
+        return cleaned
 
 
 class SharedFileUploadForm(forms.Form):
