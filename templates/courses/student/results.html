@@ -3,7 +3,7 @@
 {% block title %}Résultats — Digital Student Desk{% endblock %}
 {% block page_title %}Résultats{% endblock %}
 {% block page_sub %}Votre relevé de notes · quiz et séries de vos modules{% endblock %}
-{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/desk-record.css' %}">{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/desk-record.css' %}"><link rel="stylesheet" href="{% static 'css/objects.css' %}?v=7">{% endblock %}
 
 {% block content %}
 {% if modules %}
@@ -39,19 +39,38 @@
         {% if m.certificate %}<a class="rr-seal" href="{% url 'courses:student_certificate_detail' m.certificate.pk %}" title="Certificat obtenu le {{ m.certificate.issued_at|date:'j F Y' }}">{% icon "certificate" %}<span>Certifié</span></a>{% endif %}
       </header>
 
-      <ul class="rr-lines">
-        {% for q in m.quizzes %}{% include "partials/record/quiz_line.html" with q=q %}{% endfor %}
-        {% for s in m.series %}
-        <li class="rr-line" data-kind="series" data-state="{{ s.state }}" data-group="{% if s.state == 'graded' %}done{% elif s.state == 'returned' %}failed{% elif s.state == 'todo' or s.state == 'draft' or s.state == 'missed' %}todo{% else %}wait{% endif %}">
-          <span class="rr-glyph" aria-hidden="true">{% icon "exercise" %}</span>
-          <span class="rr-main-cell">
-            <a href="{{ s.url }}"><strong>{{ s.obj.title }}</strong></a>
-            <small>Série · note sur {{ s.max }}{% if s.submitted_at %} · rendue {{ s.submitted_at|date:"j M" }}{% endif %}{% if s.graded_at and s.state == "graded" %} · corrigée {{ s.graded_at|date:"j M" }}{% endif %}{% if s.due_label and s.state != "graded" and s.state != "submitted" %} · échéance {{ s.due_label }}{% endif %}</small>
-            {% if s.feedback and s.state == "graded" or s.feedback and s.state == "returned" %}<q class="rr-feedback">{{ s.feedback|truncatechars:180 }}</q>{% endif %}
+      <ul class="rr-shelf" role="list">
+        {% for q in m.quizzes %}
+        <li class="ob-award" data-kind="quiz" data-group="{% if q.state == 'passed' %}done{% elif q.state == 'failed' %}failed{% else %}todo{% endif %}"
+            data-tier="{% if q.state == 'passed' %}{% if q.best >= 90 %}gold{% elif q.best >= 75 %}silver{% else %}bronze{% endif %}{% elif q.state == 'failed' %}retry{% elif q.state == 'missed' %}missed{% else %}todo{% endif %}" style="--i:{{ forloop.counter0 }}">
+          <a class="ob-award-obj" href="{% if q.last_url %}{{ q.last_url }}{% else %}{{ q.take_url }}{% endif %}"
+             aria-label="{{ q.obj.title }} — {{ q.state_label }}{% if q.best != None %}, meilleur score {{ q.best }} %{% endif %}">
+            {% if q.best != None %}{% with label=q.best|stringformat:"s"|add:"%" %}{% include "partials/objects/medal_svg.html" %}{% endwith %}{% else %}{% include "partials/objects/medal_svg.html" with label="?" %}{% endif %}
+          </a>
+          <span class="ob-award-cap">
+            <strong>{{ q.obj.title }}</strong>
+            <small>Quiz · seuil {{ q.obj.passing_score }} %{% if q.count %} · {{ q.count }} tentative{{ q.count|pluralize }}{% endif %}{% if q.due_label and q.state != "passed" %} · échéance {{ q.due_label }}{% endif %}</small>
+            {% if q.trail|length > 1 %}
+            <span class="rr-trail" role="img" aria-label="Scores des tentatives : {% for t in q.trail %}{{ t.score }} %{% if not forloop.last %}, {% endif %}{% endfor %}" style="--seuil: {{ q.obj.passing_score }}%">
+              {% for t in q.trail %}<a href="{{ t.url }}" class="rr-tick" data-ok="{{ t.passed|yesno:'1,0' }}" style="--h: {{ t.score }}%" title="{{ t.when|date:'j M, H:i' }} · {{ t.score }} %" tabindex="-1"></a>{% endfor %}
+            </span>
+            {% endif %}
+            <span class="rr-pill" data-state="{{ q.state }}">{{ q.state_label }}</span>
+            {% if q.state == "todo" or q.state == "failed" %}<a class="ob-award-go" href="{{ q.take_url }}">{% if q.state == "failed" %}Retenter{% else %}Passer le quiz{% endif %}</a>{% endif %}
           </span>
-          <span class="rr-trail is-empty" aria-hidden="true"></span>
-          <span class="rr-pill" data-state="{{ s.state }}">{{ s.state_label }}</span>
-          <span class="rr-score">{% if s.score != None %}<b>{{ s.score|floatformat:"-1" }}</b><small>/{{ s.max }}</small>{% else %}<span class="rr-dash">—</span>{% endif %}</span>
+        </li>
+        {% endfor %}
+        {% for s in m.series %}
+        <li class="ob-award" data-kind="series" data-state="{{ s.state }}"{% if s.percent != None and s.percent < 50 %} data-low="1"{% endif %} data-group="{% if s.state == 'graded' %}done{% elif s.state == 'returned' %}failed{% elif s.state == 'todo' or s.state == 'draft' or s.state == 'missed' %}todo{% else %}wait{% endif %}" style="--i:{{ forloop.counter0|add:m.quizzes|length }}">
+          <a class="ob-award-obj" href="{{ s.url }}" aria-label="{{ s.obj.title }} — {{ s.state_label }}{% if s.score != None %}, note {{ s.score|floatformat:'-1' }} sur {{ s.max }}{% endif %}">
+            {% include "partials/objects/graded_svg.html" with score=s.score max=s.max %}
+          </a>
+          <span class="ob-award-cap">
+            <strong>{{ s.obj.title }}</strong>
+            <small>Série · note sur {{ s.max }}{% if s.submitted_at %} · rendue {{ s.submitted_at|date:"j M" }}{% endif %}{% if s.due_label and s.state != "graded" and s.state != "submitted" %} · échéance {{ s.due_label }}{% endif %}</small>
+            {% if s.feedback and s.state == "graded" or s.feedback and s.state == "returned" %}<q class="rr-feedback">{{ s.feedback|truncatechars:140 }}</q>{% endif %}
+            <span class="rr-pill" data-state="{{ s.state }}">{{ s.state_label }}</span>
+          </span>
         </li>
         {% endfor %}
       </ul>
@@ -90,4 +109,4 @@
 {% endif %}
 {% endblock %}
 
-{% block desk_js %}<script src="{% static 'js/desk-record.js' %}" defer></script>{% endblock %}
+{% block desk_js %}<script src="{% static 'js/desk-record.js' %}?v=2" defer></script>{% endblock %}

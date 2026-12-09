@@ -47,6 +47,37 @@ def _campus_events_upcoming():
     return Evenements.objects.filter(end_date__gte=timezone.localdate())
 
 
+# ─── Projets d'équipe (espace Collaboration) ───────────────
+
+
+def _team(user, space):
+    from collaboration.summary import team_snapshot
+
+    t = team_snapshot(user, space)
+    student = space == "student"
+    # Hors étudiant, les listes « mes projets / mes tâches » sont celles de l’utilisateur
+    # (vides) : on renvoie vers les groupes de ses classes.
+    browse = _url("collaboration:group-discover")
+    nxt = t["next_meeting"]
+    meeting_hint = f"{nxt.title} · {nxt.date:%d/%m} {nxt.start_time:%H:%M}" if nxt else "aucune de prévue"
+    tiles = [
+        _tile("Groupes" if space != "student" else "Mes groupes", t["group_count"], icon="users",
+              url=_url("collaboration:group-list" if space == "student" else "collaboration:group-discover"),
+              hint=f"{t['invitations']} invitation{'s' if t['invitations'] != 1 else ''} en attente"
+              if t["invitations"] else ""),
+        _tile("Projets actifs", t["active_count"], icon="folder", url=_url("collaboration:project-list") if student else browse,
+              meter=t["avg_progress"], hint=f"avancement moyen {t['avg_progress']} %"
+              if t["avg_progress"] is not None else f"sur {t['project_count']} projet{'s' if t['project_count'] != 1 else ''}"),
+        _tile("Mes tâches ouvertes" if space == "student" else "Tâches ouvertes", t["open_task_count"],
+              icon="exercise", url=_url("collaboration:task-list") if student else browse,
+              tone="alert" if t["overdue_count"] else ("ok" if not t["open_task_count"] else ""),
+              hint=f"{t['overdue_count']} en retard" if t["overdue_count"] else "aucune en retard"),
+        _tile("Réunions 7 jours", t["meeting_count_week"], icon="calendar",
+              url=_url("collaboration:meeting-calendar") if student else browse, hint=meeting_hint),
+    ]
+    return _part("projets", "Projets d’équipe", "milestone", tiles)
+
+
 # ─── Étudiant ──────────────────────────────────────────────
 
 
@@ -109,7 +140,7 @@ def _student(user):
         _tile("Notes non lues", Notification.objects.filter(recipient=user, is_read=False).count(),
               icon="bell", url=_url("courses:front_notifications")),
     ])
-    return [cours, vie, compte]
+    return [cours, _team(user, "student"), vie, compte]
 
 
 # ─── Enseignant ────────────────────────────────────────────
@@ -168,7 +199,7 @@ def _teacher(user):
         _tile("Notifications", Notification.objects.filter(recipient=user, is_read=False).count(),
               icon="bell", url=_url("courses:front_notifications")),
     ])
-    return [cours, suivi, compte]
+    return [cours, suivi, _team(user, "teacher"), compte]
 
 
 # ─── Admin ─────────────────────────────────────────────────
@@ -242,7 +273,7 @@ def _admin(user):
         _tile("Idées en attente", Idea.objects.filter(status="pending").count(), icon="idea",
               url=_url("ideas:admin_idea_list")),
     ])
-    return [users, cours, vie]
+    return [users, cours, _team(user, "admin"), vie]
 
 
 BUILDERS = {"student": _student, "teacher": _teacher, "admin": _admin}

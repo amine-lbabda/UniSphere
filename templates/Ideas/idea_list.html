@@ -1,34 +1,52 @@
 {% extends 'Ideas/base.html' %}
+{% load static unisphere %}
 {% block ideas_title %}Mes idées{% endblock %}
+{% block page_title %}Mes idées{% endblock %}
+{% block page_sub %}{% if ideas %}{{ ideas|length }} idée{{ ideas|length|pluralize }} · une ampoule s’allume quand l’idée est validée{% else %}Suggestions et réclamations{% endif %}{% endblock %}
 {% block content %}
-<section class="section feature-page">
-  <div class="container">
-    <header class="feature-heading">
-      <div>
-        <h1>Mes idées</h1>
-        <p>Suivez vos suggestions et réclamations.</p>
-      </div>
-      <a class="btn btn-primary" href="{% url 'ideas:idea_create' %}">Soumettre une idée</a>
-    </header>
-    <div class="feature-card ideas-table-wrap">
-      <table class="ideas-table">
-        <thead><tr><th>Titre</th><th>Type</th><th>Statut</th><th>Date</th><th>Actions</th></tr></thead>
-        <tbody>
-        {% for idea in ideas %}
-          <tr>
-<td><a class="idea-open" href="{% url 'ideas:idea_detail' idea.pk %}">{{ idea.title }}</a></td>            <td>{{ idea.get_type_display }}</td>
-            <td><span class="feature-badge {% if idea.status == 'accepted' %}is-success{% elif idea.status == 'rejected' %}is-danger{% else %}is-warning{% endif %}">{{ idea.get_status_display }}</span></td>
-            <td>{{ idea.created_at|date:"d/m/Y H:i" }}</td>
-            <td>
-              <a class="btn btn-secondary btn-sm" href="{% url 'ideas:idea_update' idea.pk %}">Modifier</a>
-              <a class="btn btn-secondary btn-sm" href="{% url 'ideas:idea_delete' idea.pk %}">Supprimer</a>
-            </td>
-          </tr>
-        {% empty %}
-            <tr><td colspan="5" class="feature-empty" style="text-align:center;">Aucune idée soumise pour le moment.</td></tr>        {% endfor %}
-        </tbody>
-      </table>
+<section class="ob-page">
+  <header class="ob-head">
+    <div>
+      <h2>Le plafond à idées</h2>
+      <p>Chaque ampoule est une de vos suggestions ou réclamations. Ouvrez-la pour lire la réponse.</p>
     </div>
+    <div class="ob-head-actions">
+      <a class="us-btn us-btn-primary" href="{% url 'ideas:idea_create' %}">{% icon "idea" %} Soumettre une idée</a>
+    </div>
+  </header>
+
+  {% if ideas %}
+  <div class="ob-legend" aria-hidden="true">
+    <span><i style="background:#facc15;box-shadow:0 0 8px #facc15"></i> Validée — allumée</span>
+    <span><i style="background:#fde68a"></i> En attente — en chauffe</span>
+    <span><i style="background:#cbd5e1"></i> Rejetée — éteinte</span>
+    <span><i style="background:#fb923c"></i> Réclamation</span>
   </div>
+  <ul class="ob-wall ob-lamps" role="list">
+    {% for idea in ideas %}
+    <li class="ob-item ob-lamp" data-status="{{ idea.status }}" data-type="{{ idea.type }}" style="--i:{{ forloop.counter0 }};--drop:{% cycle '8px' '30px' '16px' '38px' '22px' %}">
+      <a class="ob-object" href="{% url 'ideas:idea_detail' idea.pk %}" aria-label="{{ idea.title }} — {{ idea.get_type_display }}, {{ idea.get_status_display|lower }}. Ouvrir">
+        {% include "partials/objects/lamp_svg.html" %}
+      </a>
+      <div class="ob-label">
+        <strong>{{ idea.title }}</strong>
+        <span class="ob-pills">
+          <span class="ob-pill {% if idea.type == 'reclamation' %}is-wait{% else %}is-info{% endif %}">{{ idea.get_type_display }}</span>
+          <span class="ob-pill {% if idea.status == 'accepted' %}is-ok{% elif idea.status == 'rejected' %}is-off{% else %}is-wait{% endif %}">{{ idea.get_status_display }}</span>
+        </span>
+        <small>{{ idea.created_at|date:"d/m/Y H:i" }}</small>
+        <span class="ob-actions">
+          <a class="btn btn-primary btn-sm" href="{% url 'ideas:idea_detail' idea.pk %}">Voir</a>
+          <a class="btn btn-secondary btn-sm" href="{% url 'ideas:idea_update' idea.pk %}">Modifier</a>
+          <a class="btn btn-danger btn-sm" href="{% url 'ideas:idea_delete' idea.pk %}">Supprimer</a>
+        </span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+    {% url 'ideas:idea_create' as create_url %}
+    {% include "partials/components/empty_state.html" with icon="idea" title="Aucune idée pour le moment" text="Votre plafond est encore dans le noir : soumettez une suggestion ou une réclamation pour allumer la première ampoule." action_url=create_url action_label="Soumettre une idée" %}
+  {% endif %}
 </section>
 {% endblock %}

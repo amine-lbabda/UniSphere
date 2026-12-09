@@ -1,4 +1,5 @@
 {% extends "layouts/teacher.html" %}
+{% load static %}
 {% block title %}{{ s.get_full_name|default:s.username }} — Fiche étudiant{% endblock %}
 {% block page_title %}Fiche de suivi{% endblock %}
 {% block page_sub %}{{ s.get_full_name|default:s.username }} · {{ profile.get_academic_level_display }}{% endblock %}
@@ -48,6 +49,15 @@
       <p class="us-muted" style="margin:.75rem 0 .25rem;"><strong>Signaux détectés :</strong> {{ row.support.reasons|join:" · " }}</p>
       {% endif %}
       <p class="us-muted" style="margin:0;"><strong>Actions conseillées :</strong> {{ row.support.actions|join:" · " }}</p>
+    </section>
+
+    <section class="form-card reveal ts-ai" data-ai-student="{% url 'courses:back_ai_student' s.pk %}">
+      {% csrf_token %}
+      <div class="ts-ai-head"><h3 class="mod-section-title" style="margin:0;">✨ Analyse IA de l’étudiant</h3><span class="ts-ai-mode {% if ai_enabled %}on{% endif %}" title="{% if ai_enabled %}IA connectée{% else %}Aucune clé IA dans .env : analyse automatique par règles{% endif %}">{% if ai_enabled %}IA connectée{% else %}Mode automatique{% endif %}</span></div>
+      <p class="help" style="margin:.4rem 0 .6rem;">L’IA explique sa situation, propose des actions et rédige un message bienveillant que vous pouvez envoyer ci-dessous.</p>
+      <button type="button" class="btn btn-primary btn-sm" data-ai-run>✨ Analyser cet étudiant</button>
+      <div class="ts-ai-out" data-ai-out hidden aria-live="polite"></div>
+      <p class="help ts-ai-privacy">🔒 Aucun nom ni email n’est envoyé à l’IA : seulement des indicateurs chiffrés.</p>
     </section>
 
     <section class="form-card reveal">
@@ -101,6 +111,7 @@
 {% endblock %}
 
 {% block teacher_js %}
+<script src="{% static 'js/teacher-ai.js' %}?v=1" defer></script>
 <script>
   document.querySelectorAll(".ts-template input").forEach((r) =>
     r.addEventListener("change", () => {

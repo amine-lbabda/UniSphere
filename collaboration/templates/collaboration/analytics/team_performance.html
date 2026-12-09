@@ -32,7 +32,7 @@
     type: 'bar',
     data: {
       labels: JSON.parse(document.getElementById('member-chart-labels').textContent),
-      datasets: [{ label: 'Tâches attribuées', data: JSON.parse(document.getElementById('member-chart-values').textContent), backgroundColor: '#e30613' }]
+      datasets: [{ label: 'Tâches attribuées', data: JSON.parse(document.getElementById('member-chart-values').textContent), backgroundColor: '#5b5ce2' }]
     },
     options: { indexAxis: 'y', responsive: true, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { display: false } } }
   });

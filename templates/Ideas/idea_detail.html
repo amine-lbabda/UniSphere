@@ -1,23 +1,31 @@
 {% extends 'Ideas/base.html' %}
 {% block ideas_title %}{{ idea.title }}{% endblock %}
+{% block page_title %}{{ idea.get_type_display }}{% endblock %}
+{% block page_sub %}{{ idea.title }}{% endblock %}
 {% block content %}
-<section class="section feature-page">
-  <div class="container">
-    <header class="feature-heading">
-      <div><h1>{{ idea.title }}</h1></div>
-    </header>
-    <div class="feature-card feature-card-body">
-      <p><strong>Type :</strong> {{ idea.get_type_display }}</p>
-      <p><strong>Statut :</strong>
-        <span class="feature-badge {% if idea.status == 'accepted' %}is-success{% elif idea.status == 'rejected' %}is-danger{% else %}is-warning{% endif %}">{{ idea.get_status_display }}</span>
-      </p>
-      <p><strong>Soumise le :</strong> {{ idea.created_at|date:"d/m/Y H:i" }}</p>
-      <div>{{ idea.content|linebreaks }}</div>
-      <div class="ideas-actions">
-        <a class="btn btn-primary" href="{% url 'ideas:idea_update' idea.pk %}">Modifier</a>
-        <a class="btn btn-secondary" href="{% url 'ideas:idea_list' %}">Retour</a>
-      </div>
-    </div>
+<section class="ob-idea-detail">
+  <div class="ob-item ob-lamp" data-status="{{ idea.status }}" data-type="{{ idea.type }}" style="--drop:14px">
+    <div class="ob-object" aria-hidden="true">{% include "partials/objects/lamp_svg.html" %}</div>
   </div>
+  <article class="ob-idea-card">
+    <h2>{{ idea.title }}</h2>
+    <p class="ob-pills" style="justify-content:flex-start">
+      <span class="ob-pill {% if idea.type == 'reclamation' %}is-wait{% else %}is-info{% endif %}">{{ idea.get_type_display }}</span>
+      <span class="ob-pill {% if idea.status == 'accepted' %}is-ok{% elif idea.status == 'rejected' %}is-off{% else %}is-wait{% endif %}">{{ idea.get_status_display }}</span>
+      <span class="ob-pill">Soumise le {{ idea.created_at|date:"d/m/Y H:i" }}</span>
+      {% if idea.updated_at|date:"YmdHi" != idea.created_at|date:"YmdHi" %}<span class="ob-pill">Modifiée le {{ idea.updated_at|date:"d/m/Y H:i" }}</span>{% endif %}
+    </p>
+    <div class="ob-idea-text">{{ idea.content|linebreaks }}</div>
+    <p class="ob-idea-state">
+      {% if idea.status == 'accepted' %}💡 Votre idée a été validée : l’ampoule est allumée.
+      {% elif idea.status == 'rejected' %}Cette idée n’a pas été retenue.
+      {% else %}En attente d’examen par l’administration.{% endif %}
+    </p>
+    <div class="ob-actions" style="justify-content:flex-start">
+      <a class="btn btn-secondary btn-sm" href="{% url 'ideas:idea_list' %}">← Retour à mes idées</a>
+      <a class="btn btn-primary btn-sm" href="{% url 'ideas:idea_update' idea.pk %}">Modifier</a>
+      <a class="btn btn-danger btn-sm" href="{% url 'ideas:idea_delete' idea.pk %}">Supprimer</a>
+    </div>
+  </article>
 </section>
 {% endblock %}

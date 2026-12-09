@@ -1,0 +1,52 @@
+{% load unisphere %}
+{# Fiche d'un camarade de classe (dans un <template>) — s = courses.classmates.classmates_room. Aucune note affichée. #}
+<template id="card-cl-{{ s.pk }}">
+  <article class="cc-card cc-card-classmate">
+    <header class="cc-card-head">
+      <span class="cc-avatar" aria-hidden="true">{% if s.photo_url %}<img src="{{ s.photo_url }}" alt="">{% else %}{{ s.initials }}{% endif %}</span>
+      <div class="cc-card-id">
+        <p class="cc-card-kicker">Collègue · {{ room.code }}</p>
+        <h2 class="cc-card-name">{{ s.name }}</h2>
+        <p class="cc-card-meta">{{ room.label }}</p>
+      </div>
+    </header>
+
+    <section class="cc-card-sec">
+      <h3>Modules en commun</h3>
+      {% if s.common %}
+      <p class="cc-chips">{% for code in s.common %}<span class="cc-chip">{{ code }}</span>{% endfor %}</p>
+      <p class="cc-calm">Vous pouvez échanger cours, résumés et ressources sur ces modules.</p>
+      {% else %}
+      <p class="cc-calm">Aucun module suivi en commun pour l’instant.</p>
+      {% endif %}
+    </section>
+
+    {% if s.skills or s.interests %}
+    <section class="cc-card-sec">
+      <h3>Profil</h3>
+      {% if s.skills %}<p class="cc-chips">{% for t in s.skills %}<span class="cc-chip">{{ t }}</span>{% endfor %}</p>{% endif %}
+      {% if s.interests %}<p class="cc-calm">Centres d’intérêt : {{ s.interests|join:", " }}</p>{% endif %}
+    </section>
+    {% endif %}
+
+    <section class="cc-card-sec">
+      <h3>Écrire à {{ s.user.first_name|default:s.name }}</h3>
+      <form method="post" action="{% url 'collaboration:message-inbox' %}" class="cl-msg" data-fx="off">
+        {% csrf_token %}
+        <input type="hidden" name="recipient" value="{{ s.pk }}">
+        <textarea id="cl-body-{{ s.pk }}" name="body" aria-label="Votre message à {{ s.name }}" rows="3" maxlength="2000" required placeholder="Bonjour ! On échange nos cours{% if s.common %} de {{ s.common.0 }}{% endif %} ?"></textarea>
+        <button type="submit" class="us-btn us-btn-primary">{% icon "send" %}Envoyer</button>
+      </form>
+    </section>
+
+    <footer class="cc-card-foot">
+      {% if s.pair %}
+        <a class="us-btn us-btn-ghost" href="{% url 'courses:pair_space' s.pair.pk %}">{% icon "pair" %}{% if s.pair.is_active %}Ouvrir notre espace binôme{% else %}Voir l’invitation de binôme{% endif %}</a>
+      {% elif s.accepts_pair %}
+        <form method="post" action="{% url 'courses:pair_invite' s.pk %}" data-fx="off">{% csrf_token %}
+          <button type="submit" class="us-btn us-btn-ghost">{% icon "pair" %}Proposer un binôme</button>
+        </form>
+      {% endif %}
+    </footer>
+  </article>
+</template>

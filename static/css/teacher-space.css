@@ -94,3 +94,31 @@ body.dark .ts-att-head, [data-theme="dark"] .ts-att-head { background: rgba(99, 
   .ts-id { position: static; }
   .ts-mini-kpis { grid-template-columns: repeat(2, 1fr); }
 }
+.ts-scan-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: .3rem 0 .6rem; }
+
+/* ─── IA de l'espace enseignant ─── */
+.ts-ai { border: 1px solid rgba(124, 58, 237, .22); background: linear-gradient(135deg, rgba(124, 58, 237, .06), rgba(34, 211, 238, .06)); }
+.ts-ai-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.ts-ai-mode { font-size: .72rem; font-weight: 700; padding: .2rem .6rem; border-radius: 999px; background: #f1f5f9; color: #475569; }
+.ts-ai-mode.on { background: rgba(16, 185, 129, .14); color: #047857; }
+.ts-ai-inline { border-radius: 14px; padding: .8rem .9rem; margin: .2rem 0 .4rem; }
+.ts-ai-row { display: grid; grid-template-columns: 1fr auto; gap: .5rem; margin-top: .55rem; }
+.ts-ai-row [name=ai_idea] { grid-column: 1 / -1; }
+.ts-ai-out { margin-top: .85rem; padding: .85rem 1rem; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; }
+.ts-ai-out h4 { margin: .8rem 0 .3rem; font-size: .88rem; }
+.ts-ai-src { display: inline-block; font-size: .72rem; font-weight: 700; padding: .15rem .55rem; border-radius: 999px; margin-bottom: .45rem; }
+.ts-ai-src.is-ia { background: rgba(124, 58, 237, .12); color: #6d28d9; }
+.ts-ai-src.is-auto { background: #f1f5f9; color: #475569; }
+.ts-ai-summary { font-weight: 700; margin: .1rem 0 .3rem; }
+.ts-ai-why { color: #475569; margin: 0; }
+.ts-ai-list { margin: 0; padding-left: 1.15rem; }
+.ts-ai-list li { margin-bottom: .25rem; }
+.ts-ai-msg { margin: .2rem 0 .6rem; padding: .6rem .85rem; border-left: 3px solid #7c3aed; background: #faf5ff; border-radius: 0 10px 10px 0; white-space: pre-line; }
+.ts-ai-loading { margin: 0; color: #6d28d9; animation: ts-ai-blink 1.2s ease-in-out infinite; }
+.ts-ai-error { margin: 0; color: #dc2626; }
+.ts-ai-privacy { margin: .6rem 0 0; font-size: .78rem; }
+.ts-ai-stats { margin-bottom: 1rem; max-width: none; width: 100%; }
+@keyframes ts-ai-blink { 50% { opacity: .45; } }
+@media (max-width: 640px) { .ts-ai-row { grid-template-columns: 1fr; } }
+body.dark .ts-ai-out, [data-theme="dark"] .ts-ai-out { background: rgba(15, 23, 42, .6); border-color: #334155; }
+body.dark .ts-ai-msg, [data-theme="dark"] .ts-ai-msg { background: rgba(124, 58, 237, .12); }

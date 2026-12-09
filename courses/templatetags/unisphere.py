@@ -151,3 +151,13 @@ def ai_markdown(text):
 
     return render_markdown(text)
 
+
+@register.filter
+def monogram(value):
+    """Deux lettres pour un objet visuel : « Club Robotique » -> « CR »."""
+    words = [w for w in str(value or "").replace("-", " ").split() if w[:1].isalnum()]
+    if not words:
+        return "?"
+    if len(words) == 1:
+        return words[0][:2].upper()
+    return (words[0][0] + words[1][0]).upper()

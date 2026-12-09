@@ -28,6 +28,15 @@
   </article>
 </section>
 
+<section class="form-card reveal ts-ai ts-ai-stats" data-ai-stats="{% url 'courses:back_ai_stats' %}">
+  {% csrf_token %}
+  <div class="ts-ai-head"><h3 class="mod-section-title" style="margin:0;">✨ Synthèse IA de ma classe</h3><span class="ts-ai-mode {% if ai_enabled %}on{% endif %}" title="{% if ai_enabled %}IA connectée{% else %}Aucune clé IA dans .env : analyse automatique par règles{% endif %}">{% if ai_enabled %}IA connectée{% else %}Mode automatique{% endif %}</span></div>
+  <p class="help" style="margin:.4rem 0 .6rem;">Un bilan en langage clair de vos chiffres, avec les priorités de la semaine.</p>
+  <button type="button" class="btn btn-primary btn-sm" data-ai-run>✨ Générer la synthèse</button>
+  <div class="ts-ai-out" data-ai-out hidden aria-live="polite"></div>
+  <p class="help ts-ai-privacy">🔒 Aucun nom ni email n’est envoyé à l’IA : seulement des indicateurs chiffrés.</p>
+</section>
+
 <div class="studio-dash">
   <section class="studio-panel studio-span-4 reveal">
     <h3>Répartition par filière</h3>
@@ -89,6 +98,7 @@
 {% endblock %}
 
 {% block teacher_js %}
+<script src="{% static 'js/teacher-ai.js' %}?v=1" defer></script>
 <script src="{% static 'js/charts.js' %}"></script>
 <script>
   document.addEventListener("DOMContentLoaded", () => {

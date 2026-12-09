@@ -24,7 +24,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import intelligence
+from . import intelligence, teacher_ai
 from .models import (
     Announcement,
     AttendanceRecord,
@@ -342,7 +342,7 @@ def student_detail(request, pk):
 
     row = _student_rows(me, [student])[0]
     prefs = UserPreferences.objects.filter(user=student).first()
-    my_sessions = AttendanceSession.objects.filter(teacher=me)
+    attendance, logins_30 = _student_numbers(me, student)
     return render(request, "courses/teacher/student_detail.html", {
         "s": student,
         "row": row,
@@ -352,15 +352,67 @@ def student_detail(request, pk):
         "notes": FollowUpNote.objects.filter(teacher=me, student=student)[:50],
         "status_choices": StudentFollowUp.Status.choices,
         "encouragements": [(k, v[0], v[1]) for k, v in ENCOURAGEMENTS.items()],
-        "attendance": {
-            "present": AttendanceRecord.objects.filter(session__in=my_sessions, student=student).count(),
-            "sessions": my_sessions.count(),
-        },
-        "logins_30": LoginHistory.objects.filter(
-            user=student, event=LoginHistory.Event.LOGIN,
-            created_at__gte=timezone.now() - timedelta(days=30),
-        ).count(),
+        "attendance": attendance,
+        "logins_30": logins_30,
+        "ai_enabled": teacher_ai.ai_enabled(),
     })
+
+
+def _student_numbers(teacher, student):
+    my_sessions = AttendanceSession.objects.filter(teacher=teacher)
+    attendance = {
+        "present": AttendanceRecord.objects.filter(session__in=my_sessions, student=student).count(),
+        "sessions": my_sessions.count(),
+    }
+    logins_30 = LoginHistory.objects.filter(
+        user=student, event=LoginHistory.Event.LOGIN,
+        created_at__gte=timezone.now() - timedelta(days=30),
+    ).count()
+    return attendance, logins_30
+
+
+# ─── IA de l'espace enseignant ────────────────────────────
+
+
+@login_required
+@teacher_required
+@require_POST
+def ai_student_insight(request, pk):
+    """Analyse IA d'un de mes étudiants + brouillon de message (JSON)."""
+    student = _my_student_or_404(request.user, pk)
+    row = _student_rows(request.user, [student])[0]
+    attendance, logins_30 = _student_numbers(request.user, student)
+    facts = teacher_ai.student_facts(row, attendance, logins_30, absent=row["absent"])
+    return JsonResponse(teacher_ai.student_insight(request.user, student, facts))
+
+
+@login_required
+@teacher_required
+@permission_required("send_announcements")
+@require_POST
+def ai_announcement_draft(request):
+    """Brouillon d'annonce rédigé par l'IA à partir de quelques mots (JSON)."""
+    idea = (request.POST.get("idea") or "").strip()
+    if len(idea) < 4:
+        return JsonResponse({"error": "Décrivez l’annonce en quelques mots."}, status=400)
+    return JsonResponse(teacher_ai.announcement_draft(
+        request.user, idea,
+        tone=request.POST.get("tone") or "neutre",
+        audience=(request.POST.get("audience_label") or "")[:120],
+        level=request.POST.get("level") or "info",
+    ))
+
+
+@login_required
+@teacher_required
+@require_POST
+def ai_class_summary(request):
+    """Synthèse IA de ma classe pour la page Statistiques (JSON)."""
+    ctx = _stats_context(request.user)
+    facts = teacher_ai.class_facts(
+        ctx["kpi"], ctx["risk"], ctx["chart_attendance"]["data"], ctx["chart_logins"]["data"]
+    )
+    return JsonResponse(teacher_ai.class_summary(request.user, facts))
 
 
 # ─── 7. Feuille de présence ───────────────────────────────
@@ -561,16 +613,16 @@ def announcements(request):
         ],
         "f": request.POST,
         "default_level": UserPreferences.for_user(request.user).announcement_default_level,
+        "ai_enabled": teacher_ai.ai_enabled(),
+        "ai_tones": [("neutre", "Neutre"), ("chaleureux", "Chaleureux"), ("urgent", "Urgent")],
     })
 
 
 # ─── 9. Statistiques ──────────────────────────────────────
 
 
-@login_required
-@teacher_required
-def stats(request):
-    me = request.user
+def _stats_context(me):
+    """Chiffres de la page Statistiques (réutilisés par la synthèse IA)."""
     students_qs = my_students(me)
     rows = _student_rows(me, students_qs)
     active = [r for r in rows if r["state"][0] == "actif"]
@@ -599,7 +651,7 @@ def stats(request):
     rates = [round(100 * s.n / total_active) for s in sessions] if total_active else []
 
     risk = Counter(r["support"]["tone"] for r in rows)
-    return render(request, "courses/teacher/stats.html", {
+    return {
         "kpi": {
             "total": len(rows),
             "active": len(active),
@@ -635,6 +687,15 @@ def stats(request):
         "programs_table": [(PROGRAM_LABELS.get(c, c), programs[c]) for c in program_order],
         "sessions_table": list(zip(sessions, rates)),
         "weeks_table": [(w, logins.get(i, 0)) for i, w in enumerate(weeks)],
+    }
+
+
+@login_required
+@teacher_required
+def stats(request):
+    return render(request, "courses/teacher/stats.html", {
+        **_stats_context(request.user),
+        "ai_enabled": teacher_ai.ai_enabled(),
     })
 
 

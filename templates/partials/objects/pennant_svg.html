@@ -1,0 +1,13 @@
+{# Fanion de club — monogramme brodé ; l'écusson change avec le statut (data-status sur le parent) #}
+<svg class="ob-flag-svg" viewBox="0 0 120 156" aria-hidden="true" focusable="false">
+  <g class="ob-flag-cloth">
+    <path class="ob-flag-body" d="M12 12 H108 V40 L60 148 L12 40 Z" />
+    <path class="ob-flag-band" d="M12 12 H108 V30 H12 Z" />
+    <path class="ob-flag-trim" d="M22 42 L60 128 L98 42" />
+    <text class="ob-flag-mono" x="60" y="80" text-anchor="middle">{{ mono }}</text>
+    <g class="ob-flag-seal ok"><circle cx="60" cy="106" r="10" /><path d="M55 106 L59 110 L66 101" /></g>
+    <g class="ob-flag-seal wait"><circle cx="60" cy="106" r="10" /><path d="M60 100 V106 L64 109" /></g>
+    <g class="ob-flag-seal off"><circle cx="60" cy="106" r="10" /><path d="M56 102 L64 110 M64 102 L56 110" /></g>
+  </g>
+  <g class="ob-flag-rings"><circle cx="24" cy="10" r="5" /><circle cx="96" cy="10" r="5" /></g>
+</svg>

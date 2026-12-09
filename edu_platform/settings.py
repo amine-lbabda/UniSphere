@@ -181,8 +181,11 @@ LOGGING = {
     "loggers": {"unisphere.mail": {"handlers": ["console"], "level": "INFO"}},
 }
 
-# Adresse publique du site utilisée dans les liens des emails (ex. https://unisphere.example.com).
-# Vide = adresse du navigateur, avec 127.0.0.1 remplacé par localhost.
+# Adresse utilisée dans les liens des emails :
+# - https://unisphere.example.com : adresse fixe (site déployé, tunnel ngrok…) ;
+# - auto : IP actuelle du PC sur le Wi-Fi, recalculée à chaque envoi (suit les
+#   changements de réseau ; lancer « runserver 0.0.0.0:8000 » pour les autres PC) ;
+# - vide : adresse du navigateur, avec 127.0.0.1 remplacé par localhost.
 SITE_URL = os.environ.get("SITE_URL", "")
 
 LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "")

@@ -1,0 +1,9 @@
+{# Copie de série (Résultats) — la note entourée apparaît une fois corrigée (data-state sur le parent) #}
+<svg class="ob-copy-svg" viewBox="0 0 100 132" aria-hidden="true" focusable="false">
+  <path class="ob-copy-paper" d="M14 10 H72 L90 28 V126 H14 Z" />
+  <path class="ob-copy-fold" d="M72 10 V28 H90 Z" />
+  <path class="ob-copy-lines" d="M24 44 H78 M24 56 H72 M24 68 H80 M24 80 H66 M24 92 H76" />
+  <g class="ob-copy-mark"><ellipse cx="62" cy="104" rx="26" ry="15" /><text x="62" y="109" text-anchor="middle">{% if score != None %}{{ score|floatformat:"-1" }}/{{ max }}{% endif %}</text></g>
+  <g class="ob-copy-wait"><circle cx="62" cy="104" r="14" /><path d="M56 96 H68 M56 112 H68 M57 96 L67 112 M67 96 L57 112" /></g>
+  <g class="ob-copy-stamp"><rect x="30" y="96" width="56" height="18" rx="4" /><text x="58" y="109" text-anchor="middle">À REFAIRE</text></g>
+</svg>

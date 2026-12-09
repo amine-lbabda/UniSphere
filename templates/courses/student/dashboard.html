@@ -5,6 +5,7 @@
 {% block page_sub %}{% if section == "clubs" %}Découverte, proposition et gestion des clubs{% elif section == "events" %}Activités et inscriptions du campus{% else %}{{ profile.get_academic_level_display }} · {{ path.filiere|default:"" }}{% endif %}{% endblock %}
 {% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-today.css' %}">
 <link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">
+{% if section == "clubs" or section == "events" %}<link rel="stylesheet" href="{% static 'css/objects.css' %}?v=7">{% endif %}
 {% if section == "events" and can_create_event %}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
 {% endif %}
@@ -82,6 +83,47 @@
       {% include "partials/components/empty_state.html" with icon="quiz" title="Rien à rendre pour l’instant" text="Aucun quiz ni série d’exercices n’a d’échéance à venir dans vos modules." %}
       {% endif %}
     </section>
+
+    {# ─── Recommandé pour vous : règles explicables sur l'activité réelle ─── #}
+    <section class="td-block td-reco" aria-labelledby="td-reco-title">
+      <header class="td-block-head">
+        <h3 id="td-reco-title">Recommandé pour vous</h3>
+        {% if recommendations %}<span class="td-count">{{ recommendations|length }}</span>{% endif %}
+        <span class="td-reco-level">{% icon "sparkle" %} {{ profile.academic_level|default:"—" }} · selon votre avancement</span>
+      </header>
+      {% if learner.assessed %}
+      <div class="td-reco-profile">
+        {% if learner.strong %}<span class="td-reco-chip is-strong">{% icon "star" %} Point fort : {% for c, s in learner.strong %}{{ c.code }} ({{ s }} %){% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+        {% if learner.weak %}<span class="td-reco-chip is-weak">{% icon "result" %} À renforcer : {% for c, s in learner.weak %}{{ c.code }} ({{ s }} %){% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+      </div>
+      {% endif %}
+      {% if recommendations %}
+      <ol class="td-reco-list">
+        {% for r in recommendations %}
+        <li class="td-reco-item tone-{{ r.tone }}" style="--i:{{ forloop.counter0 }}">
+          <span class="td-reco-ico" aria-hidden="true">{% icon r.icon %}</span>
+          <div class="td-reco-body">
+            <strong>{{ r.title }}</strong>
+            <span class="td-reco-why">{{ r.reason }}</span>
+            <span class="td-reco-course">{{ r.course.code }} · {{ r.course.title }}</span>
+          </div>
+          <div class="td-reco-actions">
+            <a class="us-btn us-btn-primary us-btn-sm" href="{{ r.url }}">{{ r.cta }}</a>
+            {% if r.kind == "retry" %}
+            <form method="post" action="{{ r.practice_url }}" data-fx="off">{% csrf_token %}{% if r.practice_chapter %}<input type="hidden" name="chapter" value="{{ r.practice_chapter }}">{% endif %}
+              <button class="us-btn us-btn-ghost us-btn-sm" type="submit">{% icon "sparkle" %} S’entraîner (IA)</button>
+            </form>
+            {% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      {% include "partials/components/empty_state.html" with icon="sparkle" title="Pas encore de recommandation" text="Ouvrez des documents et passez des quiz : les conseils s’adapteront à votre avancement." %}
+      {% endif %}
+    </section>
+
+    {% include "partials/collab/team_block.html" with team=team space="student" %}
 
     {# ─── Vos livres ─── #}
     <section class="td-block" aria-labelledby="td-books-title">

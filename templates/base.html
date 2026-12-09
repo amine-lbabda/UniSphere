@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="{% static 'css/components.css' %}">
   <link rel="stylesheet" href="{% static 'css/u3d.css' %}?v=1">
   <link rel="stylesheet" href="{% static 'css/ambient.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'css/forms-fx.css' %}?v=3">
   {% block extra_css %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -92,6 +93,7 @@
 
   <script src="{% static 'js/main.js' %}"></script>
   <script src="{% static 'js/ambient.js' %}?v=1" defer></script>
+  <script src="{% static 'js/forms-fx.js' %}?v=2" data-icons="{% static 'img/icons.svg' %}" data-space="{{ us_space|default:'' }}" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

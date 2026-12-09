@@ -1,0 +1,84 @@
+{% load unisphere %}
+{% comment %}Projets d’équipe — bloc partagé des tableaux de bord étudiant / enseignant.
+   Contexte : team = collaboration.summary.team_snapshot(...), space = "student"|"teacher".{% endcomment %}
+<section class="td-block td-team" aria-labelledby="td-team-title">
+  <header class="td-block-head">
+    <h3 id="td-team-title">Projets d’équipe</h3>
+    {% if team.project_count %}<span class="td-count">{{ team.project_count }}</span>{% endif %}
+    {% if space == "student" %}<a class="td-more" href="{% url 'collaboration:project-list' %}">Mes projets {% icon "chevron-right" %}</a>{% else %}<a class="td-more" href="{% url 'collaboration:group-discover' %}">Groupes de mes classes {% icon "chevron-right" %}</a>{% endif %}
+  </header>
+
+  {% if team.group_count or team.project_count %}
+  <ul class="td-team-stats" role="list">
+    <li><span class="td-team-stat-ico" aria-hidden="true">{% icon "users" %}</span><b>{{ team.group_count }}</b><small>{% if space == "student" %}mes groupes{% else %}groupes suivis{% endif %}</small></li>
+    <li><span class="td-team-stat-ico" aria-hidden="true">{% icon "milestone" %}</span><b>{{ team.active_count }}</b><small>projets en cours{% if team.avg_progress is not None %} · {{ team.avg_progress }} %{% endif %}</small></li>
+    <li{% if team.overdue_count %} class="is-alert"{% endif %}><span class="td-team-stat-ico" aria-hidden="true">{% icon "exercise" %}</span><b>{{ team.open_task_count }}</b><small>{% if space == "student" %}mes tâches ouvertes{% else %}tâches ouvertes{% endif %}{% if team.overdue_count %} · {{ team.overdue_count }} en retard{% endif %}</small></li>
+    <li><span class="td-team-stat-ico" aria-hidden="true">{% icon "calendar" %}</span><b>{{ team.meeting_count_week }}</b><small>réunions sous 7 jours</small></li>
+  </ul>
+
+  {% if team.invitations %}
+  <a class="td-team-invite" href="{% url 'collaboration:invitation-list' %}">{% icon "bell" %} {{ team.invitations }} invitation{{ team.invitations|pluralize }} de groupe en attente</a>
+  {% endif %}
+
+  {% if team.projects %}
+  <ol class="td-team-projects" role="list">
+    {% for p in team.projects %}
+    <li style="--i:{{ forloop.counter0 }}">
+      <a class="td-team-card" href="{{ p.url }}">
+        <span class="td-team-card-top">
+          <strong>{{ p.project.title }}</strong>
+          {% if p.level %}<span class="td-team-level">{{ p.level }}</span>{% endif %}
+        </span>
+        <small class="td-team-group">{% icon "users" %} {{ p.project.group.name }} · {{ p.project.get_status_display }}</small>
+        <span class="td-team-bar" role="img" aria-label="Avancement {{ p.progress }} %"><i style="width:{{ p.progress }}%"></i></span>
+        <span class="td-team-card-foot">
+          <span>{{ p.progress }} %</span>
+          {% if p.project.status == "completed" %}<span class="is-done">Terminé</span>
+          {% elif p.days_left < 0 %}<span class="is-late">En retard de {{ p.days_left|stringformat:"d"|slice:"1:" }} j</span>
+          {% elif p.days_left == 0 %}<span class="is-soon">Échéance aujourd’hui</span>
+          {% else %}<span{% if p.days_left <= 7 %} class="is-soon"{% endif %}>J-{{ p.days_left }}</span>{% endif %}
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+
+  <div class="td-team-split">
+    <div>
+      <h4>{% if space == "student" %}Mes prochaines tâches{% else %}Tâches à échéance proche{% endif %}</h4>
+      {% if team.my_tasks %}
+      <ul class="td-team-tasks" role="list">
+        {% for t in team.my_tasks %}
+        <li{% if t.deadline < team.today %} class="is-late"{% endif %}>
+          {% if space == "student" %}<a href="{% url 'collaboration:task-detail' t.pk %}">{% else %}<a href="{% url 'collaboration:group-detail' t.project.group_id %}">{% endif %}<strong>{{ t.title }}</strong><small>{{ t.project.title }} · {{ t.get_status_display }} · {{ t.deadline|date:"d M" }}</small></a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="td-calm">{% icon "result" %} Aucune tâche ouverte.</p>
+      {% endif %}
+    </div>
+    <div>
+      <h4>Prochaine réunion</h4>
+      {% if team.next_meeting %}
+      {% with m=team.next_meeting %}
+      <div class="td-team-meeting">
+        <span class="td-agenda-day"><b>{{ m.date|date:"d" }}</b><small>{{ m.date|date:"M" }}</small></span>
+        <span><strong>{{ m.title }}</strong><small>{{ m.start_time|time:"H:i" }} · {{ m.project.title }}</small></span>
+      </div>
+      {% endwith %}
+      {% else %}
+      <p class="td-calm">{% icon "calendar" %} Aucune réunion planifiée.</p>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+    {% if space == "student" %}
+      {% include "partials/components/empty_state.html" with icon="users" title="Pas encore d’équipe" text="Rejoignez ou créez un groupe de votre niveau pour démarrer un projet d’équipe." %}
+      <p class="td-team-cta"><a class="us-btn us-btn-primary" href="{% url 'collaboration:group-discover' %}">{% icon "search" %} Découvrir les groupes</a></p>
+    {% else %}
+      {% include "partials/components/empty_state.html" with icon="users" title="Aucun projet d’équipe" text="Aucun groupe n’a encore été créé dans les classes qui vous sont affectées." %}
+    {% endif %}
+  {% endif %}
+</section>

@@ -16,7 +16,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -40,6 +40,7 @@ from .models import (
 )
 from .programs import PROGRAM_CHOICES, PROGRAM_LABELS
 from .roles import admin_required, user_is_admin
+from .llm import llm_configured
 
 A = AuditLog.Action
 
@@ -479,6 +480,7 @@ def security_center(request):
         "chart_failed": {"labels": [h.strftime("%Hh") for h in series], "data": [hours.get(h, 0) for h in series]},
         "recent_failed": failed.select_related("user")[:15],
         "globe": _globe_data(now, locks),
+        "ai_enabled": llm_configured(),
     })
 
 
@@ -591,27 +593,25 @@ def groups(request):
                 audit(request, A.GROUP, f"Création du groupe {g}")
                 return redirect("courses:admin_group_detail", pk=g.pk)
         elif action == "split":
-            # Répartition automatique : les étudiants du parcours sans groupe cette année.
+            # Classes <parcours>1..<n> de l'année ; les nouveaux inscrits y seront
+            # ensuite affectés automatiquement (voir courses/classes.py).
+            from .classes import DEFAULT_CLASS_COUNT, distribute
+
             try:
-                count = max(1, min(12, int(request.POST.get("count") or 2)))
+                count = max(1, min(12, int(request.POST.get("count") or DEFAULT_CLASS_COUNT)))
             except ValueError:
-                count = 2
-            taken = StudentGroup.objects.filter(academic_year=year_post).values_list("students", flat=True)
-            pool = list(_students_qs().filter(profile__academic_level=program).exclude(pk__in=[t for t in taken if t])
-                        .order_by("last_name", "first_name", "username"))
-            if not pool:
-                messages.info(request, "Tous les étudiants de ce parcours ont déjà un groupe.")
-                return redirect(reverse("courses:admin_groups") + f"?year={year_post}")
-            created = []
-            existing = StudentGroup.objects.filter(academic_year=year_post, program=program).count()
-            for i in range(count):
-                name = f"{program}-{existing + i + 1}"
-                g, _ = StudentGroup.objects.get_or_create(name=name, academic_year=year_post, defaults={"program": program})
-                created.append(g)
-            for i, s in enumerate(pool):  # répartition équilibrée, ordre alphabétique
-                created[i * count // len(pool)].students.add(s)
-            audit(request, A.GROUP, f"Répartition automatique de {len(pool)} étudiant(s) de {program} en {count} groupe(s)")
-            messages.success(request, f"✨ {len(pool)} étudiant(s) répartis en {count} groupe(s).")
+                count = DEFAULT_CLASS_COUNT
+            reset = request.POST.get("reset") == "1"
+            placed, classes = distribute(program, count, year=year_post, reset=reset)
+            names = f"{classes[0].name} → {classes[-1].name}" if len(classes) > 1 else classes[0].name
+            audit(request, A.GROUP, f"Répartition automatique de {placed} étudiant(s) de {program} en {count} classe(s) ({names})"
+                  + (" — répartition refaite" if reset else ""))
+            if placed:
+                messages.success(request, f"✨ {placed} étudiant(s) de {program} répartis équitablement dans les classes {names}. "
+                                          "Les prochains inscrits seront affectés automatiquement.")
+            else:
+                messages.info(request, f"Classes {names} prêtes. Aucun étudiant de {program} à placer : "
+                                       "les prochains inscrits seront affectés automatiquement.")
         return redirect(reverse("courses:admin_groups") + f"?year={year_post}")
 
     qs = StudentGroup.objects.filter(academic_year=year).annotate(
@@ -848,3 +848,13 @@ def privacy(request):
         "inactive_count": inactive.count(),
         "anonymized": get_user_model().objects.filter(username__startswith="anonyme-").count(),
     })
+
+
+@login_required
+@admin_required
+@require_POST
+def security_ai(request):
+    """Analyse IA des indicateurs de sécurité (compteurs anonymes uniquement)."""
+    from . import admin_ai
+
+    return JsonResponse(admin_ai.security_summary(admin_ai.security_facts()))

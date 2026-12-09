@@ -1,0 +1,15 @@
+{# Feuille de réponses (quiz) — cases noircies et note à l'encre une fois le quiz passé (data-* sur le parent) #}
+<svg class="ob-sheet-svg" viewBox="0 0 140 170" aria-hidden="true" focusable="false">
+  <path class="ob-sheet-paper" d="M14 6 H104 L126 28 V162 H14 Z" />
+  <path class="ob-sheet-fold" d="M104 6 V28 H126 Z" />
+  <text class="ob-sheet-code" x="24" y="24">{{ code }}</text>
+  <path class="ob-sheet-name" d="M24 36 H86" />
+  <g class="ob-sheet-grid">
+    {% for row in "1234" %}<g transform="translate(0 {% cycle '0' '24' '48' '72' %})">
+      <text x="24" y="68">{{ forloop.counter }}</text>
+      <circle cx="44" cy="64" r="6" class="{% cycle 'f' '' '' '' %}" /><circle cx="62" cy="64" r="6" class="{% cycle '' '' 'f' '' %}" /><circle cx="80" cy="64" r="6" class="{% cycle '' 'f' '' '' %}" /><circle cx="98" cy="64" r="6" class="{% cycle '' '' '' 'f' %}" />
+    </g>{% endfor %}
+  </g>
+  <g class="ob-sheet-grade"><ellipse cx="104" cy="44" rx="24" ry="15" /><text x="104" y="49" text-anchor="middle">{{ score }}</text></g>
+  <g class="ob-sheet-pencil"><path class="wood" d="M30 150 L112 112 L118 124 L36 162 Z" /><path class="tip" d="M30 150 L36 162 L22 160 Z" /><path class="eraser" d="M112 112 L120 108 L126 120 L118 124 Z" /></g>
+</svg>

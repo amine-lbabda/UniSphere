@@ -16,7 +16,7 @@
     let any = 0;
     modules.forEach((m) => {
       let shown = 0;
-      m.querySelectorAll(":scope > .rr-lines > .rr-line").forEach((line) => {
+      m.querySelectorAll(":scope > .rr-lines > .rr-line, :scope > .rr-shelf > [data-group]").forEach((line) => {
         const ok = !value || line.dataset.group === value;
         line.hidden = !ok;
         if (ok) shown += 1;

@@ -1,66 +1,85 @@
-<section class="section feature-page student-activity-page">
+{% load unisphere %}
+{% now "Y-m-d" as today %}
+<section class="section feature-page student-activity-page ob-page">
   <div class="container">
-  <header class="feature-heading">
+  <header class="ob-head">
     <div>
-      <h1>Événements</h1>
-      <p>Consultez les activités du campus et inscrivez-vous.</p>
+      <h2>Le tableau des billets</h2>
+      <p>Chaque billet épinglé est un événement du campus : la date est sur le talon, le tampon indique votre inscription.</p>
     </div>
-    <a class="desk-btn desk-btn-ghost" href="{% url 'courses:student_dashboard' %}">Retour au tableau de bord</a>
+    {% if can_create_event and event_form %}
+    <div class="ob-head-actions">
+      <a class="us-btn us-btn-primary" href="#event-form">{% icon "calendar" %} {% if edit_event %}Modifier l’événement{% else %}Créer un événement{% endif %}</a>
+    </div>
+    {% endif %}
   </header>
 
-  <div class="student-activity-grid">
-    <div class="feature-grid">
+  <div class="ob-activity">
+    {% if events %}
+    <div class="ob-legend" aria-hidden="true">
+      <span><i style="background:#8b5cf6"></i> En ligne</span>
+      <span><i style="background:#14b8a6"></i> Sur place</span>
+      <span><i style="background:#22c55e"></i> Tampon — vous y participez</span>
+      <span><i style="background:#cbd5e1"></i> Terminé</span>
+    </div>
+    <ul class="ob-wall ob-tickets" role="list">
       {% for event in events %}
-      <article class="feature-card feature-card-body feature-item">
-        <div class="feature-item-main">
-          <h2>{{ event.title }}</h2>
-          <p>{{ event.description|linebreaksbr }}</p>
-          <div class="feature-meta">
-            <span class="feature-badge">{% if event.club %}{{ event.club.name }}{% else %}Club non attribué{% endif %}</span>
-            <span class="feature-badge">{{ event.get_type_evenement_display }}</span>
-            <span class="feature-badge">{{ event.start_date|date:"d/m/Y" }}{% if event.end_date != event.start_date %} – {{ event.end_date|date:"d/m/Y" }}{% endif %}</span>
-            <span class="feature-badge">{{ event.participants.count }} participant{{ event.participants.count|pluralize }}</span>
-            {% if event.paid_event %}<span class="feature-badge is-warning">Payant · {{ event.price_participation }}</span>{% else %}<span class="feature-badge is-success">Gratuit</span>{% endif %}
-          </div>
+      {% with end=event.end_date|date:"Y-m-d" %}
+      <li class="ob-item ob-ticket" data-kind="{{ event.type_evenement }}"{% if end < today %} data-past="1"{% endif %}{% if event.can_manage or event.user_enrolled or event.user_is_organizer_board_member %} data-stamped="1"{% endif %} style="--i:{{ forloop.counter0 }};--tilt:{% cycle '-2deg' '1.5deg' '-1deg' '2deg' '0deg' %}">
+        <div class="ob-object" role="img" aria-label="Billet : {{ event.title }}, le {{ event.start_date|date:'j F Y' }}{% if event.user_enrolled %}, vous êtes inscrit{% endif %}">
+          {% if event.can_manage %}{% firstof "ORGANISÉ" as stamp %}{% elif event.user_enrolled %}{% firstof "INSCRIT" as stamp %}{% elif event.user_is_organizer_board_member %}{% firstof "BUREAU" as stamp %}{% elif end < today %}{% firstof "TERMINÉ" as stamp %}{% else %}{% firstof "" as stamp %}{% endif %}
+          {% with uid=event.pk day=event.start_date|date:"d" month=event.start_date|date:"M"|upper %}
+          {% if event.type_evenement == "online" %}{% include "partials/objects/ticket_svg.html" with online=True kicker="BILLET · EN LIGNE" %}{% else %}{% include "partials/objects/ticket_svg.html" with online=False kicker="BILLET · SUR PLACE" %}{% endif %}
+          {% endwith %}
         </div>
-        <div class="feature-actions">
+        <div class="ob-label">
+          <strong>{{ event.title }}</strong>
+          <small>{% if event.club %}{{ event.club.name }}{% else %}Club non attribué{% endif %} · {{ event.start_date|date:"d/m/Y" }}{% if event.end_date != event.start_date %} – {{ event.end_date|date:"d/m/Y" }}{% endif %}</small>
+          <span class="ob-pills">
+            <span class="ob-pill is-info">{% if event.type_evenement == "online" %}En ligne{% else %}Sur place{% endif %}</span>
+            <span class="ob-pill">{{ event.participants.count }} participant{{ event.participants.count|pluralize }}</span>
+            {% if event.paid_event %}<span class="ob-pill is-wait">Payant · {{ event.price_participation }}</span>{% else %}<span class="ob-pill is-ok">Gratuit</span>{% endif %}
+          </span>
+          {% if event.description %}<p>{{ event.description }}</p>{% endif %}
+          <span class="ob-actions">
           {% if event.can_manage %}
-          <a class="btn btn-secondary btn-sm" href="{% url 'courses:student_dashboard' %}?section=events&edit_event={{ event.pk }}">Modifier</a>
-          <form method="post" action="{% url 'courses:student_dashboard' %}?section=events" onsubmit="return confirm('Supprimer cet événement ?');">
-            {% csrf_token %}
-            <input type="hidden" name="section" value="events">
-            <input type="hidden" name="dashboard_action" value="delete_event">
-            <input type="hidden" name="event_id" value="{{ event.pk }}">
-            <button class="btn btn-secondary btn-sm" type="submit">Supprimer</button>
-          </form>
-          <a class="btn btn-ghost btn-sm" href="{% url 'events:discussion' event.pk %}">Discussion</a>
+            <a class="btn btn-secondary btn-sm" href="{% url 'courses:student_dashboard' %}?section=events&edit_event={{ event.pk }}#event-form">Modifier</a>
+            <form method="post" action="{% url 'courses:student_dashboard' %}?section=events" onsubmit="return confirm('Supprimer cet événement ?');">
+              {% csrf_token %}
+              <input type="hidden" name="section" value="events">
+              <input type="hidden" name="dashboard_action" value="delete_event">
+              <input type="hidden" name="event_id" value="{{ event.pk }}">
+              <button class="btn btn-danger btn-sm" type="submit">Supprimer</button>
+            </form>
+            <a class="btn btn-ghost btn-sm" href="{% url 'events:discussion' event.pk %}">Discussion</a>
           {% elif event.user_enrolled %}
-          <a class="btn btn-ghost btn-sm" href="{% url 'events:discussion' event.pk %}">Discussion</a>
+            <a class="btn btn-ghost btn-sm" href="{% url 'events:discussion' event.pk %}">Discussion</a>
           {% elif event.user_is_organizer_board_member %}
-          <span class="feature-badge">Membre du bureau organisateur</span>
+            <span class="ob-pill">Membre du bureau organisateur</span>
           {% elif event.paid_event %}
-          <span class="feature-badge is-warning">Inscription payante indisponible</span>
+            <span class="ob-pill is-wait">Inscription payante indisponible</span>
           {% else %}
-          <form method="post" action="{% url 'events:enroll' event.pk %}">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{% url 'courses:student_dashboard' %}?section=events">
-            <button class="btn btn-primary btn-sm" type="submit">S’inscrire</button>
-          </form>
+            <form method="post" action="{% url 'events:enroll' event.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'courses:student_dashboard' %}?section=events">
+              <button class="btn btn-primary btn-sm" type="submit">S’inscrire</button>
+            </form>
           {% endif %}
           {% if event.can_join_meeting and event.type_evenement == "online" and event.room_name %}
-          <a class="btn btn-primary btn-sm" href="{% url 'events:meeting' event.pk %}">Rejoindre la réunion</a>
+            <a class="btn btn-primary btn-sm" href="{% url 'events:meeting' event.pk %}">Rejoindre la réunion</a>
           {% endif %}
+          </span>
         </div>
-      </article>
-      {% empty %}
-      <div class="feature-card feature-empty">
-        <p>Aucun événement n’est disponible pour le moment.</p>
-      </div>
+      </li>
+      {% endwith %}
       {% endfor %}
-    </div>
+    </ul>
+    {% else %}
+    {% include "partials/components/empty_state.html" with icon="calendar" title="Aucun événement pour le moment" text="Le tableau est encore vide : les billets apparaîtront ici dès qu’un club publiera un événement." %}
+    {% endif %}
 
     {% if can_create_event and event_form %}
-    <form method="post" class="feature-card feature-card-body feature-form student-inline-form" action="{% url 'courses:student_dashboard' %}?section=events" novalidate>
+    <form method="post" id="event-form" class="feature-card feature-card-body feature-form student-inline-form ob-form" action="{% url 'courses:student_dashboard' %}?section=events" novalidate>
       <header class="feature-heading">
         <div>
           <h2>{% if edit_event %}Modifier l’événement{% else %}Créer un événement{% endif %}</h2>
@@ -127,7 +146,7 @@
       </div>
     </form>
     {% else %}
-    <aside class="feature-card feature-card-body">
+    <aside class="feature-card feature-card-body ob-form">
       <h2>Créer un événement</h2>
       <p>La création et la gestion des événements sont réservées aux responsables de club.</p>
     </aside>

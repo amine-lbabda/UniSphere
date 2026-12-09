@@ -1,37 +1,56 @@
 {% extends "layouts/student.html" %}
-{% load unisphere %}
+{% load static unisphere %}
 {% block title %}Mes quiz — UniSphere{% endblock %}
 {% block page_title %}Quiz{% endblock %}
-{% block page_sub %}Évaluations de vos modules{% endblock %}
+{% block page_sub %}{% if cards %}{{ cards|length }} évaluation{{ cards|length|pluralize }} · une copie corrigée par quiz passé{% else %}Évaluations de vos modules{% endif %}{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/objects.css' %}?v=7">{% endblock %}
 
 {% block content %}
-<div class="academic-page">
-  <div class="academic-page-head reveal-up">
+<section class="ob-page">
+  <header class="ob-head">
     <div>
-      <h2>Mes évaluations</h2>
-      <p>Quiz publiés sur vos modules affectés.</p>
+      <h2>La pile des copies</h2>
+      <p>Chaque feuille est un quiz publié sur vos modules : blanche avec un crayon tant qu’il n’est pas passé, corrigée à l’encre ensuite.</p>
     </div>
-    <a href="{% url 'courses:student_dashboard' %}" class="desk-btn desk-btn-ghost">{% icon "chevron-left" %}Mon bureau</a>
-  </div>
+    <div class="ob-head-actions">
+      <a href="{% url 'courses:student_dashboard' %}" class="us-btn us-btn-ghost">{% icon "chevron-left" %} Mon bureau</a>
+    </div>
+  </header>
 
-  <div class="desk-quiz-list">
-    {% for item in cards %}
-    <div class="desk-quiz-card reveal-up">
-      <div>
-        <strong>{{ item.quiz.title }}</strong>
-        <p>
-          {{ item.quiz.course.code }} · {{ item.quiz.duration_minutes }} min · seuil {{ item.quiz.passing_score }}%
-          {% if item.attempt %} · dernier score <strong>{{ item.attempt.score }}%</strong>{% endif %}
-          {% if item.quiz.due_date %} · échéance {{ item.quiz.due_date|date:"d/m H:i" }}{% endif %}
-        </p>
-      </div>
-      <a href="{% url 'courses:front_quiz_take' item.quiz.pk %}" class="desk-btn desk-btn-primary">
-        {% if item.attempt %}Repasser{% else %}Lancer{% endif %}
-      </a>
-    </div>
-    {% empty %}
-    {% include "partials/components/empty_state.html" with icon="quiz" title="Aucun quiz disponible" text="Les quiz publiés par vos enseignants apparaîtront ici." %}
-    {% endfor %}
+  {% if cards %}
+  <div class="ob-legend" aria-hidden="true">
+    <span><i style="background:#fff;border:1px solid #cbd5e1"></i> À passer — feuille blanche</span>
+    <span><i style="background:#16a34a"></i> Réussi — note verte</span>
+    <span><i style="background:#dc2626"></i> Sous le seuil — note rouge</span>
+    <span><i style="background:#f97316"></i> Échéance dépassée</span>
   </div>
-</div>
+  <ul class="ob-wall ob-sheets" role="list">
+    {% for item in cards %}
+    {% with q=item.quiz a=item.attempt %}
+    <li class="ob-item ob-sheet" data-state="{% if a %}{% if a.passed %}passed{% else %}failed{% endif %}{% else %}todo{% endif %}"{% if item.late %} data-late="1"{% endif %} style="--i:{{ forloop.counter0 }};--tilt:{% cycle '-2deg' '1.5deg' '-1deg' '2.5deg' '0deg' %}">
+      <a class="ob-object" href="{% url 'courses:front_quiz_take' q.pk %}" aria-label="{{ q.title }} — {{ q.course.code }}{% if a %}, dernier score {{ a.score|floatformat:0 }} %{% else %}, pas encore passé{% endif %}. {% if a %}Repasser{% else %}Lancer{% endif %}">
+        {% with code=q.course.code score=a.score|floatformat:0|stringformat:"s"|add:"%" %}{% include "partials/objects/quizsheet_svg.html" %}{% endwith %}
+        {% if item.late %}<span class="ob-sheet-tag">En retard</span>{% endif %}
+      </a>
+      <div class="ob-label">
+        <strong>{{ q.title }}</strong>
+        <span class="ob-pills">
+          <span class="ob-pill is-info">{{ q.course.code }}</span>
+          <span class="ob-pill">{{ q.duration_minutes }} min</span>
+          <span class="ob-pill">Seuil {{ q.passing_score }} %</span>
+        </span>
+        {% if a %}<small>Dernier score <b>{{ a.score|floatformat:0 }} %</b> · {{ a.completed_at|date:"d/m/Y" }}</small>{% endif %}
+        {% if q.due_date %}<small>Échéance <b>{{ q.due_date|date:"d/m H:i" }}</b></small>{% endif %}
+        <span class="ob-actions">
+          <a href="{% url 'courses:front_quiz_take' q.pk %}" class="us-btn {% if a %}us-btn-ghost{% else %}us-btn-primary{% endif %}">{% if a %}Repasser{% else %}Lancer{% endif %}</a>
+        </span>
+      </div>
+    </li>
+    {% endwith %}
+    {% endfor %}
+  </ul>
+  {% else %}
+  {% include "partials/components/empty_state.html" with icon="quiz" title="Aucun quiz disponible" text="Les quiz publiés par vos enseignants apparaîtront ici." %}
+  {% endif %}
+</section>
 {% endblock %}

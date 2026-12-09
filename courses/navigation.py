@@ -51,7 +51,7 @@ GROUPS = {
 def _collab_section():
     """Espace Collaboration (app collaboration, routes « collaboration:… »)."""
     return ("Projets & tâches", [
-        _item("Vue d'ensemble", "collaboration:dashboard", "dashboard", ["collaboration:dashboard", "collaboration:home",
+        _item("Activité", "collaboration:activity-feed", "history", [
               "collaboration:activity-feed", "collaboration:notification-", "collaboration:message-",
               "collaboration:conversation-", "collaboration:team-performance"]),
         _item("Groupes", "collaboration:group-list", "users", ["collaboration:group-", "collaboration:invitation-"]),
@@ -79,6 +79,7 @@ NAV = {
             _item("Progression", "student_charts", "chart", ["student_charts"]),
             _item("Résultats", "student_results", "result", ["student_results"]),
             _item("Mes enseignants", "student_teachers", "users", ["student_teachers"]),
+            _item("Mes collègues", "student_classmates", "user", ["student_classmates"]),
             _item("Certificats", "student_certificates", "certificate",
                   ["student_certificates", "student_certificate_detail"]),
         ], "cours"),
@@ -127,6 +128,7 @@ NAV = {
         ("Mes étudiants", [
             _item("Étudiants", "back_students", "user", ["back_students", "back_student_detail", "back_student_status"]),
             _item("Accompagnement", "back_support", "info", ["back_support"]),
+            _item("Recommandations", "back_recommendations", "sparkle", ["back_recommendations"]),
             _item("Présence", "back_attendance", "deadline", ["back_attendance", "back_attendance_"]),
             _item("Annonces", "back_announcements", "announcement", ["back_announcements"]),
             _item("Statistiques", "back_stats", "chart", ["back_stats"]),
@@ -144,6 +146,7 @@ NAV = {
             _item("Classes", "admin_classes", "folder", ["admin_classes", "admin_class_"]),
             _item("Vestiaire des enseignants", "admin_teacher_lockers", "user", ["admin_teacher_lockers"]),
             _item("Modules", "admin_courses", "books", ["admin_courses", "admin_course_"]),
+            _item("Recommandations", "admin_recommendations", "sparkle", ["admin_recommendations"]),
         ], "cours"),
         ("Contenus", [
             _item("Ressources", "admin_resources", "library", ["admin_resources", "admin_resource_"]),

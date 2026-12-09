@@ -1,44 +1,62 @@
-<section class="section feature-page student-activity-page">
+{% load unisphere %}
+<section class="section feature-page student-activity-page ob-page">
   <div class="container">
-  <header class="feature-heading">
+  <header class="ob-head">
     <div>
-      <h1>Clubs</h1>
-      <p>Découvrez les clubs du campus ou proposez-en un nouveau.</p>
+      <h2>La guirlande des clubs</h2>
+      <p>Chaque fanion est un club du campus. Il se hisse aux couleurs quand le club est accepté.</p>
     </div>
-    <a class="desk-btn desk-btn-ghost" href="{% url 'courses:student_dashboard' %}">Retour au tableau de bord</a>
+    <div class="ob-head-actions">
+      <a class="us-btn us-btn-primary" href="#club-form">{% icon "star" %} {% if edit_club %}Modifier le club{% else %}Proposer un club{% endif %}</a>
+    </div>
   </header>
 
-  <div class="student-activity-grid">
-    <div class="feature-grid">
+  <div class="ob-activity">
+    {% if clubs %}
+    <div class="ob-legend" aria-hidden="true">
+      <span><i style="background:#22c55e"></i> Accepté — aux couleurs</span>
+      <span><i style="background:#f59e0b"></i> En attente — en préparation</span>
+      <span><i style="background:#cbd5e1"></i> Refusé — en berne</span>
+    </div>
+    <ul class="ob-wall ob-flags" role="list">
       {% for club in clubs %}
-      <article class="feature-card feature-card-body feature-item">
-        <div class="feature-item-main">
-          <h2>{{ club.name }}</h2>
-          <p>{{ club.description|linebreaksbr }}</p>
-          <div class="feature-meta">
-            {% if club.status == "rejected" %}
-            <span class="feature-badge is-danger">Refusé</span>
-            {% elif club.accepted %}
-            <span class="feature-badge is-success">Accepté</span>
-            {% else %}
-            <span class="feature-badge is-warning">En attente</span>
-            {% endif %}
-            {% if club.field_club and club.field_club != " " %}<span class="feature-badge">{{ club.field_club }}</span>{% endif %}
-            {% if club.free_club %}<span class="feature-badge">Adhésion gratuite</span>{% else %}<span class="feature-badge">Cotisation : {{ club.membership_fee }}</span>{% endif %}
-          </div>
-          {% if club.status == "rejected" %}
-          <p class="feature-error" style="margin-top:0.8rem;"><strong>Motif du refus :</strong> {{ club.reasons_not_accepted }}</p>
-          {% if club.appealing_owner %}<p class="feature-help"><strong>Appel envoyé :</strong> {{ club.appealing_owner }}</p>{% endif %}
-          {% endif %}
+      {% if club.status == "rejected" %}{% firstof "rejected" as cstatus %}{% elif club.accepted %}{% firstof "accepted" as cstatus %}{% else %}{% firstof "pending" as cstatus %}{% endif %}
+      <li class="ob-item ob-flag" data-status="{{ cstatus }}" style="--i:{{ forloop.counter0 }};--seed:{{ club.pk }};--drop:{% cycle '6px' '22px' '12px' '28px' '16px' %}">
+        <div class="ob-object" role="img" aria-label="Fanion du club {{ club.name }} — {% if cstatus == 'accepted' %}accepté{% elif cstatus == 'rejected' %}refusé{% else %}en attente{% endif %}">
+          {% with mono=club.name|monogram %}{% include "partials/objects/pennant_svg.html" %}{% endwith %}
         </div>
-        <div class="feature-actions">
+        <div class="ob-label">
+          <strong>{{ club.name }}</strong>
+          <span class="ob-pills">
+            {% if cstatus == "rejected" %}<span class="ob-pill is-off">Refusé</span>{% elif cstatus == "accepted" %}<span class="ob-pill is-ok">Accepté</span>{% else %}<span class="ob-pill is-wait">En attente</span>{% endif %}
+            {% if club.field_club and club.field_club != " " %}<span class="ob-pill is-info">{{ club.field_club }}</span>{% endif %}
+            {% if club.free_club %}<span class="ob-pill">Adhésion gratuite</span>{% else %}<span class="ob-pill">Cotisation : {{ club.membership_fee }}</span>{% endif %}
+          </span>
+          {% if club.description %}<p>{{ club.description }}</p>{% endif %}
+          {% if cstatus == "rejected" %}
+          <small class="ob-note is-off"><b>Motif du refus :</b> {{ club.reasons_not_accepted }}</small>
+          {% if club.appealing_owner %}<small class="ob-note"><b>Appel envoyé :</b> {{ club.appealing_owner }}</small>{% endif %}
+          {% endif %}
+          <span class="ob-actions">
           {% if club.accepted %}
             {% if user.is_superuser or club.can_manage %}
-          <a class="btn btn-secondary btn-sm" href="{% url 'courses:student_dashboard' %}?section=clubs&edit_club={{ club.pk }}">Modifier</a>
+            <a class="btn btn-secondary btn-sm" href="{% url 'courses:student_dashboard' %}?section=clubs&edit_club={{ club.pk }}#club-form">Modifier</a>
             {% endif %}
           {% endif %}
+          {% if user.is_superuser or club.can_manage %}
+            {% if club.accepted or club.status == "rejected" %}
+            <form method="post" action="{% url 'courses:student_dashboard' %}?section=clubs" onsubmit="return confirm('Supprimer ce club ?');">
+              {% csrf_token %}
+              <input type="hidden" name="section" value="clubs">
+              <input type="hidden" name="dashboard_action" value="delete_club">
+              <input type="hidden" name="club_id" value="{{ club.pk }}">
+              <button class="btn btn-danger btn-sm" type="submit">Supprimer</button>
+            </form>
+            {% endif %}
+          {% endif %}
+          </span>
           {% if club.status == "rejected" and club.can_manage %}
-          <details class="feature-appeal">
+          <details class="feature-appeal ob-appeal"{% if appeal_club_id == club.pk %} open{% endif %}>
             <summary class="btn btn-ghost btn-sm">Faire appel</summary>
             <form method="post" action="{% url 'courses:student_dashboard' %}?section=clubs">
               {% csrf_token %}
@@ -56,25 +74,15 @@
             </form>
           </details>
           {% endif %}
-          {% if user.is_superuser or club.can_manage %}
-            {% if club.accepted or club.status == "rejected" %}
-            <form method="post" action="{% url 'courses:student_dashboard' %}?section=clubs" onsubmit="return confirm('Supprimer ce club ?');">
-              {% csrf_token %}
-              <input type="hidden" name="section" value="clubs">
-              <input type="hidden" name="dashboard_action" value="delete_club">
-              <input type="hidden" name="club_id" value="{{ club.pk }}">
-              <button class="btn btn-secondary btn-sm" type="submit">Supprimer</button>
-            </form>
-            {% endif %}
-          {% endif %}
         </div>
-      </article>
-      {% empty %}
-      <div class="feature-card feature-empty">Aucun club n’est enregistré pour le moment.</div>
+      </li>
       {% endfor %}
-    </div>
+    </ul>
+    {% else %}
+    {% include "partials/components/empty_state.html" with icon="star" title="Aucun club pour le moment" text="La guirlande est encore vide : proposez le premier club du campus avec le formulaire ci-dessous." %}
+    {% endif %}
 
-    <form method="post" class="feature-card feature-card-body feature-form student-inline-form" action="{% url 'courses:student_dashboard' %}?section=clubs" novalidate>
+    <form method="post" id="club-form" class="feature-card feature-card-body feature-form student-inline-form ob-form" action="{% url 'courses:student_dashboard' %}?section=clubs" novalidate>
       <header class="feature-heading">
         <div>
           <h2>{% if edit_club %}Modifier le club{% else %}Proposer un club{% endif %}</h2>

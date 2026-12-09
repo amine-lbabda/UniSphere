@@ -3,7 +3,7 @@
 {% block title %}Progression — Digital Student Desk{% endblock %}
 {% block page_title %}Progression{% endblock %}
 {% block page_sub %}{{ profile.get_academic_level_display }} · documents ouverts, quiz réussis et séries rendues{% endblock %}
-{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/progress.css' %}">{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/progress.css' %}"><link rel="stylesheet" href="{% static 'css/objects.css' %}?v=7">{% endblock %}
 
 {% block content %}
 <section class="pg-summary" aria-label="Synthèse">
@@ -17,50 +17,61 @@
   <div class="pg-tile"><span>Évaluations accomplies</span><strong>{{ assessments.0 }}<small>/{{ assessments.1 }}</small></strong></div>
 </section>
 
-<div class="pg-grid">
-  <section aria-labelledby="pg-modules">
-    <h2 class="dp-section-title" id="pg-modules">Par module</h2>
-    {% if rows %}
-    <ol class="pg-list">
-      {% for r in rows %}
-      <li class="pg-row" data-dept="{{ r.course|dept_slot }}">
-        <a class="pg-row-title" href="{{ r.course.get_absolute_url }}">
-          <span class="pg-spine" aria-hidden="true"></span>
-          <span><small>{{ r.course.code }}</small><strong>{{ r.course.title }}</strong></span>
-        </a>
+<section class="ob-page pg-range" aria-labelledby="pg-modules">
+  <header class="ob-head">
+    <div>
+      <h2 id="pg-modules">La chaîne de vos modules</h2>
+      <p>Chaque montagne est un module : le drapeau grimpe le sentier à mesure que vous ouvrez les documents, réussissez les quiz et rendez les séries.</p>
+    </div>
+  </header>
+  {% if rows %}
+  <div class="ob-legend" aria-hidden="true">
+    <span><i style="background:#facc15"></i> Sommet atteint — module terminé</span>
+    <span><i style="background:#f43f5e"></i> Votre drapeau — sentier parcouru en blanc</span>
+    <span><i style="background:#cbd5e1"></i> Dans la brume — aucun contenu publié</span>
+  </div>
+  <ul class="ob-wall ob-mtns" role="list">
+    {% for r in rows %}
+    {% with p=r.progress.percent %}
+    <li class="ob-item ob-mtn" data-state="{% if not r.progress.measurable %}fog{% elif p >= 100 %}top{% elif p > 0 %}climb{% else %}base{% endif %}" style="--i:{{ forloop.counter0 }};--seed:{{ r.course.pk }}">
+      <a class="ob-object" href="{{ r.course.get_absolute_url }}" aria-label="{{ r.course.code }} — {{ r.course.title }} : {% if r.progress.measurable %}{{ p }} % accompli{% else %}aucun contenu publié{% endif %}. Ouvrir le module">
+        {% include "partials/objects/mountain_svg.html" with p=p x=r.climb.x y=r.climb.y %}
+        {% if r.progress.measurable %}<span class="ob-mtn-pct">{{ p }}<small>%</small></span>{% endif %}
+      </a>
+      <div class="ob-label">
+        <strong>{{ r.course.title }}</strong>
         {% if r.progress.measurable %}
-        <div class="pg-bar" role="img" aria-label="{{ r.progress.percent }} %"><i style="width:{{ r.progress.percent }}%"{% if r.progress.percent >= 100 %} data-done="1"{% endif %}></i></div>
-        <span class="pg-pct">{{ r.progress.percent }} %</span>
-        <ul class="pg-parts">
-          {% if r.progress.resource_count %}<li>{% icon "document" %}{{ r.progress.resources_opened }}/{{ r.progress.resource_count }} doc.</li>{% endif %}
-          {% if r.progress.quiz_count %}<li>{% icon "quiz" %}{{ r.progress.quizzes_passed }}/{{ r.progress.quiz_count }} quiz</li>{% endif %}
-          {% if r.progress.series_count %}<li>{% icon "exercise" %}{{ r.progress.series_done }}/{{ r.progress.series_count }} série{{ r.progress.series_count|pluralize }}</li>{% endif %}
-        </ul>
+        <span class="ob-pills">
+          <span class="ob-pill is-info">{{ r.course.code }}</span>
+          {% if r.progress.resource_count %}<span class="ob-pill">{% icon "document" %} {{ r.progress.resources_opened }}/{{ r.progress.resource_count }}</span>{% endif %}
+          {% if r.progress.quiz_count %}<span class="ob-pill">{% icon "quiz" %} {{ r.progress.quizzes_passed }}/{{ r.progress.quiz_count }}</span>{% endif %}
+          {% if r.progress.series_count %}<span class="ob-pill">{% icon "exercise" %} {{ r.progress.series_done }}/{{ r.progress.series_count }}</span>{% endif %}
+        </span>
+        <small>{% if p >= 100 %}Sommet atteint : module terminé.{% elif p > 0 %}{{ r.progress.items_done }} étape{{ r.progress.items_done|pluralize }} sur {{ r.progress.items_total }} accomplie{{ r.progress.items_done|pluralize }} — continuez l’ascension.{% else %}Au pied de la montagne : rien commencé.{% endif %}</small>
         {% else %}
-        <span class="pg-none">Aucun contenu publié</span>
+        <span class="ob-pills"><span class="ob-pill is-info">{{ r.course.code }}</span><span class="ob-pill">Aucun contenu publié</span></span>
         {% endif %}
-      </li>
-      {% endfor %}
-    </ol>
-    {% else %}
-      {% include "partials/components/empty_state.html" with icon="books" title="Aucun module pour l’instant" text="Votre progression apparaîtra dès que des modules seront publiés pour votre classe." %}
-    {% endif %}
-  </section>
+      </div>
+    </li>
+    {% endwith %}
+    {% endfor %}
+  </ul>
+  {% else %}
+    {% include "partials/components/empty_state.html" with icon="books" title="Aucun module pour l’instant" text="Votre progression apparaîtra dès que des modules seront publiés pour votre classe." %}
+  {% endif %}
+</section>
 
-  <aside class="pg-aside">
-    <section class="mb-panel pg-panel" aria-labelledby="pg-scores">
-      <h3 id="pg-scores">Évolution de vos scores</h3>
-      {% if attempt_count >= 2 %}
-      <div class="pg-chart"><canvas id="chartScores" aria-label="Scores de vos {{ attempt_count }} dernières tentatives de quiz officiels" role="img"></canvas></div>
-      {% elif attempt_count == 1 %}
-      <p class="mb-prose">Une seule tentative pour l’instant : la courbe apparaîtra à la suivante.</p>
-      {% else %}
-      <p class="mb-prose">Vos scores de quiz officiels s’afficheront ici après votre première tentative.</p>
-      {% endif %}
-      <a class="td-more pg-link" href="{% url 'courses:student_results' %}">Toutes mes tentatives {% icon "chevron-right" %}</a>
-    </section>
-  </aside>
-</div>
+<section class="mb-panel pg-panel pg-scores-panel" aria-labelledby="pg-scores">
+  <h3 id="pg-scores">Évolution de vos scores</h3>
+  {% if attempt_count >= 2 %}
+  <div class="pg-chart"><canvas id="chartScores" aria-label="Scores de vos {{ attempt_count }} dernières tentatives de quiz officiels" role="img"></canvas></div>
+  {% elif attempt_count == 1 %}
+  <p class="mb-prose">Une seule tentative pour l’instant : la courbe apparaîtra à la suivante.</p>
+  {% else %}
+  <p class="mb-prose">Vos scores de quiz officiels s’afficheront ici après votre première tentative.</p>
+  {% endif %}
+  <a class="td-more pg-link" href="{% url 'courses:student_results' %}">Toutes mes tentatives {% icon "chevron-right" %}</a>
+</section>
 <script id="raw-scores" type="application/json">{{ chart_scores|safe }}</script>
 {% endblock %}
 

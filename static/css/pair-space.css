@@ -110,3 +110,36 @@
 .ps-pair-card { display: flex; flex-direction: column; gap: .6rem; }
 .ps-pair-card header { display: flex; align-items: center; gap: .6rem; }
 .ps-pair-card header > div { flex: 1; }
+
+/* ═══ Tâches : priorité, retard, répartition ═══ */
+.ps-late-badge { margin-left: .4rem; font-size: .72rem; font-weight: 700; color: #b91c1c; background: #fee2e2; border: 1px solid #fecaca; border-radius: 999px; padding: .1rem .55rem; vertical-align: middle; }
+.ps-task-list li.late { background: #fef2f2; border-left: 3px solid #dc2626; border-radius: 10px; padding-left: .6rem; padding-right: .4rem; margin: .2rem 0; border-bottom-color: transparent; }
+.ps-task-list li.late .ps-task-body > span { color: #991b1b; font-weight: 600; }
+.ps-task-list li.late .ps-check { border-color: #dc2626; }
+.ps-prio { display: inline-block; font-size: .64rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; border-radius: 6px; padding: .05rem .4rem; margin-right: .45rem; vertical-align: 2px; }
+.ps-prio.p1 { background: #fee2e2; color: #b91c1c; }
+.ps-prio.p2 { background: #fef3c7; color: #92400e; }
+.ps-prio.p3 { background: #f1f5f9; color: #64748b; }
+.ps-due.late { color: #dc2626; font-weight: 700; }
+.ps-due.today { color: #c2410c; font-weight: 700; }
+.ps-due.soon { color: #b45309; font-weight: 600; }
+.ps-split { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .7rem; padding-top: .7rem; border-top: 1px dashed rgba(100, 116, 139, .25); }
+
+/* ═══ Minuteur partagé ═══ */
+.ps-sync-badge { font-size: .68rem; font-weight: 700; color: #0e7490; background: #ecfeff; border: 1px solid #a5f3fc; border-radius: 999px; padding: .1rem .5rem; vertical-align: middle; margin-left: .3rem; }
+.ps-timer-ring { height: 6px; border-radius: 999px; background: #e0e7ff; overflow: hidden; margin: 0 auto .8rem; max-width: 260px; }
+.ps-timer-ring span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #4338ca, #0e7490); transition: width .5s linear; }
+.ps-timer-status { display: inline-flex; align-items: center; gap: .5rem; margin-top: .8rem; padding: .45rem .85rem; border-radius: 999px; background: #f1f5f9; color: #334155; font-size: .86rem; font-weight: 600; }
+.ps-state-dot { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; flex: none; }
+.ps-timer-status[data-state="focus"] { background: #eef2ff; color: #3730a3; }
+.ps-timer-status[data-state="focus"] .ps-state-dot { background: #4338ca; animation: ps-pulse 1.4s ease-in-out infinite; }
+.ps-timer-status[data-state="pause"] { background: #ecfdf5; color: #047857; }
+.ps-timer-status[data-state="pause"] .ps-state-dot { background: #10b981; animation: ps-pulse 1.4s ease-in-out infinite; }
+.ps-timer-status[data-state="paused"] { background: #fff7ed; color: #9a3412; }
+.ps-timer-status[data-state="paused"] .ps-state-dot { background: #f97316; }
+.ps-timer-status[data-state="done"] { background: #fef2f2; color: #b91c1c; }
+.ps-timer-status[data-state="done"] .ps-state-dot { background: #dc2626; }
+.ps-timer-by { margin: .35rem 0 0; font-size: .78rem; min-height: 1em; }
+@keyframes ps-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, .45); } 50% { box-shadow: 0 0 0 6px rgba(99, 102, 241, 0); } }
+body[data-motion="reduce"] .ps-state-dot { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .ps-state-dot { animation: none !important; } }

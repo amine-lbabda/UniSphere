@@ -32,13 +32,26 @@ class Command(BaseCommand):
         try:
             body = "Si vous lisez ce message, l'envoi d'emails UniSphere fonctionne ✅"
             if options["lien"]:
-                base = (getattr(settings, "SITE_URL", "") or "http://localhost:8000").rstrip("/")
+                from courses.security import email_base
+
+                base = email_base("http", "localhost:8000")
                 body += "\n\nLien de test (comme l'email de confirmation) : " + base + "/connexion/"
             send_mail("UniSphere — email de test", body, None, [to])
         except Exception as exc:
             name = exc.__class__.__name__
             hint = ""
-            if name in ("SMTPAuthenticationError", "SMTPServerDisconnected"):
+            host = (getattr(settings, "EMAIL_HOST", "") or "").lower()
+            microsoft = "office365" in host or "outlook" in host
+            if name in ("SMTPAuthenticationError", "SMTPServerDisconnected") and microsoft:
+                hint = (
+                    " → Microsoft a refusé l'identification par mot de passe (erreur 5.7.139 / 5.7.3). "
+                    "Sur un compte d'école ou d'entreprise (Microsoft 365), l'envoi SMTP par mot de passe "
+                    "est désactivé par l'administrateur ou par Microsoft : changer de mot de passe n'y fera "
+                    "rien. Utilisez Brevo ou Gmail pour ENVOYER (les étudiants reçoivent quand même l'email "
+                    "dans leur boîte Outlook @esprit.tn), ou demandez à l'administrateur d'activer "
+                    "« SMTP authentifié » pour ce compte."
+                )
+            elif name in ("SMTPAuthenticationError", "SMTPServerDisconnected"):
                 hint = (
                     " → Gmail a refusé l'identification. Vérifiez : 1) EMAIL_HOST_USER = votre "
                     "adresse Gmail complète ; 2) EMAIL_HOST_PASSWORD = un mot de passe "

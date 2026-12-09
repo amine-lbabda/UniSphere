@@ -4,12 +4,15 @@
 {% block page_title %}Espace binôme{% endblock %}
 {% block page_sub %}{{ pair.inviter.get_full_name|default:pair.inviter.username }} &amp; {{ pair.invitee.get_full_name|default:pair.invitee.username }}{% endblock %}
 
-{% block desk_css %}<link rel="stylesheet" href="{% static 'css/pair-space.css' %}?v=1">{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/pair-space.css' %}?v=2">{% endblock %}
 
 {% block content %}
 <div class="academic-page ps-page" id="pair-space"
      data-chat-url="{% url 'courses:pair_chat' pair.pk %}"
      data-notes-url="{% url 'courses:pair_notes' pair.pk %}"
+     data-timer-url="{% url 'courses:pair_timer' pair.pk %}"
+     data-me="{{ request.user.pk }}"
+     data-partner="{{ partner.first_name|default:partner.username }}"
      data-last-id="{{ last_msg_id }}"
      data-active="{{ active|yesno:'1,0' }}">
 
@@ -108,18 +111,25 @@
 
     {# ─── Minuteur de concentration ─── #}
     <section class="ps-card ps-timer" id="timer">
-      <h3>⏱ Minuteur de travail</h3>
-      <div class="ps-clock" id="ps-clock">25:00</div>
+      <h3>⏱ Minuteur partagé <span class="ps-sync-badge" title="Le même minuteur s’affiche chez vous deux">🔗 synchronisé</span></h3>
+      {{ timer|json_script:"ps-timer-data" }}
+      <div class="ps-clock" id="ps-clock">{{ timer.minutes|stringformat:"02d" }}:00</div>
+      <div class="ps-timer-ring" aria-hidden="true"><span id="ps-timer-bar"></span></div>
       <div class="ps-timer-modes">
-        <button type="button" data-min="25" class="on">Focus 25</button>
-        <button type="button" data-min="50">Focus 50</button>
-        <button type="button" data-min="5">Pause 5</button>
+        <button type="button" data-min="25" {% if timer.minutes == 25 %}class="on"{% endif %} {% if not active %}disabled{% endif %}>Focus 25</button>
+        <button type="button" data-min="50" {% if timer.minutes == 50 %}class="on"{% endif %} {% if not active %}disabled{% endif %}>Focus 50</button>
+        <button type="button" data-min="5" {% if timer.minutes == 5 %}class="on"{% endif %} {% if not active %}disabled{% endif %}>Pause 5</button>
       </div>
+      {% if active %}
       <div class="ps-inline">
         <button type="button" class="btn btn-sm btn-primary" id="ps-timer-start">Démarrer</button>
         <button type="button" class="btn btn-sm btn-secondary" id="ps-timer-reset">Réinitialiser</button>
       </div>
-      <p class="us-muted" style="margin:.5rem 0 0;">Lancez-le en même temps pendant votre Meet pour travailler au même rythme.</p>
+      {% endif %}
+      <div class="ps-timer-status" id="ps-timer-status" aria-live="polite">
+        <span class="ps-state-dot"></span><span class="ps-state-text">Minuteur à l’arrêt</span>
+      </div>
+      <p class="us-muted ps-timer-by" id="ps-timer-by"></p>
     </section>
 
     {# ─── Discussion ─── #}
@@ -146,20 +156,21 @@
 
     {# ─── Tâches ─── #}
     <section class="ps-card ps-tasks" id="tasks">
-      <h3>✅ Tâches du binôme <small class="us-muted">{{ tasks_done }}/{{ tasks|length }}</small></h3>
+      <h3>✅ Tâches du binôme <small class="us-muted">{{ tasks_done }}/{{ tasks|length }}</small>
+        {% if tasks_overdue %}<span class="ps-late-badge">⚠ {{ tasks_overdue }} en retard</span>{% endif %}</h3>
       {% if tasks %}<div class="us-bar success"><span style="width:{{ tasks_pct }}%"></span></div>{% endif %}
       <ul class="ps-task-list">
         {% for t in tasks %}
-        <li class="{% if t.done %}done{% endif %}">
+        <li class="{% if t.done %}done{% endif %}{% if t.overdue %} late{% endif %} prio-{{ t.priority }}">
           <form method="post" action="{% url 'courses:pair_task_action' pair.pk t.pk %}">
             {% csrf_token %}
             <button type="submit" name="action" value="toggle" class="ps-check" {% if not active %}disabled{% endif %} aria-label="{% if t.done %}Marquer à faire{% else %}Marquer terminée{% endif %}">{% if t.done %}✔{% endif %}</button>
           </form>
           <div class="ps-task-body">
-            <span>{{ t.title }}</span>
+            <span>{% if not t.done %}<span class="ps-prio p{{ t.priority }}" title="Priorité {{ t.get_priority_display|lower }}">{{ t.get_priority_display }}</span>{% endif %}{{ t.title }}</span>
             <small class="us-muted">
               {% if t.assigned_to %}👤 {{ t.assigned_to.first_name|default:t.assigned_to.username }}{% else %}👥 Les deux{% endif %}
-              {% if t.due_date %} · 📅 {{ t.due_date|date:"d/m" }}{% endif %}
+              {% if t.due_date %} · <span class="ps-due {{ t.due_state }}">📅 {{ t.due_label }}</span>{% endif %}
             </small>
           </div>
           {% if active %}
@@ -174,6 +185,17 @@
         {% endfor %}
       </ul>
       {% if active %}
+      <details class="ua-ai" data-ai-plan="{% url 'courses:pair_ai_plan' pair.pk %}" style="margin:.8rem 0;">
+        <summary class="ua-ai-head" style="cursor:pointer;"><strong>✨ Planifier avec l’IA</strong><span class="ua-ai-mode {% if ai_enabled %}on{% endif %}" title="{% if ai_enabled %}IA connectée{% else %}Aucune clé IA dans .env : réponses automatiques par règles{% endif %}">{% if ai_enabled %}IA connectée{% else %}Mode automatique{% endif %}</span></summary>
+        <p class="us-muted" style="margin:.5rem 0 0;">Donnez votre objectif commun : l’IA le découpe en tâches datées, à cocher puis ajouter.</p>
+        <div class="ua-ai-row">
+          <input name="ai_objective" class="form-control" maxlength="200" placeholder="Ex. : préparer l’examen de bases de données" aria-label="Objectif commun">
+          <input name="ai_deadline" type="date" class="form-control" aria-label="Date limite">
+          <button type="button" class="btn btn-sm btn-primary" data-ai-run>✨ Proposer des tâches</button>
+        </div>
+        <div class="ua-ai-out" data-ai-out hidden aria-live="polite"></div>
+        <p class="ua-ai-privacy">🔒 Seul l’objectif est envoyé à l’IA, sans vos noms.</p>
+      </details>
       <form method="post" action="{% url 'courses:pair_task_add' pair.pk %}" class="ps-form-grid">
         {% csrf_token %}
         <input type="text" name="title" class="form-control" placeholder="Nouvelle tâche (ex. réviser le chapitre 3)" maxlength="200" required>
@@ -181,9 +203,20 @@
           <option value="">👥 Les deux</option>
           {% for u in members %}<option value="{{ u.pk }}">👤 {{ u.first_name|default:u.username }}{% if u == request.user %} (moi){% endif %}</option>{% endfor %}
         </select>
+        <select name="priority" class="form-control" aria-label="Priorité">
+          {% for value, label in priorities %}<option value="{{ value }}" {% if value == 2 %}selected{% endif %}>{% if value == 1 %}🔴{% elif value == 2 %}🟡{% else %}⚪{% endif %} {{ label }}</option>{% endfor %}
+        </select>
         <input type="date" name="due_date" class="form-control" aria-label="Échéance">
         <button type="submit" class="btn btn-sm btn-primary">Ajouter</button>
       </form>
+      {% if tasks_unassigned %}
+      <form method="post" action="{% url 'courses:pair_task_split' pair.pk %}" class="ps-split"
+            data-confirm="Répartir automatiquement les {{ tasks_unassigned }} tâche{{ tasks_unassigned|pluralize }} « Les deux » entre vous deux, selon la charge de chacun ?">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-secondary">⚖️ Répartir automatiquement ({{ tasks_unassigned }})</button>
+        <small class="us-muted">Équilibre la charge : priorité haute = 3, normale = 2, basse = 1.</small>
+      </form>
+      {% endif %}
       {% endif %}
     </section>
 
@@ -278,5 +311,7 @@
 {% endblock %}
 
 {% block desk_js %}
-<script src="{% static 'js/pair-space.js' %}?v=1"></script>
+<link rel="stylesheet" href="{% static 'css/ai-assist.css' %}?v=1">
+<script src="{% static 'js/ai-assist.js' %}?v=1" defer></script>
+<script src="{% static 'js/pair-space.js' %}?v=2"></script>
 {% endblock %}

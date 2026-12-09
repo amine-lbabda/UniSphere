@@ -1050,6 +1050,12 @@ def _student_dashboard_activities(request):
     return context, None
 
 
+def _team_snapshot(user, space):
+    """Projets d’équipe (app collaboration) pour les tableaux de bord globaux."""
+    from collaboration.summary import team_snapshot
+    return team_snapshot(user, space)
+
+
 @login_required
 @student_required
 def student_dashboard(request):
@@ -1099,6 +1105,8 @@ def student_dashboard(request):
 
     unread = Notification.objects.filter(recipient=request.user, is_read=False).count()
     measurable = [c for c in course_cards if c["progress"]["measurable"]]
+    from .recommendations import personal_recommendations
+    recommendations, learner = personal_recommendations(request.user, course_cards)
     return render(
         request,
         "courses/student/dashboard.html",
@@ -1113,6 +1121,9 @@ def student_dashboard(request):
             "avg_progress": _average_progress([c["progress"] for c in course_cards]),
             "measurable_count": len(measurable),
             "finished_count": sum(1 for c in measurable if c["progress"]["percent"] >= 100),
+            "recommendations": recommendations,
+            "learner": learner,
+            "team": _team_snapshot(request.user, "student"),
             "notes": desk.unread_notes(request.user),
             "unread": unread,
             "agenda": desk.agenda(work[:10]),
@@ -1226,8 +1237,36 @@ def student_quizzes(request):
         "-completed_at"
     ):
         latest.setdefault(a.quiz_id, a)
-    cards = [{"quiz": q, "attempt": latest.get(q.id)} for q in quizzes]
+    now = timezone.now()
+    cards = []
+    for q in quizzes:
+        attempt = latest.get(q.id)
+        cards.append({
+            "quiz": q,
+            "attempt": attempt,
+            # échéance dépassée sans aucune tentative : la feuille est restée blanche
+            "late": bool(q.due_date and q.due_date < now and not attempt),
+        })
     return render(request, "courses/student/quizzes.html", {"cards": cards})
+
+
+# Sentier de la montagne (Progression) : du pied du versant au sommet, en lacets.
+CLIMB_TRAIL = [(30, 128), (122, 106), (62, 84), (130, 62), (82, 42), (100, 20)]
+
+
+def _climb_point(percent):
+    """Position du grimpeur sur le sentier pour un avancement réel de 0 à 100 %."""
+    import math
+
+    pts = CLIMB_TRAIL
+    seg = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
+    target = sum(seg) * max(0, min(100, percent or 0)) / 100
+    for (a, b), length in zip(zip(pts, pts[1:]), seg):
+        if target <= length:
+            t = target / length if length else 0
+            return {"x": round(a[0] + (b[0] - a[0]) * t, 1), "y": round(a[1] + (b[1] - a[1]) * t, 1)}
+        target -= length
+    return {"x": pts[-1][0], "y": pts[-1][1]}
 
 
 @login_required
@@ -1251,7 +1290,7 @@ def student_charts(request):
     rows = []
     for course in my_courses:
         prog = _module_progress(request.user, course, list(course.quizzes.all()))
-        rows.append({"course": course, "progress": prog})
+        rows.append({"course": course, "progress": prog, "climb": _climb_point(prog["percent"])})
     rows.sort(key=lambda r: (not r["progress"]["measurable"], -r["progress"]["percent"], r["course"].code))
 
     def total(key):
@@ -1303,6 +1342,15 @@ def student_teachers(request):
     return render(request, "courses/student/teachers.html", build(request.user))
 
 
+@login_required
+@student_required
+def student_classmates(request):
+    """Mes collègues : la salle 3D des étudiants de ma classe, pour échanger cours et ressources."""
+    from .classmates import classmates_room
+
+    return render(request, "courses/student/classmates.html", {"room": classmates_room(request.user)})
+
+
 # ─── Back Office (enseignants uniquement) ───────────────────
 
 
@@ -1331,6 +1379,7 @@ def back_dashboard(request):
             "week_deadlines": sum(1 for d in deadlines if (d["due"] - timezone.now()).days < 7),
             "activity": studio.recent_activity(request.user),
             "class_cards": studio.class_cards(request.user),
+            "team": _team_snapshot(request.user, "teacher"),
             "published_count": sum(1 for c in mine if c.is_student_accessible),
             "course_total": mine.count(),
         },

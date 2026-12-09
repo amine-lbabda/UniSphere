@@ -32,7 +32,15 @@ from .models import (
     StudyPair,
     UserProfile,
 )
+from .pair_logic import (
+    annotate_tasks,
+    auto_split,
+    maybe_send_reminders_for,
+    timer_apply,
+    timer_state,
+)
 from .roles import student_required
+from .llm import llm_configured
 
 MEET_RE = re.compile(r"^https://meet\.google\.com/[a-z0-9-]{3,}(\?.*)?$", re.I)
 
@@ -143,6 +151,11 @@ def pair_invite(request, user_pk):
             messages.info(request, f"Un espace binôme existe déjà avec {_name(peer)}.")
         return _back(existing)
 
+    my_level = getattr(getattr(request.user, "profile", None), "academic_level", "")
+    if peer.profile.academic_level != my_level:
+        messages.error(request, "Les binômes se forment entre étudiants de la même classe.")
+        return redirect("courses:student_matching")
+
     peer_prefs = _prefs(peer)
     if peer_prefs and peer_prefs.absence_active:
         messages.info(
@@ -248,8 +261,12 @@ def pair_space(request, pk):
         s.gcal = _gcal_url(s, pair)
         s.past = s.starts_at + timedelta(minutes=s.duration_minutes) < now
         s.live = s.starts_at <= now and not s.past
-    tasks = list(pair.tasks.select_related("assigned_to"))
+    if pair.is_active:
+        maybe_send_reminders_for(me)
+    tasks = annotate_tasks(list(pair.tasks.select_related("assigned_to")))
     done = sum(t.done for t in tasks)
+    overdue = sum(t.overdue for t in tasks)
+    unassigned_open = sum(1 for t in tasks if not t.done and not t.assigned_to_id)
     common = Course.objects.filter(enrollments__student=me).filter(
         enrollments__student=partner
     ).distinct()[:12]
@@ -272,6 +289,11 @@ def pair_space(request, pk):
             "tasks": tasks,
             "tasks_done": done,
             "tasks_pct": round(100 * done / len(tasks)) if tasks else 0,
+            "tasks_overdue": overdue,
+            "ai_enabled": llm_configured(),
+            "tasks_unassigned": unassigned_open,
+            "priorities": PairTask.Priority.choices,
+            "timer": timer_state(pair),
             "upcoming": [s for s in sessions if not s.past],
             "past_sessions": [s for s in sessions if s.past][-5:],
             "links": pair.links.select_related("added_by"),
@@ -340,6 +362,7 @@ def pair_chat(request, pk):
             "ok": True,
             "messages": [_msg_json(m, request.user) for m in msgs],
             "partner_online": _in_space(pair, pair.partner_of(request.user)),
+            "timer": timer_state(pair),
         }
     )
 
@@ -365,9 +388,16 @@ def pair_task_add(request, pk):
         who = 0
     if who in (pair.inviter_id, pair.invitee_id):
         assigned = pair.inviter if who == pair.inviter_id else pair.invitee
+    try:
+        priority = int(request.POST.get("priority") or PairTask.Priority.NORMAL)
+    except ValueError:
+        priority = PairTask.Priority.NORMAL
+    if priority not in PairTask.Priority.values:
+        priority = PairTask.Priority.NORMAL
     PairTask.objects.create(
         pair=pair,
         title=title,
+        priority=priority,
         assigned_to=assigned,
         due_date=parse_date(request.POST.get("due_date") or "") or None,
         created_by=request.user,
@@ -391,6 +421,64 @@ def pair_task_action(request, pk, task_pk):
         task.done = not task.done
         task.save(update_fields=["done"])
     return _back(pair, "#tasks")
+
+
+@login_required
+@student_required
+@require_POST
+def pair_task_split(request, pk):
+    """Répartit automatiquement les tâches « Les deux » entre les deux membres."""
+    pair = _get_pair(request, pk, active=True)
+    if pair is None:
+        return _back(get_object_or_404(StudyPair, pk=pk))
+    result = auto_split(pair)
+    total = sum(len(v) for v in result.values())
+    if not total:
+        messages.info(request, "Aucune tâche « Les deux » à répartir.")
+        return _back(pair, "#tasks")
+    detail = " · ".join(
+        f"{len(v)} pour {u.first_name or u.username}" for u, v in result.items() if v
+    )
+    partner = pair.partner_of(request.user)
+    mine = result.get(partner) or []
+    if mine:
+        _notify(
+            partner,
+            f"📌 {_name(request.user)} a réparti les tâches du binôme",
+            "Pour vous : " + ", ".join(t.title for t in mine[:5]) + ("…" if len(mine) > 5 else ""),
+            pair,
+            activity=True,
+        )
+    messages.success(request, f"{total} tâche{'s' if total > 1 else ''} répartie{'s' if total > 1 else ''} équitablement : {detail}.")
+    return _back(pair, "#tasks")
+
+
+# ─── Minuteur synchronisé ─────────────────────────────────
+
+
+@login_required
+@student_required
+@require_POST
+def pair_timer(request, pk):
+    pair = _get_pair(request, pk)
+    if not pair.is_active:
+        return JsonResponse({"ok": False, "error": "Espace inactif."}, status=400)
+    try:
+        minutes = int(request.POST.get("minutes") or 0)
+    except ValueError:
+        minutes = 0
+    started = timer_apply(pair, request.user, request.POST.get("action", ""), minutes)
+    partner = pair.partner_of(request.user)
+    if started and not _in_space(pair, partner):
+        _notify(
+            partner,
+            f"⏱ {_name(request.user)} a lancé un focus de {pair.timer_minutes} min",
+            "Rejoignez l’espace binôme pour travailler au même rythme.",
+            pair,
+            activity=True,
+        )
+    _mark_present(pair, request.user)
+    return JsonResponse({"ok": True, "timer": timer_state(pair)})
 
 
 # ─── Séances planifiées ───────────────────────────────────
@@ -491,3 +579,68 @@ def pair_link_delete(request, pk, link_pk):
         return _back(get_object_or_404(StudyPair, pk=pk))
     get_object_or_404(PairLink, pk=link_pk, pair=pair).delete()
     return _back(pair, "#links")
+
+
+# ─── IA des binômes ───────────────────────────────────────
+
+
+@login_required
+@student_required
+@require_POST
+def pair_ai_invite(request, user_pk):
+    """Message d'invitation personnalisé (IA) pour proposer un binôme à ce camarade."""
+    from . import intelligence, student_ai
+    from .permissions import has_perm
+
+    if not has_perm(request.user, "use_matching"):
+        raise Http404
+    match = next(
+        (m for m in intelligence.match_students(request.user, limit=None, same_program=True) if m["user"].pk == user_pk),
+        None,
+    )
+    if match is None:
+        raise Http404
+    facts = student_ai.invite_facts(request.user, match)
+    return JsonResponse(student_ai.invite_message(request.user, match["user"], facts))
+
+
+@login_required
+@student_required
+@require_POST
+def pair_ai_plan(request, pk):
+    """Objectif commun → tâches proposées par l'IA (action=suggest), puis ajout des tâches choisies (action=add)."""
+    import json as _json
+
+    from . import student_ai
+
+    pair = get_object_or_404(StudyPair, pk=pk)
+    if not pair.has_member(request.user):
+        raise Http404
+    if not pair.is_active:
+        return JsonResponse({"error": "Cet espace n’est pas actif."}, status=400)
+    if request.POST.get("action") == "add":
+        try:
+            items = _json.loads(request.POST.get("tasks") or "[]")
+        except ValueError:
+            items = []
+        created = 0
+        for t in items[:8] if isinstance(items, list) else []:
+            title = str((t or {}).get("title") or "").strip()[:200]
+            if not title:
+                continue
+            priority = t.get("priority") if t.get("priority") in PairTask.Priority.values else PairTask.Priority.NORMAL
+            PairTask.objects.create(
+                pair=pair, title=title, priority=priority,
+                due_date=parse_date(str(t.get("due_date") or "")) or None,
+                created_by=request.user,
+            )
+            created += 1
+        if created:
+            partner = pair.invitee if pair.inviter_id == request.user.pk else pair.inviter
+            _notify(partner, f"✨ {created} tâche(s) ajoutée(s) au plan", f"Plan préparé par {_name(request.user)}.", pair, activity=True)
+        return JsonResponse({"added": created})
+    objective = (request.POST.get("objective") or "").strip()
+    if len(objective) < 4:
+        return JsonResponse({"error": "Décrivez votre objectif en quelques mots."}, status=400)
+    deadline = parse_date(request.POST.get("deadline") or "")
+    return JsonResponse(student_ai.pair_task_plan(pair, objective, deadline))

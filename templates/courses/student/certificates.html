@@ -3,26 +3,25 @@
 {% block title %}Certificats — Digital Student Desk{% endblock %}
 {% block page_title %}Certificats{% endblock %}
 {% block page_sub %}{{ certificates|length }} certificat{{ certificates|length|pluralize }} obtenu{{ certificates|length|pluralize }}{% if paths %} · {{ paths|length }} en route{% endif %}{% endblock %}
-{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/desk-record.css' %}">{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/desk-pages.css' %}"><link rel="stylesheet" href="{% static 'css/desk-record.css' %}"><link rel="stylesheet" href="{% static 'css/objects.css' %}?v=7">{% endblock %}
 
 {% block content %}
 <section class="rc-wall" aria-labelledby="rc-wall-title">
   <h2 class="dp-section-title" id="rc-wall-title">Le mur des certificats</h2>
   {% if certificates %}
-  <ul class="rc-frames" role="list">
+  <ul class="ob-wall ob-diplomas" role="list">
     {% for c in certificates %}
-    <li style="--i: {{ forloop.counter0 }}">
-      <a class="rc-frame" href="{% url 'courses:student_certificate_detail' c.pk %}" data-dept="{{ c.course|dept_slot }}"
+    <li class="ob-item ob-diploma" style="--i:{{ forloop.counter0 }};--tilt:{% cycle '-1.5deg' '1deg' '-.5deg' '1.5deg' %}">
+      <a class="ob-object" href="{% url 'courses:student_certificate_detail' c.pk %}"
          aria-label="Certificat {{ c.course.code }} — {{ c.course.title }}, obtenu le {{ c.issued_at|date:'j F Y' }}. Ouvrir">
-        <span class="rc-nail" aria-hidden="true"></span>
-        <span class="rc-paper">
-          <span class="rc-kicker">Attestation de réussite</span>
-          <strong class="rc-title">{{ c.course.title }}</strong>
-          <span class="rc-code">{{ c.course.code }} · {{ c.course.level }}</span>
-          <span class="rc-seal" aria-hidden="true">{% icon "certificate" %}</span>
-          <span class="rc-date">{{ c.issued_at|date:"j F Y" }}</span>
-        </span>
+        {% with code=c.course.code %}{% include "partials/objects/diploma_svg.html" %}{% endwith %}
       </a>
+      <div class="ob-label">
+        <strong>{{ c.course.title }}</strong>
+        <span class="ob-pills"><span class="ob-pill is-ok">Obtenu</span><span class="ob-pill">{{ c.course.code }} · {{ c.course.level }}</span></span>
+        <small>Délivré le {{ c.issued_at|date:"j F Y" }}</small>
+        <span class="ob-actions"><a class="us-btn us-btn-primary" href="{% url 'courses:student_certificate_detail' c.pk %}">Voir le diplôme</a></span>
+      </div>
     </li>
     {% endfor %}
   </ul>
@@ -38,16 +37,21 @@
   <h2 class="dp-section-title" id="rc-paths-title">En route vers un certificat</h2>
   <p class="dp-hint">Un certificat est délivré quand toutes les évaluations publiées du module sont réussies ou rendues et que tous ses documents ont été ouverts.</p>
   {% if paths %}
-  <ul class="rc-path-list">
+  <ul class="ob-wall ob-scrolls" role="list">
     {% for p in paths %}
-    <li class="rc-path" data-dept="{{ p.course|dept_slot }}">
-      <span class="rc-ring" style="--p: {{ p.progress.percent }}" role="img" aria-label="{{ p.progress.percent }} % du module accompli"><b>{{ p.progress.percent }}<small>%</small></b></span>
-      <span class="rc-path-main">
-        <a href="{{ p.course.get_absolute_url }}"><strong>{{ p.course.code }} · {{ p.course.title }}</strong></a>
-        <small>Évaluations : {{ p.progress.quizzes_passed|add:p.progress.series_done }}/{{ p.progress.quiz_count|add:p.progress.series_count }} · documents : {{ p.progress.resources_opened }}/{{ p.progress.resource_count }}</small>
-        {% if p.missing %}<span class="rc-missing">{% for x in p.missing %}<span>{{ x }}</span>{% endfor %}</span>{% endif %}
-      </span>
-      <a class="us-btn us-btn-ghost rc-go" href="{{ p.course.get_absolute_url }}">{% if p.state == "todo" %}Commencer{% else %}Continuer{% endif %} {% icon "chevron-right" %}</a>
+    <li class="ob-item ob-scroll" data-state="{{ p.state }}" style="--i:{{ forloop.counter0 }}">
+      <a class="ob-object" href="{{ p.course.get_absolute_url }}" aria-label="{{ p.course.code }} — {{ p.course.title }} : {{ p.progress.percent }} % du module accompli. {% if p.state == 'todo' %}Commencer{% else %}Continuer{% endif %}">
+        {% widthratio p.progress.percent 100 98 as h %}{% with uid=forloop.counter code=p.course.code %}{% include "partials/objects/scroll_svg.html" %}{% endwith %}
+        <span class="ob-scroll-pct">{{ p.progress.percent }}<small>%</small></span>
+      </a>
+      <div class="ob-label">
+        <strong>{{ p.course.title }}</strong>
+        <span class="ob-pills"><span class="ob-pill is-info">{{ p.course.code }}</span><span class="ob-pill {% if p.state == 'todo' %}is-wait{% else %}is-info{% endif %}">{% if p.state == "todo" %}À commencer{% else %}En cours{% endif %}</span></span>
+        <span class="ob-meter" role="img" aria-label="{{ p.progress.percent }} %"><i style="width:{{ p.progress.percent }}%"></i></span>
+        <small>Évaluations <b>{{ p.progress.quizzes_passed|add:p.progress.series_done }}/{{ p.progress.quiz_count|add:p.progress.series_count }}</b> · documents <b>{{ p.progress.resources_opened }}/{{ p.progress.resource_count }}</b></small>
+        {% if p.missing %}<ul class="ob-reasons">{% for x in p.missing %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+        <span class="ob-actions"><a class="us-btn us-btn-ghost" href="{{ p.course.get_absolute_url }}">{% if p.state == "todo" %}Commencer{% else %}Continuer{% endif %} {% icon "chevron-right" %}</a></span>
+      </div>
     </li>
     {% endfor %}
   </ul>

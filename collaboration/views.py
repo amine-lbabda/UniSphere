@@ -20,6 +20,7 @@ from django.views.generic import DetailView
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from .levels import can_see_group, same_level_users, scope_groups, student_level
 from .forms import ContributionEvaluationForm, GroupForm, MeetingForm, ProjectForm, ProjectMilestoneForm, ProjectTemplateForm, SharedFileUploadForm, TaskForm, TeamContractForm
 from .models import AuditLog, ContractAcceptance, ConversationParticipant, Decision, DirectConversation, DirectMessage, Discussion, DiscussionMention, DiscussionReaction, Group, GroupActivity, GroupInvitation, GroupJoinRequest, GroupMember, Meeting, MeetingAttendance, MeetingMinutes, Notification, Project, ProjectActivity, ProjectMilestone, ProjectMember, ProjectRole, ProjectTemplate, SharedFile, Task, TaskAssignment, TaskActivity, TaskAttachment, TaskComment, TaskLabel, TaskReminder, TaskAssignmentEvent, TeamContract
 from .services.audit_service import record_audit_event
@@ -74,41 +75,16 @@ from .services.task_update_service import update_task
 class HomeView(View):
     def get(self, request):
         if request.user.is_authenticated:
-            return redirect('collaboration:dashboard')
+            return redirect('courses:role_home')
         return render(request, 'collaboration/home.html')
 
 
 class DashboardView(LoginRequiredMixin, View):
+    """L'ancien tableau de bord de l'espace Collaboration est remplacé par la partie
+    « Projets d'équipe » du tableau de bord global : on y redirige."""
+
     def get(self, request):
-        groups = Group.objects.filter(
-            members__user=request.user, members__status='active'
-        ).distinct().select_related('created_by')
-        projects = Project.objects.filter(group__in=groups, archived_at__isnull=True).select_related('group')
-        project_members = ProjectMember.objects.filter(
-            project__in=projects, group_member__user=request.user,
-            group_member__status='active',
-        )
-        tasks = Task.objects.filter(project__in=projects).distinct()
-        my_tasks = Task.objects.filter(assignments__project_member__in=project_members).distinct()
-        upcoming_meetings = Meeting.objects.filter(
-            project__in=projects, date__gte=timezone.localdate(),
-            status='scheduled',
-        ).select_related('project').order_by('date', 'start_time')[:5]
-        pending_invitations = GroupInvitation.objects.filter(
-            invited_user=request.user, status='pending'
-        ).select_related('group')
-        return render(request, 'collaboration/dashboard.html', {
-            'groups': groups[:5], 'projects': projects.order_by('-updated_at')[:5],
-            'group_count': groups.count(),
-            'project_count': projects.count(),
-            'active_project_count': projects.filter(status='in_progress').count(),
-            'task_count': tasks.count(),
-            'in_progress_count': tasks.filter(status='in_progress').count(),
-            'completed_count': tasks.filter(status='completed').count(),
-            'my_tasks': my_tasks.order_by('deadline')[:6],
-            'upcoming_meetings': upcoming_meetings,
-            'pending_invitations': pending_invitations,
-        })
+        return redirect('courses:role_home')
 
 
 class ActivityFeedView(LoginRequiredMixin, View):
@@ -389,6 +365,7 @@ class GroupDiscoveryView(LoginRequiredMixin, ListView):
             capacity=capacity,
             project=project,
         )
+        groups = scope_groups(groups, self.request.user)
         if status is None:
             groups = groups.filter(status__in=('open', 'full'))
         keyword = params.get('q', '').strip()
@@ -408,6 +385,7 @@ class GroupDiscoveryView(LoginRequiredMixin, ListView):
         context = super().get_context_data(**kwargs)
         context.update({
             'filters': self.request.GET,
+            'viewer_level': student_level(self.request.user),
             'status_choices': [(value, label) for value, label in Group.STATUS_CHOICES if value != 'archived'],
             'sort_choices': [('newest', 'Plus récents'), ('name', 'Nom'), ('available', 'Places disponibles'), ('members', 'Taille du groupe')],
         })
@@ -426,7 +404,7 @@ class GroupDetailView(LoginRequiredMixin, DetailView):
     def get_object(self, queryset=None):
         group = super().get_object(queryset)
         is_member = GroupMember.objects.filter(group=group, user=self.request.user, status='active').exists()
-        if (group.status == 'archived' or group.archived_at) and not is_member:
+        if ((group.status == 'archived' or group.archived_at) and not is_member) or not can_see_group(group, self.request.user):
             from django.http import Http404
             raise Http404
         return group
@@ -456,9 +434,9 @@ class GroupDetailView(LoginRequiredMixin, DetailView):
         context['group_activity'] = GroupActivity.objects.filter(
             group=self.object
         ).select_related('actor', 'subject')[:20] if context['is_member'] else GroupActivity.objects.none()
-        context['invite_candidates'] = get_user_model().objects.exclude(
+        context['invite_candidates'] = same_level_users(self.object, get_user_model().objects.exclude(
             pk__in=self.object.members.values_list('user_id', flat=True)
-        ).filter(is_active=True).order_by('username') if context['is_leader'] else get_user_model().objects.none()
+        ).filter(is_active=True)).order_by('username') if context['is_leader'] else get_user_model().objects.none()
         context['group_invitations'] = self.object.invitations.select_related(
             'invited_user', 'invited_by'
         ) if context['is_leader'] else GroupInvitation.objects.none()
@@ -487,6 +465,8 @@ class GroupJoinRequestView(LoginRequiredMixin, View):
             messages.success(request, 'Votre demande d’adhésion a été envoyée au leader.')
         except ValueError as exc:
             messages.error(request, str(exc))
+            if not can_see_group(group, request.user):
+                return redirect('collaboration:group-discover')
         return redirect('collaboration:group-detail', pk=pk)
 
 
@@ -728,6 +708,12 @@ class ProjectListView(ActiveMemberQuerysetMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['project_templates'] = ProjectTemplate.objects.all().order_by('name')
+        # Fusées : avancement réel et jours restants pour chaque projet listé.
+        from .services.project_progress_service import calculate_project_progress
+        today = timezone.localdate()
+        for project in context['object_list']:
+            project.progress = round(calculate_project_progress(project))
+            project.days_left = (project.deadline - today).days
         context['available_project_groups'] = Group.objects.filter(members__user=self.request.user, members__status='active', members__role='leader').exclude(project__isnull=False).distinct()
         return context
 
@@ -1920,26 +1906,18 @@ class MeetingListView(ActiveMemberQuerysetMixin, ListView):
 
 
 class MeetingCalendarView(ActiveMemberQuerysetMixin, View):
-    def get(self, request):
-        import calendar as calendar_module
-        anchor = parse_date(request.GET.get('date', '')) or timezone.localdate()
-        view_mode = request.GET.get('view', 'month')
-        if view_mode not in ('month', 'week'):
-            view_mode = 'month'
-        if view_mode == 'week':
-            period_start = anchor - timedelta(days=anchor.weekday())
-            period_end = period_start + timedelta(days=7)
-            days = [period_start + timedelta(days=i) for i in range(7)]
-            previous_date, next_date = period_start - timedelta(days=7), period_end
-        else:
-            period_start = anchor.replace(day=1)
-            period_end = (period_start.replace(day=28) + timedelta(days=4)).replace(day=1)
-            days = [day for week in calendar_module.Calendar(firstweekday=0).monthdatescalendar(anchor.year, anchor.month) for day in week]
-            previous_date = (period_start - timedelta(days=1)).replace(day=1)
-            next_date = period_end
+    """Calendrier d'équipe : cartes des équipes, tableau des tâches et vue Mois / Semaine / Jour."""
 
-        groups = self.member_groups().filter(archived_at__isnull=True)
-        projects = Project.objects.filter(group__in=groups, archived_at__isnull=True).select_related('group')
+    def get(self, request):
+        from . import calendar_board as board
+        anchor = parse_date(request.GET.get('date', '')) or timezone.localdate()
+        view_mode = request.GET.get('view', 'week')
+        if view_mode not in board.VIEWS:
+            view_mode = 'week'
+        period_start, period_end, days, previous_date, next_date = board.period_for(view_mode, anchor)
+
+        all_groups = self.member_groups().filter(archived_at__isnull=True).distinct()
+        groups, projects = all_groups, Project.objects.filter(group__in=all_groups, archived_at__isnull=True).select_related('group')
         selected_group = request.GET.get('group', '')
         selected_project = request.GET.get('project', '')
         selected_type = request.GET.get('type', '')
@@ -1951,41 +1929,22 @@ class MeetingCalendarView(ActiveMemberQuerysetMixin, View):
         if selected_type not in ('meeting', 'task', 'milestone'):
             selected_type = ''
 
-        entries = []
-        if not selected_type or selected_type == 'meeting':
-            for meeting in Meeting.objects.filter(
-                Q(project__in=projects) | Q(group__in=groups), date__gte=period_start, date__lt=period_end
-            ).select_related('project', 'group'):
-                entries.append({'kind': 'meeting', 'title': meeting.title, 'date': meeting.date,
-                    'time': meeting.start_time, 'status': meeting.get_status_display(), 'url': reverse('collaboration:meeting-detail', args=[meeting.pk]),
-                    'scope': meeting.project.title if meeting.project_id else meeting.group.name})
-        if not selected_type or selected_type == 'task':
-            for task in Task.objects.filter(project__in=projects, deadline__gte=period_start,
-                    deadline__lt=period_end).select_related('project'):
-                entries.append({'kind': 'task', 'title': task.title, 'date': task.deadline, 'time': None,
-                    'status': task.get_status_display(), 'url': reverse('collaboration:task-detail', args=[task.pk]), 'scope': task.project.title})
-        if not selected_type or selected_type == 'milestone':
-            for milestone in ProjectMilestone.objects.filter(project__in=projects, due_date__gte=period_start,
-                    due_date__lt=period_end).select_related('project'):
-                entries.append({'kind': 'milestone', 'title': milestone.title, 'date': milestone.due_date, 'time': None,
-                    'status': milestone.get_status_display(), 'url': reverse('collaboration:project-detail', args=[milestone.project_id]),
-                    'scope': milestone.project.title})
-        events_by_day = {day: [] for day in days}
-        for entry in entries:
-            if entry['date'] in events_by_day:
-                events_by_day[entry['date']].append(entry)
-        for items in events_by_day.values():
-            items.sort(key=lambda item: item['time'] or timezone.datetime.min.time())
-        day_rows = [days[index:index + 7] for index in range(0, len(days), 7)] if view_mode == 'month' else [days]
-        weeks = [[{'date': day, 'events': events_by_day.get(day, [])} for day in row] for row in day_rows]
-        return render(request, 'collaboration/meetings/calendar.html', {
+        entries = board.collect_entries(projects, groups, period_start, period_end, selected_type)
+        context = {
             'view_mode': view_mode, 'anchor': anchor, 'period_start': period_start,
-            'previous_date': previous_date, 'next_date': next_date, 'weeks': weeks,
-            'events_by_day': events_by_day, 'groups': self.member_groups().filter(archived_at__isnull=True),
-            'projects': Project.objects.filter(group__in=self.member_groups(), archived_at__isnull=True).order_by('title'),
-            'selected_group': selected_group, 'selected_project': selected_project,
-            'selected_type': selected_type,
-        })
+            'period_last': period_end - timedelta(days=1),
+            'previous_date': previous_date, 'next_date': next_date, 'today': timezone.localdate(),
+            'team_cards': board.team_cards(groups),
+            'board': board.status_board(projects) if selected_type in ('', 'task') else None,
+            'groups': all_groups, 'projects': Project.objects.filter(group__in=all_groups, archived_at__isnull=True).order_by('title'),
+            'selected_group': selected_group, 'selected_project': selected_project, 'selected_type': selected_type,
+            'counts': {kind: sum(1 for e in entries if e['kind'] == kind) for kind in ('meeting', 'task', 'milestone')},
+        }
+        if view_mode == 'month':
+            context['weeks'] = board.month_grid(days, entries, anchor)
+        else:
+            context['grid'] = board.time_grid(days, entries)
+        return render(request, 'collaboration/meetings/calendar.html', context)
 
 
 class MeetingFormAccessMixin(ActiveMemberQuerysetMixin):

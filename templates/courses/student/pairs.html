@@ -1,52 +1,55 @@
 {% extends "layouts/student.html" %}
-{% load static %}
+{% load static unisphere %}
 {% block title %}Mes binômes — UniSphere{% endblock %}
 {% block page_title %}Mes binômes{% endblock %}
-{% block page_sub %}Vos espaces de travail communs{% endblock %}
+{% block page_sub %}{% if rows %}{{ rows|length }} cartable{{ rows|length|pluralize }} · ouvrez-en un pour entrer dans votre espace commun{% else %}Vos espaces de travail communs{% endif %}{% endblock %}
 
-{% block desk_css %}<link rel="stylesheet" href="{% static 'css/pair-space.css' %}?v=1">{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/pair-space.css' %}?v=1"><link rel="stylesheet" href="{% static 'css/objects.css' %}?v=7">{% endblock %}
 
 {% block content %}
-<div class="academic-page">
-  <div class="academic-page-head reveal-up">
+<section class="ob-page">
+  <header class="ob-head">
     <div>
-      <h2>Mes binômes</h2>
-      <p>Chaque binôme dispose d’un espace avec Google Meet, discussion, tâches, séances planifiées, notes et ressources partagées.</p>
+      <h2>Le porte-cartables</h2>
+      <p>Chaque cartable est un binôme : Google Meet, discussion, tâches, séances, notes et ressources partagées.</p>
     </div>
-    <a href="{% url 'courses:student_matching' %}" class="btn btn-sm btn-primary">🔍 Trouver un binôme</a>
-  </div>
+    <div class="ob-head-actions">
+      <a href="{% url 'courses:student_matching' %}" class="us-btn us-btn-primary">{% icon "search" %} Trouver un binôme</a>
+    </div>
+  </header>
 
   {% if rows %}
-  <div class="us-cards">
+  <ul class="ob-wall" role="list">
     {% for r in rows %}
-    <article class="us-card ps-pair-card">
-      <header>
-        {% if r.partner.profile.photo %}<img src="{{ r.partner.profile.photo.url }}" alt="" class="us-avatar">
-        {% else %}<span class="us-avatar">{{ r.partner.first_name|default:r.partner.username|slice:":1"|upper }}</span>{% endif %}
-        <div>
-          <strong>{{ r.partner.get_full_name|default:r.partner.username }}</strong><br>
-          <small class="us-muted">{{ r.partner.profile.get_academic_level_display }}</small>
-        </div>
-        <span class="ps-status ps-{{ r.pair.status }}">{{ r.pair.get_status_display }}</span>
-      </header>
-      <p class="us-muted" style="margin:0;">
-        {% if r.pair.status == "pending" %}
-          {% if r.pair.invitee_id == request.user.pk %}Vous a invité(e) le {{ r.pair.created_at|date:"d/m/Y" }}{% else %}Invitation envoyée le {{ r.pair.created_at|date:"d/m/Y" }}{% endif %}
-        {% elif r.pair.accepted_at %}Binôme depuis le {{ r.pair.accepted_at|date:"d/m/Y" }}{% endif %}
-      </p>
-      <a href="{% url 'courses:pair_space' r.pair.pk %}" class="btn btn-sm {% if r.pair.is_active %}btn-primary{% else %}btn-secondary{% endif %}">
-        {% if r.pair.is_active %}🚀 Ouvrir l’espace{% elif r.pair.status == "pending" and r.pair.invitee_id == request.user.pk %}📩 Répondre{% else %}Voir{% endif %}
+    {% with p=r.partner pair=r.pair %}
+    <li class="ob-item ob-bag" data-status="{{ pair.status }}" style="--i:{{ forloop.counter0 }};--seed:{{ p.pk }}">
+      <a class="ob-object" href="{% url 'courses:pair_space' pair.pk %}" aria-label="Binôme avec {{ p.get_full_name|default:p.username }}, {{ pair.get_status_display|lower }}. Ouvrir l’espace">
+        {% with i1=p.first_name|default:p.username|slice:":1"|upper i2=p.last_name|slice:":1"|upper %}
+        {% include "partials/objects/bag_svg.html" with initials=i1|add:i2 score=None %}
+        {% endwith %}
       </a>
-    </article>
+      <div class="ob-label">
+        <strong>{{ p.get_full_name|default:p.username }}</strong>
+        <small>{{ p.profile.get_academic_level_display|default:"" }}</small>
+        <span class="ob-pills"><span class="ob-pill {% if pair.status == 'accepted' %}is-ok{% elif pair.status == 'pending' %}is-wait{% else %}is-off{% endif %}">{{ pair.get_status_display }}</span></span>
+        <small>
+          {% if pair.status == "pending" %}
+            {% if pair.invitee_id == request.user.pk %}Vous a invité(e) le {{ pair.created_at|date:"d/m/Y" }}{% else %}Invitation envoyée le {{ pair.created_at|date:"d/m/Y" }}{% endif %}
+          {% elif pair.accepted_at %}Binôme depuis le {{ pair.accepted_at|date:"d/m/Y" }}{% endif %}
+        </small>
+        <span class="ob-actions">
+          <a href="{% url 'courses:pair_space' pair.pk %}" class="btn btn-sm {% if pair.is_active %}btn-primary{% else %}btn-secondary{% endif %}">
+            {% if pair.is_active %}Ouvrir l’espace{% elif pair.status == "pending" and pair.invitee_id == request.user.pk %}Répondre{% else %}Voir{% endif %}
+          </a>
+        </span>
+      </div>
+    </li>
+    {% endwith %}
     {% endfor %}
-  </div>
+  </ul>
   {% else %}
-  <div class="empty-state">
-    <div class="icon">🤝</div>
-    <p><strong>Aucun binôme pour le moment.</strong></p>
-    <p>Proposez à un camarade de travailler ensemble depuis la page de matching.</p>
-    <a href="{% url 'courses:student_matching' %}" class="btn btn-primary" style="margin-top:1rem;">Trouver un binôme</a>
-  </div>
+    {% url 'courses:student_matching' as match_url %}
+    {% include "partials/components/empty_state.html" with icon="pair" title="Aucun binôme pour le moment" text="Votre porte-cartables est vide : proposez à un camarade de travailler ensemble depuis la page de matching." action_url=match_url action_label="Trouver un binôme" %}
   {% endif %}
-</div>
+</section>
 {% endblock %}

@@ -23,6 +23,8 @@ def send_invitation(group, invited_user, requester, expires_in_days=14):
         raise ValueError('Ce groupe est complet.')
     if GroupMember.objects.filter(group=group, user=invited_user, status='active').exists():
         raise ValueError('Cette personne est déjà membre du groupe.')
+    from collaboration.levels import ensure_same_level
+    ensure_same_level(group, invited_user, who=invited_user.get_full_name() or invited_user.get_username())
     if hasattr(invited_user, 'is_active') and not invited_user.is_active:
         raise ValueError('Ce compte utilisateur est désactivé.')
     if expires_in_days < 1:

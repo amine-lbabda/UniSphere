@@ -1,0 +1,15 @@
+{# Casier d'équipe (groupes) — la porte s'ouvre au survol #}
+<svg class="ob-locker-svg" viewBox="0 0 120 190" aria-hidden="true" focusable="false">
+  <rect class="ob-locker-frame" x="8" y="6" width="104" height="178" rx="10" />
+  <rect class="ob-locker-inside" x="16" y="14" width="88" height="162" rx="6" />
+  <path class="ob-locker-shelf" d="M16 70 H104" />
+  <text class="ob-locker-in" x="60" y="52" text-anchor="middle">{{ level|default:"·" }}</text>
+  <g class="ob-locker-door">
+    <rect x="16" y="14" width="88" height="162" rx="6" />
+    <path class="ob-locker-vent" d="M34 30 H86 M34 38 H86 M34 46 H86 M34 54 H86" />
+    <rect class="ob-locker-plate" x="22" y="74" width="76" height="22" rx="4" />
+    <text class="ob-locker-name" x="60" y="89" text-anchor="middle">{{ initials }}</text>
+    <rect class="ob-locker-handle" x="88" y="104" width="6" height="26" rx="3" />
+    <path class="ob-locker-vent" d="M34 150 H86 M34 158 H86" />
+  </g>
+</svg>

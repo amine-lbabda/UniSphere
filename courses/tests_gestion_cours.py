@@ -1664,7 +1664,7 @@ class OverviewBandTests(BaseFixture):
 
         assign_modules_for_student(self.student_1a)
         tiles, parts = self._tiles(self.student_1a, "student")
-        self.assertEqual(parts, ["cours", "vie", "compte"])
+        self.assertEqual(parts, ["cours", "projets", "vie", "compte"])
         self.assertEqual(tiles["Modules suivis"]["value"], 1)
         self.assertEqual(tiles["Mes clubs"]["value"], 0)
 
@@ -1673,14 +1673,14 @@ class OverviewBandTests(BaseFixture):
 
         assign_modules_for_student(self.student_1a)
         tiles, parts = self._tiles(self.teacher, "teacher")
-        self.assertEqual(parts, ["cours", "suivi", "compte"])
+        self.assertEqual(parts, ["cours", "suivi", "projets", "compte"])
         self.assertEqual(tiles["Classes affectées"]["value"], 1)
         self.assertEqual(tiles["Mes étudiants"]["value"], 1)
         self.assertEqual(tiles["Modules publiés"]["meter"], 100)
 
     def test_admin_overview_reports_sync_state(self):
         tiles, parts = self._tiles(self.admin, "admin")
-        self.assertEqual(parts, ["utilisateurs", "cours", "vie"])
+        self.assertEqual(parts, ["utilisateurs", "cours", "projets", "vie"])
         self.assertEqual(tiles["Comptes"]["value"], User.objects.count())
         # student_1a et student_2a ne sont pas encore inscrits : écart signalé.
         self.assertNotEqual(tiles["Synchro comptes ↔ cours"]["value"], "OK")
@@ -1913,3 +1913,51 @@ class AiStudioTests(BaseFixture):
             self.assertIn("Tuteur IA", html)
             self.assertIn("Résumés IA", html)
 
+
+
+
+class PersonalRecommendationTests(BaseFixture):
+    """Recommandations : fondées sur l'activité réelle de l'étudiant dans sa classe."""
+
+    def setUp(self):
+        from .models import CourseChapter, Enrollment
+        Enrollment.objects.get_or_create(student=self.student_1a, course=self.course_1a)
+        self.chapter = CourseChapter.objects.create(course=self.course_1a, title="Tris", order=1)
+        self.docs = [
+            Resource.objects.create(course=self.course_1a, chapter=self.chapter, title=f"Doc {i}",
+                                    resource_type=Resource.ResourceType.LINK, url="https://example.com", order=i)
+            for i in range(2)
+        ]
+        self.quiz = Quiz.objects.create(course=self.course_1a, chapter=self.chapter, title="QCM tris",
+                                        is_published=True, passing_score=60)
+
+    def recos(self):
+        from .recommendations import personal_recommendations
+        from .views import _module_progress
+        card = {"course": self.course_1a, "progress": _module_progress(self.student_1a, self.course_1a)}
+        return personal_recommendations(self.student_1a, [card])
+
+    def test_no_activity_suggests_starting_with_first_document(self):
+        recs, learner = self.recos()
+        self.assertEqual([r["kind"] for r in recs], ["start"])
+        self.assertIn("Doc 0", recs[0]["reason"])
+        self.assertEqual(learner["assessed"], 0)
+
+    def test_failed_quiz_comes_first_with_its_score(self):
+        QuizAttempt.objects.create(quiz=self.quiz, student=self.student_1a, score=20, passed=False)
+        recs, learner = self.recos()
+        self.assertEqual(recs[0]["kind"], "retry")
+        self.assertIn("20 %", recs[0]["reason"])
+        self.assertEqual(learner["weak"][0][0], self.course_1a)
+
+    def test_chapter_read_suggests_its_quiz(self):
+        for doc in self.docs:
+            ResourceView.objects.create(student=self.student_1a, resource=doc)
+        kinds = [r["kind"] for r in self.recos()[0]]
+        self.assertIn("quiz", kinds)
+
+    def test_dashboard_shows_recommendations(self):
+        self.client.force_login(self.student_1a)
+        resp = self.client.get(reverse("courses:student_dashboard"))
+        self.assertContains(resp, "Recommandé pour vous")
+        self.assertContains(resp, "Commencer ALG1")

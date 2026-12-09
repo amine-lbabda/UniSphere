@@ -1,0 +1,16 @@
+{% load l10n %}{# Montagne (Progression) — le sentier se colore et le drapeau monte avec l'avancement réel (p, x, y) #}
+<svg class="ob-mtn-svg" viewBox="0 0 200 140" aria-hidden="true" focusable="false">
+  <circle class="ob-mtn-sun" cx="164" cy="28" r="12" />
+  <path class="ob-mtn-back" d="M110 132 L156 58 L200 132 Z" />
+  <path class="ob-mtn-body" d="M6 132 L100 16 L194 132 Z" />
+  <path class="ob-mtn-shade" d="M100 16 L194 132 L120 132 Z" />
+  <path class="ob-mtn-snow" d="M100 16 L118 38 L108 34 L100 42 L92 34 L82 38 Z" />
+  <path class="ob-mtn-trail" d="M30 128 L122 106 L62 84 L130 62 L82 42 L100 20" pathLength="100" />
+  <path class="ob-mtn-done" d="M30 128 L122 106 L62 84 L130 62 L82 42 L100 20" pathLength="100" style="stroke-dasharray: {{ p }} 100" />
+  <g class="ob-mtn-summit"><path d="M100 20 V4" /><path class="flag" d="M100 4 L114 8 L100 12 Z" /></g>
+  <g transform="translate({{ x|unlocalize }} {{ y|unlocalize }})"><g class="ob-mtn-climber">
+    <path class="pole" d="M0 0 V-18" /><path class="flag" d="M0 -18 L13 -14 L0 -10 Z" /><circle class="base" r="3.6" />
+  </g></g>
+  <g class="ob-mtn-fog"><ellipse cx="70" cy="70" rx="46" ry="12" /><ellipse cx="128" cy="92" rx="52" ry="13" /><ellipse cx="96" cy="46" rx="34" ry="10" /></g>
+  <path class="ob-mtn-ground" d="M0 132 H200" />
+</svg>

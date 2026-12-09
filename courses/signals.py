@@ -8,6 +8,7 @@ from django.contrib.auth.signals import (
 )
 from django.dispatch import receiver
 
+from . import classes  # noqa: F401 — affectation automatique des étudiants à leur classe
 from .models import LoginHistory
 
 

@@ -67,10 +67,13 @@ def _activate_membership(group, user, actor=None):
 
 @transaction.atomic
 def request_group_membership(group, user, message=''):
+    from collaboration.levels import ensure_same_level
+
     group = _locked_group(group)
     _ensure_joinable(group)
     if GroupMember.objects.filter(group=group, user=user, status='active').exists():
         raise ValueError('Vous êtes déjà membre de ce groupe.')
+    ensure_same_level(group, user)
     if GroupJoinRequest.objects.filter(group=group, user=user, status='pending').exists():
         raise ValueError('Une demande est déjà en attente pour ce groupe.')
     try:

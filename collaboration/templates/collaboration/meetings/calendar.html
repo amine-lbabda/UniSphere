@@ -1,7 +1,201 @@
-{% extends 'collaboration/base.html' %}{% block title %}Calendrier · UniSphere{% endblock %}{% block collab_content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4"><div><div class="eyebrow">Coordination d’équipe</div><h1 class="h2">Calendrier</h1><p class="text-secondary">Réunions, échéances des tâches et jalons des projets auxquels vous participez.</p></div><div><a class="btn btn-outline-primary" href="{% url 'collaboration:meeting-list' %}">Réunions</a> <a class="btn btn-primary" href="{% url 'collaboration:meeting-create' %}">Planifier une réunion</a></div></div>
-<form method="get" class="card p-3 mb-3"><div class="row g-2"><div class="col-md-3"><select name="view" class="form-select"><option value="month" {% if view_mode == 'month' %}selected{% endif %}>Mois</option><option value="week" {% if view_mode == 'week' %}selected{% endif %}>Semaine</option></select></div><div class="col-md-3"><input type="date" name="date" class="form-control" value="{{ anchor|date:'Y-m-d' }}"></div><div class="col-md-2"><select name="group" class="form-select"><option value="">Tous les groupes</option>{% for group in groups %}<option value="{{ group.pk }}" {% if selected_group == group.pk|stringformat:'s' %}selected{% endif %}>{{ group.name }}</option>{% endfor %}</select></div><div class="col-md-2"><select name="project" class="form-select"><option value="">Tous les projets</option>{% for project in projects %}<option value="{{ project.pk }}" {% if selected_project == project.pk|stringformat:'s' %}selected{% endif %}>{{ project.title }}</option>{% endfor %}</select></div><div class="col-md-2"><select name="type" class="form-select"><option value="">Tous les types</option><option value="meeting" {% if selected_type == 'meeting' %}selected{% endif %}>Réunions</option><option value="task" {% if selected_type == 'task' %}selected{% endif %}>Échéances des tâches</option><option value="milestone" {% if selected_type == 'milestone' %}selected{% endif %}>Jalons</option></select></div><div class="col-12"><button class="btn btn-primary">Appliquer les filtres</button></div></div></form>
-<div class="d-flex justify-content-between align-items-center mb-3"><a class="btn btn-outline-secondary" href="?view={{ view_mode }}&date={{ previous_date|date:'Y-m-d' }}&group={{ selected_group }}&project={{ selected_project }}&type={{ selected_type }}">← Précédent</a><h2 class="h4 mb-0">{% if view_mode == 'week' %}Semaine du {{ period_start|date:'d/m/Y' }}{% else %}{{ anchor|date:'F Y' }}{% endif %}</h2><a class="btn btn-outline-secondary" href="?view={{ view_mode }}&date={{ next_date|date:'Y-m-d' }}&group={{ selected_group }}&project={{ selected_project }}&type={{ selected_type }}">Suivant →</a></div>
-<div class="table-responsive card shadow-sm"><table class="table table-bordered mb-0"><thead><tr>{% for cell in weeks.0 %}<th>{{ cell.date|date:'D' }}</th>{% endfor %}</tr></thead><tbody>{% for week in weeks %}<tr>{% for cell in week %}<td class="align-top {% if view_mode == 'month' and cell.date.month != anchor.month %}bg-light text-secondary{% endif %}" style="min-width:145px;height:150px"><div class="small fw-semibold">{{ cell.date|date:'j M' }}</div>{% for event in cell.events %}<a href="{{ event.url }}" class="d-block text-decoration-none border rounded p-1 my-1 small {% if event.kind == 'meeting' %}bg-primary-subtle{% elif event.kind == 'task' %}bg-warning-subtle{% else %}bg-success-subtle{% endif %}"><strong>{{ event.title }}</strong>{% if event.time %}<span class="d-block">{{ event.time|time:'H:i' }}</span>{% endif %}<span class="d-block text-secondary">{{ event.scope }} · {{ event.status }}</span></a>{% empty %}{% endfor %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
-<div class="d-flex gap-3 mt-3 small"><span><span class="badge bg-primary-subtle">●</span> Réunions</span><span><span class="badge bg-warning-subtle">●</span> Échéances de tâches</span><span><span class="badge bg-success-subtle">●</span> Jalons</span></div>
+{% extends 'collaboration/base.html' %}
+{% load static unisphere %}
+{% block title %}Calendrier d'équipe · UniSphere{% endblock %}
+{% block page_heading %}Calendrier d'équipe{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/collab-calendar.css' %}">{% endblock %}
+
+{% block collab_content %}
+{% with q="&group="|add:selected_group|add:"&project="|add:selected_project|add:"&type="|add:selected_type %}
+<div class="cc">
+
+  {# ── En-tête ─────────────────────────────────────────── #}
+  <header class="cc-head">
+    <div>
+      <p class="eyebrow mb-1">Coordination d'équipe</p>
+      <h1 class="cc-title">Planning de vos équipes</h1>
+      <p class="cc-sub">Réunions, échéances des tâches et jalons des projets auxquels vous participez.</p>
+    </div>
+    <div class="cc-head-actions">
+      <a class="cc-btn cc-btn-ghost" href="{% url 'collaboration:task-create' %}">{% icon "exercise" %}<span>Nouvelle tâche</span></a>
+      <a class="cc-btn cc-btn-primary" href="{% url 'collaboration:meeting-create' %}">{% icon "plus" %}<span>Planifier une réunion</span></a>
+    </div>
+  </header>
+
+  {# ── Cartes des équipes ──────────────────────────────── #}
+  <section class="cc-teams" aria-label="Mes équipes">
+    {% for card in team_cards %}
+      <a class="cc-team tone-{{ card.tone }}" href="{% url 'collaboration:group-detail' card.group.pk %}" style="--i:{{ forloop.counter0 }}">
+        <span class="cc-team-top">
+          <span class="cc-stack" aria-label="{{ card.count }} membre{{ card.count|pluralize }}">
+            {% for p in card.people %}<span class="cc-av" title="{{ p.name }}">{% if p.photo %}<img src="{{ p.photo }}" alt="">{% else %}{{ p.initials }}{% endif %}</span>{% endfor %}
+            {% if card.extra %}<span class="cc-av cc-av-more">+{{ card.extra }}</span>{% endif %}
+          </span>
+          <span class="cc-team-count" title="Membres actifs">{{ card.count }}</span>
+        </span>
+        <strong class="cc-team-name">{{ card.group.name }}</strong>
+        <span class="cc-team-desc">{% if card.project %}{{ card.project.title }}{% else %}{{ card.group.description|default:"Aucun projet lancé" }}{% endif %}</span>
+        <span class="cc-team-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ card.progress|default:0 }}" aria-label="Avancement du projet">
+          <span style="width:{{ card.progress|default:0 }}%"></span>
+        </span>
+        <span class="cc-team-pct">{% if card.progress is not None %}{{ card.progress }} % réalisé{% else %}Pas encore de projet{% endif %}</span>
+      </a>
+    {% empty %}
+      <div class="cc-empty-teams">
+        <span class="cc-empty-ico">{% icon "users" %}</span>
+        <div><strong>Aucune équipe pour le moment.</strong><br><span>Créez un groupe ou rejoignez-en un pour voir son planning ici.</span></div>
+        <a class="cc-btn cc-btn-primary" href="{% url 'collaboration:group-create' %}">Créer un groupe</a>
+        <a class="cc-btn cc-btn-ghost" href="{% url 'collaboration:group-discover' %}">Découvrir</a>
+      </div>
+    {% endfor %}
+  </section>
+
+  {# ── Tableau des tâches ──────────────────────────────── #}
+  {% if board %}
+  <section class="cc-board" aria-label="Tâches par statut">
+    {% for col in board %}
+      <article class="cc-col cc-col-{{ col.code }}" style="--i:{{ forloop.counter0 }}">
+        <header class="cc-col-head">
+          <h2>{{ col.label }}</h2>
+          <span class="cc-col-count">{{ col.total }}</span>
+        </header>
+        <ul class="cc-col-list">
+          {% for item in col.tasks %}
+            <li>
+              <a href="{% url 'collaboration:task-detail' item.task.pk %}" class="cc-task">
+                {% if item.people %}{% with p=item.people.0 %}<span class="cc-av cc-av-sm tone-{{ item.tone }}" title="{{ p.name }}">{% if p.photo %}<img src="{{ p.photo }}" alt="">{% else %}{{ p.initials }}{% endif %}</span>{% endwith %}
+                {% else %}<span class="cc-av cc-av-sm cc-av-empty" title="Non assignée">?</span>{% endif %}
+                <span class="cc-task-title">{{ item.task.title }}</span>
+                {% if col.code == 'completed' %}<span class="cc-done" aria-label="Terminée"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>{% endif %}
+              </a>
+              <span class="cc-task-meta">
+                {% if item.task.n_files %}<span title="Pièces jointes">{% icon "attach" %}{{ item.task.n_files }}</span>{% endif %}
+                {% if item.task.n_comments %}<span title="Commentaires">{% icon "chat" %}{{ item.task.n_comments }}</span>{% endif %}
+                <span title="Échéance">{% icon "deadline" %}{{ item.task.deadline|date:"d/m" }}</span>
+                {% if item.urgent %}<span class="cc-star" title="Priorité {{ item.task.get_priority_display|lower }}">{% icon "star" %}</span>{% endif %}
+              </span>
+            </li>
+          {% empty %}
+            <li class="cc-col-empty">Aucune tâche</li>
+          {% endfor %}
+        </ul>
+        {% if col.total > col.tasks|length %}<a class="cc-col-more" href="{% url 'collaboration:task-list' %}">{{ col.total }} au total — tout voir</a>{% endif %}
+      </article>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {# ── Planning ────────────────────────────────────────── #}
+  <section class="cc-plan" aria-label="Planning">
+    <div class="cc-plan-bar">
+      <div class="cc-nav">
+        <a class="cc-round" href="?view={{ view_mode }}&date={{ previous_date|date:'Y-m-d' }}{{ q }}" aria-label="Période précédente">{% icon "chevron-left" %}</a>
+        <a class="cc-today" href="?view={{ view_mode }}&date={{ today|date:'Y-m-d' }}{{ q }}">Aujourd'hui</a>
+        <a class="cc-round" href="?view={{ view_mode }}&date={{ next_date|date:'Y-m-d' }}{{ q }}" aria-label="Période suivante">{% icon "chevron-right" %}</a>
+        <h2 class="cc-period">
+          {% if view_mode == 'month' %}{{ anchor|date:"F Y"|capfirst }}{% elif view_mode == 'day' %}{{ anchor|date:"l j F Y"|capfirst }}{% else %}{{ period_start|date:"j M" }} – {{ period_last|date:"j M Y" }}{% endif %}
+        </h2>
+      </div>
+      <nav class="cc-seg" aria-label="Affichage">
+        <a class="{% if view_mode == 'month' %}is-on{% endif %}" {% if view_mode == 'month' %}aria-current="page"{% endif %} href="?view=month&date={{ anchor|date:'Y-m-d' }}{{ q }}">Mois</a>
+        <a class="{% if view_mode == 'week' %}is-on{% endif %}" {% if view_mode == 'week' %}aria-current="page"{% endif %} href="?view=week&date={{ anchor|date:'Y-m-d' }}{{ q }}">Semaine</a>
+        <a class="{% if view_mode == 'day' %}is-on{% endif %}" {% if view_mode == 'day' %}aria-current="page"{% endif %} href="?view=day&date={{ anchor|date:'Y-m-d' }}{{ q }}">Jour</a>
+      </nav>
+    </div>
+
+    <form method="get" class="cc-filters" aria-label="Filtres">
+      <input type="hidden" name="view" value="{{ view_mode }}">
+      <input type="hidden" name="date" value="{{ anchor|date:'Y-m-d' }}">
+      <label class="cc-chip-select">{% icon "users" %}
+        <select name="group" aria-label="Groupe" data-autosubmit><option value="">Tous les groupes</option>{% for group in groups %}<option value="{{ group.pk }}" {% if selected_group == group.pk|stringformat:'s' %}selected{% endif %}>{{ group.name }}</option>{% endfor %}</select>
+      </label>
+      <label class="cc-chip-select">{% icon "folder" %}
+        <select name="project" aria-label="Projet" data-autosubmit><option value="">Tous les projets</option>{% for project in projects %}<option value="{{ project.pk }}" {% if selected_project == project.pk|stringformat:'s' %}selected{% endif %}>{{ project.title }}</option>{% endfor %}</select>
+      </label>
+      <div class="cc-types" role="group" aria-label="Type d'élément">
+        <button name="type" value="" class="cc-type {% if not selected_type %}is-on{% endif %}" {% if not selected_type %}aria-pressed="true"{% endif %}>Tout</button>
+        <button name="type" value="meeting" class="cc-type k-meeting {% if selected_type == 'meeting' %}is-on{% endif %}" {% if selected_type == 'meeting' %}aria-pressed="true"{% endif %}>{% icon "video" %}Réunions <b>{{ counts.meeting }}</b></button>
+        <button name="type" value="task" class="cc-type k-task {% if selected_type == 'task' %}is-on{% endif %}" {% if selected_type == 'task' %}aria-pressed="true"{% endif %}>{% icon "exercise" %}Tâches <b>{{ counts.task }}</b></button>
+        <button name="type" value="milestone" class="cc-type k-milestone {% if selected_type == 'milestone' %}is-on{% endif %}" {% if selected_type == 'milestone' %}aria-pressed="true"{% endif %}>{% icon "milestone" %}Jalons <b>{{ counts.milestone }}</b></button>
+      </div>
+    </form>
+
+    {% if view_mode == 'month' %}
+      <div class="cc-month">
+        <div class="cc-month-head"><span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span><span>Sam</span><span>Dim</span></div>
+        {% for week in weeks %}
+          <div class="cc-month-row">
+            {% for cell in week %}
+              <div class="cc-mcell{% if cell.outside %} is-out{% endif %}{% if cell.is_today %} is-today{% endif %}">
+                <a class="cc-mday" href="?view=day&date={{ cell.date|date:'Y-m-d' }}{{ q }}" aria-label="Voir le {{ cell.date|date:'j F' }}">{{ cell.date|date:"j" }}</a>
+                {% for e in cell.events|slice:":3" %}
+                  <a class="cc-chip tone-{{ e.tone }} k-{{ e.kind }}{% if e.cancelled or e.done %} is-muted{% endif %}" href="{{ e.url }}" title="{{ e.title }} · {{ e.scope }} · {{ e.status }}">
+                    {% if e.kind == 'meeting' %}{% icon "video" %}<b>{{ e.start|time:"H:i" }}</b>{% elif e.kind == 'task' %}{% icon "exercise" %}{% else %}{% icon "milestone" %}{% endif %}<span>{{ e.title }}</span>
+                  </a>
+                {% endfor %}
+                {% if cell.events|length > 3 %}<a class="cc-chip-more" href="?view=day&date={{ cell.date|date:'Y-m-d' }}{{ q }}">+{{ cell.events|length|add:"-3" }} de plus</a>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="cc-week-scroll">
+      <div class="cc-week{% if view_mode == 'day' %} is-day{% endif %}" style="--hour:{{ grid.hour_px }}px; --cols:{{ grid.columns|length }}">
+        <div class="cc-week-head">
+          <span class="cc-corner"></span>
+          {% for col in grid.columns %}
+            <a class="cc-dayhead{% if col.is_today %} is-today{% endif %}" href="?view=day&date={{ col.date|date:'Y-m-d' }}{{ q }}">
+              <span>{{ col.date|date:"l"|capfirst }}</span><b>{{ col.date|date:"d.m.Y" }}</b>
+            </a>
+          {% endfor %}
+        </div>
+        <div class="cc-allday">
+          <span class="cc-corner cc-allday-label">Échéances</span>
+          {% for col in grid.columns %}
+            <div class="cc-allday-cell{% if col.is_today %} is-today{% endif %}">
+              {% for e in col.allday %}
+                <a class="cc-chip tone-{{ e.tone }} k-{{ e.kind }}{% if e.done %} is-muted{% endif %}" href="{{ e.url }}" title="{{ e.title }} · {{ e.scope }} · {{ e.status }}">{% if e.kind == 'task' %}{% icon "exercise" %}{% else %}{% icon "milestone" %}{% endif %}<span>{{ e.title }}</span></a>
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+        <div class="cc-week-body" style="height:{{ grid.height }}px">
+          <div class="cc-hours">{% for h in grid.hours %}<span style="top:{% widthratio forloop.counter0 1 grid.hour_px %}px">{{ h|time:"H:i" }}</span>{% endfor %}</div>
+          {% for col in grid.columns %}
+            <div class="cc-daycol{% if col.is_today %} is-today{% endif %}">
+              {% for e in col.timed %}
+                <a class="cc-event tone-{{ e.tone }}{% if e.cancelled %} is-muted{% endif %} lane-{{ e.lane }}" href="{{ e.url }}"
+                   style="top:{{ e.top }}px;height:{{ e.height }}px;--d:{{ forloop.counter0 }}"
+                   title="{{ e.title }} — {{ e.start|time:'H:i' }}–{{ e.end|time:'H:i' }} · {{ e.scope }} · {{ e.status }}">
+                  <span class="cc-event-top">
+                    <span class="cc-event-ico">{% if e.online %}{% icon "video" %}{% else %}{% icon "users" %}{% endif %}</span>
+                    {% if e.people %}<span class="cc-stack cc-stack-sm">{% for p in e.people %}<span class="cc-av" title="{{ p.name }}">{% if p.photo %}<img src="{{ p.photo }}" alt="">{% else %}{{ p.initials }}{% endif %}</span>{% endfor %}{% if e.extra %}<span class="cc-av cc-av-more">+{{ e.extra }}</span>{% endif %}</span>{% endif %}
+                  </span>
+                  <span class="cc-event-title">{{ e.title }}</span>
+                  <span class="cc-event-time">{{ e.start|time:"H:i" }}–{{ e.end|time:"H:i" }}{% if e.place %} · {{ e.place }}{% endif %}</span>
+                  <span class="cc-event-bar"></span>
+                </a>
+              {% endfor %}
+            </div>
+          {% endfor %}
+          {% if grid.now_top is not None %}<div class="cc-now" style="top:{{ grid.now_top }}px" data-start-hour="{{ grid.hours.0|time:'G' }}" data-hour-px="{{ grid.hour_px }}" aria-hidden="true"></div>{% endif %}
+        </div>
+      </div>
+      </div>
+    {% endif %}
+
+    <p class="cc-legend">
+      <span>{% icon "video" %} Réunion</span>
+      <span>{% icon "exercise" %} Échéance de tâche</span>
+      <span>{% icon "milestone" %} Jalon de projet</span>
+      <span class="cc-legend-tones"><i class="tone-0"></i><i class="tone-1"></i><i class="tone-2"></i><i class="tone-3"></i> une couleur par équipe</span>
+    </p>
+  </section>
+</div>
+{% endwith %}
+{% endblock %}
+
+{% block desk_js %}
+{{ block.super }}
+<script src="{% static 'js/collab-calendar.js' %}" defer></script>
 {% endblock %}

@@ -26,7 +26,6 @@ from .models import (
     UserActivity,
     UserProfile,
 )
-from .programs import PROGRAM_FILIERE
 
 
 # ─── Outils ────────────────────────────────────────────────
@@ -297,13 +296,16 @@ def students_needing_support(queryset=None, min_score=30):
 # ─── Matching entre étudiants ─────────────────────────────
 
 
-def match_students(user, limit=8):
+def match_students(user, limit=8, same_program=False):
     """
     Score de compatibilité 0–100 entre l'étudiant et ses pairs :
     - compétences / intérêts communs (35) ;
     - complémentarité : l'un est fort là où l'autre est faible (35) ;
     - niveau global proche (15) ;
-    - même parcours (15) ou même filière (8).
+    - même parcours (15) — seuls les étudiants du même parcours sont proposés ;
+    - même classe cette année (+5).
+    same_program=True : uniquement les étudiants du même parcours (ex. 3IA).
+    limit=None : tous les résultats.
     """
     me = UserProfile.objects.filter(user=user).first()
     if not me or not me.is_student:
@@ -311,15 +313,14 @@ def match_students(user, limit=8):
     my_tags = _tags(me)
     my_scores = course_scores(user)
     my_avg = sum(my_scores.values()) / len(my_scores) if my_scores else None
-    my_filiere = PROGRAM_FILIERE.get(me.academic_level)
-    same_filiere_levels = [
-        code for code, fil in PROGRAM_FILIERE.items() if fil == my_filiere
-    ]
 
     peers = UserProfile.objects.filter(
         role=UserProfile.Role.STUDENT,
         user__is_active=True,
-        academic_level__in=same_filiere_levels or [me.academic_level],
+        # Même parcours uniquement (1A avec 1A…) : cohérent avec les groupes et
+        # projets d'équipe, eux aussi limités au niveau de l'étudiant.
+        # (same_program est conservé pour compatibilité : le filtre est toujours actif.)
+        academic_level=me.academic_level,
     ).exclude(user=user).exclude(
         user__preferences__matching_visible=False  # a choisi d'être invisible
     ).select_related("user")
@@ -336,6 +337,10 @@ def match_students(user, limit=8):
     my_slots = set(avail.get(user.pk) or [])
 
     course_names = dict(Course.objects.values_list("pk", "title"))
+    from .classes import class_map
+
+    classes = class_map([user.pk] + [p.user_id for p in peers])
+    my_class = classes.get(user.pk)
     results = []
     for p in peers:
         reasons = []
@@ -369,12 +374,13 @@ def match_students(user, limit=8):
             if closeness > 0.7:
                 reasons.append("Niveau global similaire")
 
-        if p.academic_level == me.academic_level:
-            score += 15
-            reasons.append(f"Même parcours ({p.get_academic_level_display()})")
-        else:
-            score += 8
-            reasons.append(f"Même filière ({p.filiere_display})")
+        score += 15
+        reasons.append(f"Même parcours ({p.get_academic_level_display()})")
+
+        their_class = classes.get(p.user_id)
+        if my_class and their_class == my_class:
+            score += 5
+            reasons.append(f"Même classe ({my_class})")
 
         shared = sorted(my_slots & set(avail.get(p.user_id) or []))
         if shared:
@@ -399,10 +405,12 @@ def match_students(user, limit=8):
                 "kind": kind,
                 "reasons": reasons,
                 "common": sorted(common),
+                "group": their_class or "",
+                "same_class": bool(my_class and their_class == my_class),
             }
         )
     results.sort(key=lambda r: -r["score"])
-    return results[:limit]
+    return results if limit is None else results[:limit]
 
 
 # ─── Comptes inactifs ─────────────────────────────────────

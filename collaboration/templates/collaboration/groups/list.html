@@ -1,6 +1,46 @@
-{% extends 'collaboration/base.html' %}{% block title %}Groupes · UniSphere{% endblock %}
-{% block collab_content %}<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><div class="eyebrow">Collaboration</div><h1 class="h2 mt-2 mb-1">Groupes</h1><p class="text-secondary mb-0">Créez et gérez vos groupes de travail.</p></div><div><a class="btn btn-outline-primary me-2" href="{% url 'collaboration:group-discover' %}">Découvrir des groupes</a><a class="btn btn-primary" href="{% url 'collaboration:group-create' %}">Créer un groupe</a></div></div>
-<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th>Nom</th><th>Statut</th><th>Membres</th><th>Créé le</th><th class="text-end">Actions</th></tr></thead><tbody>
-{% for group in object_list %}<tr><td><div class="fw-semibold"><a href="{% url 'collaboration:group-detail' group.pk %}">{{ group.name }}</a></div><div class="small text-secondary">{{ group.description|default:'Aucune description'|truncatechars:70 }}</div></td><td><span class="badge text-bg-light">{{ group.get_status_display }}</span></td><td>{{ group.get_active_members_count }} / {{ group.max_members }}</td><td>{{ group.created_at|date:'d/m/Y' }}</td><td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-primary" href="{% url 'collaboration:group-update' group.pk %}">Modifier</a> <a class="btn btn-sm btn-outline-danger" href="{% url 'collaboration:group-delete' group.pk %}">Supprimer</a></td></tr>
-{% empty %}<tr><td colspan="5" class="text-center py-5"><h2 class="h5">Aucun groupe pour le moment</h2><p class="text-secondary">Créez un groupe pour commencer.</p><div><a class="btn btn-outline-primary me-2" href="{% url 'collaboration:group-discover' %}">Découvrir des groupes</a><a class="btn btn-primary" href="{% url 'collaboration:group-create' %}">Créer un groupe</a></div></td></tr>{% endfor %}
-</tbody></table></div></div>{% endblock %}
+{% extends 'collaboration/base.html' %}
+{% load unisphere %}
+{% block title %}Groupes · UniSphere{% endblock %}
+{% block collab_content %}
+<header class="ob-head">
+  <div>
+    <h2>Mes casiers d’équipe</h2>
+    <p>Chaque casier est un groupe : survolez-le pour l’ouvrir, cliquez pour entrer.</p>
+  </div>
+  <div class="ob-head-actions">
+    <a class="btn btn-outline-primary" href="{% url 'collaboration:group-discover' %}">Découvrir des groupes</a>
+    <a class="btn btn-primary" href="{% url 'collaboration:group-create' %}">Créer un groupe</a>
+  </div>
+</header>
+{% if object_list %}
+<ul class="ob-wall ob-lockers" role="list">
+  {% for group in object_list %}
+  {% with active=group.get_active_members_count %}
+  <li class="ob-item ob-locker" data-status="{{ group.status }}" style="--i:{{ forloop.counter0 }};--seed:{{ group.pk }}">
+    <a class="ob-object" href="{% url 'collaboration:group-detail' group.pk %}" aria-label="{{ group.name }}, {{ group.get_status_display|lower }}, {{ active }} membres sur {{ group.max_members }}. Ouvrir">
+      {% include "partials/objects/locker_svg.html" with initials=group.name|truncatechars:11 level=group.academic_level %}
+    </a>
+    <div class="ob-label">
+      <strong>{{ group.name }}</strong>
+      <span class="ob-pills">
+        {% if group.academic_level %}<span class="ob-pill is-info">{{ group.academic_level }}</span>{% endif %}
+        <span class="ob-pill {% if group.status == 'open' %}is-ok{% elif group.status == 'full' %}is-wait{% endif %}">{{ group.get_status_display }}</span>
+      </span>
+      <span class="ob-seats" role="img" aria-label="{{ active }} membres sur {{ group.max_members }}">{% for _ in "x"|ljust:group.max_members %}<i{% if forloop.counter <= active %} class="on"{% endif %}></i>{% endfor %}</span>
+      <small>{{ active }}/{{ group.max_members }} membres · créé le {{ group.created_at|date:'d/m/Y' }}</small>
+      {% if group.current_user_is_leader %}
+      <span class="ob-actions">
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'collaboration:group-update' group.pk %}">Modifier</a>
+        <a class="btn btn-sm btn-outline-danger" href="{% url 'collaboration:group-delete' group.pk %}">Supprimer</a>
+      </span>
+      {% endif %}
+    </div>
+  </li>
+  {% endwith %}
+  {% endfor %}
+</ul>
+{% else %}
+  {% url 'collaboration:group-discover' as discover_url %}
+  {% include "partials/components/empty_state.html" with icon="users" title="Aucun casier pour le moment" text="Rejoignez un groupe de votre classe ou créez le vôtre pour obtenir votre premier casier d’équipe." action_url=discover_url action_label="Découvrir des groupes" %}
+{% endif %}
+{% endblock %}

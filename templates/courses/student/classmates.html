@@ -1,0 +1,88 @@
+{% extends "layouts/student.html" %}
+{% load static unisphere %}
+{% block title %}Mes collègues — Digital Student Desk{% endblock %}
+{% block page_title %}Mes collègues{% endblock %}
+{% block page_sub %}{% if room.students %}{{ room.students|length }} camarade{{ room.students|length|pluralize }} · classe {{ room.code }} · ouvrez une table pour écrire à un collègue{% else %}Les étudiants de votre classe{% endif %}{% endblock %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/control-center.css' %}"><link rel="stylesheet" href="{% static 'css/classroom3d.css' %}"><link rel="stylesheet" href="{% static 'css/objects.css' %}?v=7">{% endblock %}
+
+{% block content %}
+<section class="c3 c3--classmates" aria-labelledby="c3-{{ room.code|default:'classe' }}" data-c3>
+  <header class="c3-head">
+    <div class="c3-id">
+      <p class="c3-kicker">Ma salle de classe</p>
+      <h2 id="c3-{{ room.code|default:'classe' }}">{{ room.code|default:"—" }}</h2>
+      <p class="c3-label">{{ room.label }}</p>
+    </div>
+    <dl class="c3-facts">
+      <div><dt>Collègues</dt><dd>{{ room.students|length }}</dd></div>
+      <div><dt>Mes modules</dt><dd>{{ room.my_course_count }}</dd></div>
+      <div><dt>Mes binômes</dt><dd>{{ room.pair_count }}</dd></div>
+    </dl>
+    {% if room.students %}
+    <div class="c3-cam" role="group" aria-label="Point de vue sur la salle">
+      <button type="button" data-cam="face" aria-pressed="true">Face</button>
+      <button type="button" data-cam="haut" aria-pressed="false">Vue de haut</button>
+      <button type="button" data-cam="cote" aria-pressed="false">De côté</button>
+    </div>
+    {% endif %}
+  </header>
+
+  {% if room.students %}
+  <div class="c3-stage" data-c3-stage tabindex="0"
+       aria-label="Salle {{ room.code }} en 3D. Faites glisser ou utilisez les flèches du clavier pour tourner ; chaque table s’ouvre avec Entrée.">
+    <div class="c3-room" data-c3-room>
+      <div class="c3-floor">
+        <div class="c3-wall" aria-hidden="true">
+          <div class="c3-board">
+            <span class="c3-board-code">{{ room.code }}</span>
+            <span class="c3-board-sub">Échangez vos cours et ressources</span>
+          </div>
+        </div>
+        <div class="c3-front">
+          <div class="c3-podium">
+            <span class="c3-box-top" aria-hidden="true"></span>
+            <span class="c3-box-front" aria-hidden="true"></span>
+            <div class="c3-tent c3-tent-teacher">
+              <span class="c3-tent-kicker">Vous</span>
+              <span class="c3-tent-sub">{{ request.user.get_full_name|default:request.user.username }}</span>
+            </div>
+          </div>
+        </div>
+        <ul class="c3-desks" role="list">
+          {% for s in room.students %}
+          <li class="c3-seat" data-state="{% if s.pair %}done{% elif s.common %}active{% else %}idle{% endif %}" style="--i: {{ forloop.counter0 }}">
+            <span class="c3-shadow" aria-hidden="true"></span>
+            <span class="c3-box-top" aria-hidden="true">{% for b in s.books %}<i class="c3-book" style="--k: {{ forloop.counter0 }}"></i>{% endfor %}</span>
+            <span class="c3-box-front" aria-hidden="true"></span>
+            <span class="c3-box-side" aria-hidden="true"></span>
+            <button type="button" class="c3-tent" data-card="cl-{{ s.pk }}" aria-haspopup="dialog"
+                    aria-label="{{ s.name }}{% if s.common %}, {{ s.common|length }} module{{ s.common|length|pluralize }} en commun{% endif %}{% if s.pair %}, votre binôme{% endif %} : ouvrir la fiche">
+              <span class="c3-avatar" aria-hidden="true">{% if s.photo_url %}<img src="{{ s.photo_url }}" alt="">{% else %}{{ s.initials }}{% endif %}</span>
+              <span class="c3-name">{{ s.name }}</span>
+              <span class="c3-score">{% if s.pair %}Binôme{% elif s.common %}{{ s.common|length }} module{{ s.common|length|pluralize }} en commun{% else %}Camarade{% endif %}</span>
+            </button>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+  <ul class="c3-legend" aria-label="Légende">
+    <li class="c3-legend-books">Pile de livres : un livre par module suivi en commun</li>
+    <li data-state="done">Votre binôme</li>
+    <li data-state="active">Modules en commun</li>
+    <li data-state="idle">Camarade de classe</li>
+  </ul>
+  {% else %}
+  <div class="c3-empty">
+    {% icon "users" %}
+    <p>Aucun autre étudiant visible dans votre classe pour l’instant. Vos collègues apparaîtront ici dès leur inscription.</p>
+  </div>
+  {% endif %}
+
+  {% for s in room.students %}{% include "partials/control/classmate_card.html" with s=s room=room %}{% endfor %}
+</section>
+{% include "partials/control/dialog.html" %}
+{% endblock %}
+
+{% block desk_js %}<script src="{% static 'js/control-center.js' %}" defer></script><script src="{% static 'js/classroom3d.js' %}" defer></script>{% endblock %}

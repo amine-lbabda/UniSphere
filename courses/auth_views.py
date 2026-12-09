@@ -28,6 +28,7 @@ from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_POST
 
 from . import face
+from .mail_assets import attach_avatar
 from .models import LoginHistory, UserProfile
 from .roles import get_profile
 from .signals import client_ip
@@ -57,13 +58,14 @@ class EmailVerificationTokenGenerator(PasswordResetTokenGenerator):
 
 email_verification_token = EmailVerificationTokenGenerator()
 
+def _attach_avatar(msg):
+    attach_avatar(msg, "avatar-wave")
+
 
 def send_verification_email(request, user):
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = email_verification_token.make_token(user)
-    link = request.build_absolute_uri(
-        reverse("verify_email", kwargs={"uidb64": uid, "token": token})
-    )
+    link = site_link(request, reverse("verify_email", kwargs={"uidb64": uid, "token": token}))
     ctx = {"user": user, "link": link, "hours": settings.PASSWORD_RESET_TIMEOUT // 3600}
     msg = EmailMultiAlternatives(
         subject="UniSphere — Confirmez votre adresse email ESPRIT",
@@ -71,6 +73,7 @@ def send_verification_email(request, user):
         to=[user.email],
     )
     msg.attach_alternative(render_to_string("registration/verify_email.html", ctx), "text/html")
+    _attach_avatar(msg)
     msg.send()
 
 
@@ -84,6 +87,7 @@ def _send_confirmation(to, ctx):
         to=[to],
     )
     msg.attach_alternative(render_to_string("registration/verify_email.html", ctx), "text/html")
+    _attach_avatar(msg)
     try:
         msg.send()
     except Exception as exc:
@@ -96,14 +100,13 @@ def _send_confirmation(to, ctx):
 
 def site_link(request, path):
     """
-    Lien absolu pour les emails. SITE_URL (fichier .env) est prioritaire ;
-    sinon « 127.0.0.1 » est remplacé par « localhost » : les liens vers une
-    adresse IP brute sont souvent mis en quarantaine par Outlook / Microsoft 365.
+    Lien absolu pour les emails, selon SITE_URL (.env) : adresse fixe,
+    « auto » (IP actuelle du PC, suit les changements de Wi-Fi) ou vide
+    (adresse du navigateur). Détails : ``security.email_base``.
     """
-    base = (getattr(settings, "SITE_URL", "") or "").rstrip("/")
-    if base:
-        return base + path
-    return request.build_absolute_uri(path).replace("://127.0.0.1", "://localhost", 1)
+    from .security import email_base
+
+    return email_base(request.scheme, request.get_host()) + path
 
 
 def send_registration_email(request, pending, token):
@@ -124,9 +127,7 @@ def confirm_registration(request, token):
     from .models import PendingRegistration, assign_modules_for_student
 
     PendingRegistration.purge_expired()
-    pending = PendingRegistration.objects.filter(
-        token_hash=PendingRegistration.hash_token(token)
-    ).first()
+    pending = PendingRegistration.find_by_token(token)
     if pending is None:
         return render(request, "registration/verification_invalid.html", status=400)
 
@@ -215,10 +216,11 @@ def resend_verification(request):
         )
         try:
             if pending:
-                token = secrets.token_urlsafe(32)  # nouveau lien, l'ancien devient invalide
+                token = secrets.token_urlsafe(32)  # nouveau lien ; les précédents restent valables
+                pending.previous_token_hashes = pending.known_token_hashes()
                 pending.token_hash = PendingRegistration.hash_token(token)
                 pending.created_at = timezone.now()
-                pending.save(update_fields=["token_hash", "created_at"])
+                pending.save(update_fields=["token_hash", "previous_token_hashes", "created_at"])
                 send_registration_email(request, pending, token)
             elif user:
                 send_verification_email(request, user)

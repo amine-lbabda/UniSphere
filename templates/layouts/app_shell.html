@@ -14,12 +14,13 @@
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="stylesheet" href="{% static 'css/u3d.css' %}?v=1">
   {% block extra_css %}{% endblock %}
-  <link rel="stylesheet" href="{% static 'css/users-plus.css' %}?v=4">
-  <link rel="stylesheet" href="{% static 'css/preferences.css' %}?v=5">
+  <link rel="stylesheet" href="{% static 'css/users-plus.css' %}?v=8">
+  <link rel="stylesheet" href="{% static 'css/preferences.css' %}?v=6">
   {# Coquille et composants UniSphere : chargés en dernier, classes préfixées us- #}
   <link rel="stylesheet" href="{% static 'css/shell.css' %}">
   <link rel="stylesheet" href="{% static 'css/components.css' %}">
   <link rel="stylesheet" href="{% static 'css/ambient.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'css/forms-fx.css' %}?v=3">
   <script>
     /* Appliqué avant l'affichage pour éviter un saut de mise en page */
     try { if (localStorage.getItem("unisphere.sidebar") === "collapsed" && window.matchMedia("(min-width: 961px)").matches) document.documentElement.classList.add("us-collapsed"); } catch (e) {}
@@ -113,6 +114,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="{% static 'js/shell.js' %}"></script>
   <script src="{% static 'js/ambient.js' %}?v=1" defer></script>
+  <script src="{% static 'js/forms-fx.js' %}?v=2" data-icons="{% static 'img/icons.svg' %}" data-space="{{ us_space|default:'' }}" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

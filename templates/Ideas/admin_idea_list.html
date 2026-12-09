@@ -8,6 +8,7 @@
 
 {% block admin_css %}
 <link rel="stylesheet" href="{% static 'css/events-clubs.css' %}">
+<link rel="stylesheet" href="{% static 'css/objects.css' %}?v=7">
 <style>
   .d-none { display: none !important; }
 
@@ -80,7 +81,7 @@
     <header class="feature-heading">
       <div>
         <h1>Idées soumises</h1>
-        <p>Cliquez sur le titre d’une idée pour lire son contenu.</p>
+        <p>Chaque ampoule est une idée d’étudiant : validez-la pour l’allumer, ouvrez-la pour lire son contenu.</p>
       </div>
     </header>
 
@@ -100,42 +101,34 @@
       <button type="submit" class="btn btn-primary">Filtrer</button>
     </form>
 
-    <div class="feature-card ideas-table-wrap">
-      <table class="ideas-table">
-        <thead>
-          <tr><th>Titre</th><th>Étudiant</th><th>Matricule</th><th>Type</th><th>Statut</th><th>Date</th><th>Actions</th></tr>
-        </thead>
-        <tbody>
-        {% for idea in ideas %}
-          <tr>
-            <td><a class="idea-open" href="{% url 'ideas:admin_idea_detail' idea.pk %}">{{ idea.title }}</a></td>            <td>{{ idea.author.get_full_name|default:idea.author.username }}</td>
-            <td>{{ idea.author.profile.student_id|default:"—" }}</td>
-            <td>{{ idea.get_type_display }}</td>
-            <td><span class="feature-badge {% if idea.status == 'accepted' %}is-success{% elif idea.status == 'rejected' %}is-danger{% else %}is-warning{% endif %}">{{ idea.get_status_display }}</span></td>
-            <td>{{ idea.created_at|date:"d/m/Y H:i" }}</td>
-            <td>
-              <div class="ideas-row-actions">
-                <form method="post" action="{% url 'ideas:idea_set_status' idea.pk 'accepted' %}">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-success-soft btn-sm">Valider</button>
-                </form>
-                <form method="post" action="{% url 'ideas:idea_set_status' idea.pk 'rejected' %}">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-danger-soft btn-sm">Rejeter</button>
-                </form>
-                <form method="post" action="{% url 'ideas:idea_set_status' idea.pk 'pending' %}">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-secondary btn-sm">En attente</button>
-                </form>
-              </div>
-            </td>
-          </tr>
-        {% empty %}
-          <tr><td colspan="7" class="feature-empty" style="text-align:center;">Aucune idée trouvée.</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    {% if ideas %}
+    <ul class="ob-wall ob-lamps" role="list">
+      {% for idea in ideas %}
+      <li class="ob-item ob-lamp" data-status="{{ idea.status }}" data-type="{{ idea.type }}" style="--i:{{ forloop.counter0 }};--drop:{% cycle '8px' '30px' '16px' '38px' '22px' %}">
+        <a class="ob-object" href="{% url 'ideas:admin_idea_detail' idea.pk %}" aria-label="{{ idea.title }} — {{ idea.get_type_display }}, {{ idea.get_status_display|lower }}. Ouvrir">
+          {% include "partials/objects/lamp_svg.html" %}
+        </a>
+        <div class="ob-label">
+          <strong>{{ idea.title }}</strong>
+          <small>{{ idea.author.get_full_name|default:idea.author.username }}{% if idea.author.profile.student_id %} · {{ idea.author.profile.student_id }}{% endif %}</small>
+          <span class="ob-pills">
+            <span class="ob-pill {% if idea.type == 'reclamation' %}is-wait{% else %}is-info{% endif %}">{{ idea.get_type_display }}</span>
+            <span class="ob-pill {% if idea.status == 'accepted' %}is-ok{% elif idea.status == 'rejected' %}is-off{% else %}is-wait{% endif %}">{{ idea.get_status_display }}</span>
+          </span>
+          <small>{{ idea.created_at|date:"d/m/Y H:i" }}</small>
+          <span class="ob-actions">
+            <a class="btn btn-primary btn-sm" href="{% url 'ideas:admin_idea_detail' idea.pk %}">Voir</a>
+            {% if idea.status != 'accepted' %}<form method="post" action="{% url 'ideas:idea_set_status' idea.pk 'accepted' %}">{% csrf_token %}<button type="submit" class="btn btn-success-soft btn-sm">Valider</button></form>{% endif %}
+            {% if idea.status != 'rejected' %}<form method="post" action="{% url 'ideas:idea_set_status' idea.pk 'rejected' %}">{% csrf_token %}<button type="submit" class="btn btn-danger-soft btn-sm">Rejeter</button></form>{% endif %}
+            {% if idea.status != 'pending' %}<form method="post" action="{% url 'ideas:idea_set_status' idea.pk 'pending' %}">{% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">En attente</button></form>{% endif %}
+          </span>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      {% include "partials/components/empty_state.html" with icon="idea" title="Aucune idée trouvée" text="Aucune suggestion ni réclamation ne correspond à ces filtres." %}
+    {% endif %}
 
     {% for idea in ideas %}
     <dialog id="idea-dialog-{{ idea.pk }}" class="feature-dialog">

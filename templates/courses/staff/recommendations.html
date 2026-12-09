@@ -1,0 +1,93 @@
+{% extends shell %}
+{% load static unisphere %}
+{% block title %}Recommandations par étudiant — UniSphere{% endblock %}
+{% block page_title %}Recommandations par étudiant{% endblock %}
+{% block page_sub %}{% if summary %}{{ summary.label }} · {{ summary.students }} étudiant{{ summary.students|pluralize }}{% else %}Aucune classe affectée{% endif %}{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/staff-reco.css' %}?v=1">{% endblock %}
+
+{% block content %}
+<section class="sr-page">
+  {% if classes %}
+  <form method="get" class="sr-toolbar" action="{% url page_url %}">
+    <label class="sr-class">
+      <span>Classe</span>
+      <select name="classe" onchange="this.form.submit()" aria-label="Choisir la classe">
+        {% for code, label in classes %}<option value="{{ code }}"{% if code == level %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    {% if flt %}<input type="hidden" name="filtre" value="{{ flt }}">{% endif %}
+    <noscript><button class="us-btn us-btn-ghost" type="submit">Afficher</button></noscript>
+    <p class="sr-hint">{% icon "sparkle" %} Le même moteur que le bureau de l’étudiant : chaque conseil part de son activité réelle (quiz, documents, prérequis) dans les modules de sa classe.</p>
+  </form>
+
+  {% if summary %}
+  <nav class="sr-stats" aria-label="Filtrer les étudiants">
+    {% for key, label in filters %}
+    <a class="sr-stat{% if flt == key %} is-on{% endif %}" data-k="{{ key|default:'all' }}" href="?classe={{ level }}{% if key %}&filtre={{ key }}{% endif %}"{% if flt == key %} aria-current="true"{% endif %}>
+      <b>{% if key == "alert" %}{{ summary.alert }}{% elif key == "finish" %}{{ summary.finish }}{% elif key == "idle" %}{{ summary.idle }}{% else %}{{ summary.students }}{% endif %}</b>
+      <span>{{ label }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+
+  {% if rows %}
+  <ul class="sr-grid" role="list">
+    {% for r in rows %}
+    <li class="sr-card{% if r.alert %} is-alert{% endif %}" style="--i:{{ forloop.counter0 }}">
+      <header class="sr-who">
+        <span class="sr-avatar" aria-hidden="true">{{ r.initials }}</span>
+        <span class="sr-name">
+          <strong>{{ r.user.get_full_name|default:r.user.username }}</strong>
+          <small>{{ r.module_count }} module{{ r.module_count|pluralize }}{% if r.learner.assessed %} · {{ r.learner.assessed }} évalué{{ r.learner.assessed|pluralize }}{% endif %}</small>
+        </span>
+        {% if r.average != None %}
+        <span class="sr-ring" style="--p:{{ r.average }}" role="img" aria-label="Avancement moyen {{ r.average }} %"><b>{{ r.average }}<small>%</small></b></span>
+        {% endif %}
+      </header>
+
+      {% if r.learner.strong or r.learner.weak %}
+      <div class="sr-chips">
+        {% for c, s in r.learner.strong %}<span class="sr-chip is-strong">{% icon "star" %} {{ c.code }} · {{ s }} %</span>{% endfor %}
+        {% for c, s in r.learner.weak %}<span class="sr-chip is-weak">{% icon "result" %} {{ c.code }} · {{ s }} %</span>{% endfor %}
+      </div>
+      {% endif %}
+
+      {% if r.recommendations %}
+      <ol class="sr-recs">
+        {% for rec in r.recommendations %}
+        <li class="sr-rec" data-tone="{{ rec.tone }}">
+          <span class="sr-rec-icon" aria-hidden="true">{% icon rec.icon %}</span>
+          <span class="sr-rec-main">
+            <strong>{{ rec.title }}</strong>
+            <small>{{ rec.reason }}</small>
+          </span>
+          {% if rec.course %}<span class="sr-rec-code">{{ rec.course.code }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="sr-calm">{% if r.module_count %}Aucune recommandation : rien à signaler dans ses modules pour l’instant.{% else %}Aucun module publié affecté pour l’instant.{% endif %}</p>
+      {% endif %}
+
+      <footer class="sr-foot">
+        {% if shell == "layouts/admin.html" %}
+        <a class="us-btn us-btn-ghost" href="{% url 'courses:admin_user_detail' r.user.pk %}">Fiche de l’étudiant {% icon "chevron-right" %}</a>
+        {% else %}
+        <a class="us-btn us-btn-ghost" href="{% url 'courses:back_student_detail' r.user.pk %}">Suivi de l’étudiant {% icon "chevron-right" %}</a>
+        {% endif %}
+      </footer>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif summary and summary.students %}
+  {% include "partials/components/empty_state.html" with icon="sparkle" title="Aucun étudiant pour ce filtre" text="Aucun étudiant de cette classe ne correspond à ce filtre en ce moment." %}
+  {% else %}
+  {% include "partials/components/empty_state.html" with icon="users" title="Aucun étudiant dans cette classe" text="Les recommandations apparaîtront dès que des étudiants actifs seront inscrits dans cette classe." %}
+  {% endif %}
+
+  {% else %}
+  {% include "partials/components/empty_state.html" with icon="folder" title="Aucune classe affectée" text="Les recommandations par étudiant s’affichent pour les classes qui vous sont affectées par l’administration." %}
+  {% endif %}
+</section>
+{% endblock %}

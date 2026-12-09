@@ -126,7 +126,8 @@ class CollaborationBrowserFlowTests(TestCase):
         ):
             response = self.client.get(reverse(f'collaboration:{name}', args=[obj.pk]))
             self.assertEqual(response.status_code, 200, name)
-        self.assertEqual(self.client.get(reverse('collaboration:dashboard')).status_code, 200)
+        # L'ancien tableau de bord renvoie vers le tableau de bord global.
+        self.assertRedirects(self.client.get(reverse('collaboration:dashboard')), reverse('courses:role_home'), fetch_redirect_response=False)
 
         paths = (
             reverse('collaboration:group-update', args=[group.pk]), reverse('collaboration:group-delete', args=[group.pk]),
@@ -591,8 +592,17 @@ class AdvancedTeamCollaborationTests(TestCase):
         self.assertEqual(conversation.messages.count(), 2)
         self.client.force_login(self.outsider)
         self.assertEqual(self.client.get(reverse('collaboration:conversation-detail', args=[conversation.pk])).status_code, 404)
+        # Hors groupe et d'une autre classe : pas de message direct.
+        from courses.roles import get_profile
+        outsider_profile = get_profile(self.outsider)
+        outsider_profile.academic_level = '2A'
+        outsider_profile.save(update_fields=['academic_level'])
         with self.assertRaises(ValueError):
             get_or_create_conversation(self.leader, self.outsider)
+        # Même classe (« Mes collègues ») : l'échange de cours est permis.
+        outsider_profile.academic_level = get_profile(self.leader).academic_level
+        outsider_profile.save(update_fields=['academic_level'])
+        self.assertIsNotNone(get_or_create_conversation(self.leader, self.outsider))
         feed = self.client.get(reverse('collaboration:activity-feed'))
         self.assertEqual(feed.status_code, 200)
         self.client.force_login(self.leader)
@@ -1250,7 +1260,7 @@ class UniSphereIntegrationTests(TestCase):
     def test_every_page_renders_inside_the_platform_shell(self):
         g, p, t, m = self.group.pk, self.project.pk, self.task.pk, self.meeting.pk
         pages = [
-            ('home', []), ('dashboard', []), ('group-list', []), ('group-discover', []), ('group-my-requests', []),
+            ('group-list', []), ('group-discover', []), ('group-my-requests', []),
             ('group-review-requests', []), ('group-create', []), ('invitation-list', []), ('project-list', []),
             ('project-archived-list', []), ('project-create', []), ('team-performance', []), ('task-list', []),
             ('task-create', []), ('shared-file-list', []), ('shared-file-upload', []), ('activity-feed', []),
@@ -1295,3 +1305,61 @@ class UniSphereIntegrationTests(TestCase):
         response = self.client.get(reverse('courses:profile'))
         self.assertEqual(response.status_code, 200)
         self.assertIn(reverse('collaboration:project-list'), response.content.decode())
+
+
+class AcademicLevelScopingTests(TestCase):
+    """Un étudiant ne voit, ne rejoint et n'est invité que dans les groupes de sa classe."""
+
+    def _student(self, username, level):
+        from courses.models import UserProfile
+        user = get_user_model().objects.create_user(username=username, password='pw')
+        UserProfile.objects.update_or_create(user=user, defaults={'role': 'student', 'academic_level': level})
+        return user
+
+    def setUp(self):
+        self.a1 = self._student('a1', '1A')
+        self.a1_bis = self._student('a1bis', '1A')
+        self.b2 = self._student('b2', '2A')
+        self.group_1a = create_group('Équipe 1A', '', self.a1, max_members=4)
+        self.group_2a = create_group('Équipe 2A', '', self.b2, max_members=4)
+
+    def test_group_takes_creator_level(self):
+        self.assertEqual(self.group_1a.academic_level, '1A')
+        self.assertEqual(self.group_2a.academic_level, '2A')
+
+    def test_discovery_lists_only_own_level(self):
+        self.client.force_login(self.a1_bis)
+        page = self.client.get(reverse('collaboration:group-discover')).content.decode()
+        self.assertIn('Équipe 1A', page)
+        self.assertNotIn('Équipe 2A', page)
+
+    def test_other_level_group_page_is_hidden(self):
+        self.client.force_login(self.a1_bis)
+        self.assertEqual(self.client.get(reverse('collaboration:group-detail', args=[self.group_2a.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('collaboration:group-detail', args=[self.group_1a.pk])).status_code, 200)
+
+    def test_join_and_invite_refused_across_levels(self):
+        from collaboration.services.group_membership_service import request_group_membership
+        from collaboration.services.invitation_service import send_invitation
+        with self.assertRaises(ValueError):
+            request_group_membership(self.group_2a, self.a1_bis)
+        with self.assertRaises(ValueError):
+            send_invitation(self.group_1a, self.b2, self.a1)
+        self.assertTrue(request_group_membership(self.group_1a, self.a1_bis))
+
+    def test_invite_candidates_are_classmates(self):
+        self.client.force_login(self.a1)
+        context = self.client.get(reverse('collaboration:group-detail', args=[self.group_1a.pk])).context
+        self.assertEqual(list(context['invite_candidates']), [self.a1_bis])
+
+
+class OpenGroupWithoutLevelTests(AcademicLevelScopingTests):
+    def test_group_without_level_is_open_to_every_class(self):
+        from courses.models import UserProfile
+        teacher_like = get_user_model().objects.create_user(username='tuteur', password='pw')
+        UserProfile.objects.update_or_create(user=teacher_like, defaults={'role': 'teacher'})
+        open_group = create_group('Encadrement', '', teacher_like, max_members=6)
+        self.assertEqual(open_group.academic_level, '')
+        self.client.force_login(self.b2)
+        self.assertContains(self.client.get(reverse('collaboration:group-discover')), 'Encadrement')
+        self.assertEqual(self.client.get(reverse('collaboration:group-detail', args=[open_group.pk])).status_code, 200)

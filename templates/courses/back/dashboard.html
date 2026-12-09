@@ -73,6 +73,8 @@
         {% include "partials/components/empty_state.html" with icon="folder" title="Aucune classe affectée" text="L’administration ne vous a encore affecté aucune classe. Elles apparaîtront ici." %}
       {% endif %}
     </section>
+    {% include "partials/collab/team_block.html" with team=team space="teacher" %}
+
   </div>
 
   <aside class="td-aside">

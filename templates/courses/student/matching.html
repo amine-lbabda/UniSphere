@@ -1,25 +1,51 @@
 {% extends "layouts/student.html" %}
+{% load static %}
+{% block desk_css %}<link rel="stylesheet" href="{% static 'css/objects.css' %}?v=7">{% endblock %}
 {% block title %}Study buddies — UniSphere{% endblock %}
 {% block page_title %}Binômes d’étude{% endblock %}
 {% block page_sub %}Matching intelligent entre étudiants{% endblock %}
 
 {% block content %}
+<style>
+  .mt-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0 0 .4rem; }
+  .mt-toolbar .form-control { width: auto; min-width: 9rem; }
+  .mt-search { position: relative; flex: 1 1 260px; }
+  .mt-search span { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); opacity: .6; pointer-events: none; }
+  .mt-search .form-control { width: 100%; padding-left: 2.2rem; }
+  .mt-count { margin: 0 0 1rem; font-size: .85rem; }
+  .mt-class { display: inline-block; margin-top: .15rem; font-size: .74rem; font-weight: 700; color: #3730a3; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 999px; padding: .05rem .5rem; }
+  .mt-class.mine { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
+  .ob-label .mt-invite-actions { justify-content: center; }
+</style>
 <div class="academic-page">
   <div class="academic-page-head reveal-up">
     <div>
       <h2>Trouvez votre binôme</h2>
-      <p>Compatibilité calculée sur vos intérêts communs, l’entraide possible entre modules, votre niveau et votre parcours.</p>
+      <p>Camarades de votre parcours <strong>{{ program_label }}</strong>{% if my_class %} · votre classe : <span class="mt-class mine">🏫 {{ my_class.name }}</span>{% endif %}. Compatibilité calculée sur vos intérêts communs, l’entraide possible entre modules, votre niveau et votre classe.</p>
     </div>
-    <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
     <a href="{% url 'courses:pair_list' %}" class="btn btn-sm btn-secondary">👥 Mes binômes{% if pairs_count %} ({{ pairs_count }}){% endif %}</a>
-    <form method="get" class="us-toolbar" style="margin:0;">
-      <select name="kind" class="form-control" aria-label="Type de binôme" onchange="this.form.submit()">
-        <option value="">Tous les profils</option>
-        {% for k in kinds %}<option value="{{ k }}" {% if kind == k %}selected{% endif %}>{{ k }}</option>{% endfor %}
-      </select>
-    </form>
-    </div>
   </div>
+
+  <form method="get" class="mt-toolbar reveal-up" role="search" aria-label="Rechercher un binôme">
+    <div class="mt-search">
+      <span aria-hidden="true">🔍</span>
+      <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Nom, identifiant, compétence…" aria-label="Rechercher un camarade">
+    </div>
+    <select name="classe" class="form-control" aria-label="Classe" onchange="this.form.submit()">
+      <option value="">Toutes les classes</option>
+      {% for c in class_names %}<option value="{{ c }}" {% if group == c %}selected{% endif %}>🏫 {{ c }}{% if my_class and my_class.name == c %} (ma classe){% endif %}</option>{% endfor %}
+    </select>
+    <select name="kind" class="form-control" aria-label="Type de binôme" onchange="this.form.submit()">
+      <option value="">Tous les profils</option>
+      {% for k in kinds %}<option value="{{ k }}" {% if kind == k %}selected{% endif %}>{{ k }}</option>{% endfor %}
+    </select>
+    <select name="tri" class="form-control" aria-label="Trier par" onchange="this.form.submit()">
+      {% for v, l in sorts %}<option value="{{ v }}" {% if sort == v %}selected{% endif %}>↕ {{ l }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn btn-sm btn-primary">Rechercher</button>
+    {% if filtered %}<a href="{% url 'courses:student_matching' %}" class="btn btn-sm btn-secondary">Effacer</a>{% endif %}
+  </form>
+  <p class="us-muted mt-count">{{ matches|length }} camarade{{ matches|length|pluralize }}{% if filtered %} sur {{ total }}{% endif %} · parcours {{ program_label }}</p>
 
   {% if not has_tags %}
   <div class="us-card" style="margin-bottom:1rem;border-color:rgba(99,102,241,.35);">
@@ -29,46 +55,54 @@
   {% endif %}
 
   {% if matches %}
-  <div class="us-cards">
+  <ul class="ob-wall" role="list">
     {% for m in matches %}
-    <article class="us-card us-rec">
-      <header>
-        <div style="display:flex;gap:.6rem;align-items:center;">
-          {% if m.profile.photo %}<img src="{{ m.profile.photo.url }}" alt="" class="us-avatar">
-          {% else %}<span class="us-avatar">{{ m.user.first_name|default:m.user.username|slice:":1"|upper }}</span>{% endif %}
-          <div>
-            <strong>{{ m.user.get_full_name|default:m.user.username }}</strong><br>
-            <small class="us-muted">{{ m.profile.get_academic_level_display }}</small>
-          </div>
-        </div>
-        <div class="us-score-ring" style="--p:{{ m.score }};"><span>{{ m.score }}%</span></div>
-      </header>
-      <span class="tone-pill {% if m.kind == 'Binôme d’entraide' %}tone-success{% elif m.kind == 'Profil similaire' %}tone-info{% else %}tone-neutral{% endif %}" style="align-self:flex-start;">{{ m.kind }}</span>
-      <ul>{% for reason in m.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
-      {% if m.profile.skill_list %}<div class="us-tags">{% for t in m.profile.skill_list|slice:":5" %}<span class="us-tag">{{ t }}</span>{% endfor %}</div>{% endif %}
-      <footer>
+    <li class="ob-item ob-bag" data-status="{% if m.pair %}{{ m.pair.status }}{% else %}free{% endif %}" style="--i:{{ forloop.counter0 }};--seed:{{ m.user.pk }}">
+      {% with i1=m.user.first_name|default:m.user.username|slice:":1"|upper i2=m.user.last_name|slice:":1"|upper %}
+      <div class="ob-object" aria-hidden="true">{% include "partials/objects/bag_svg.html" with initials=i1|add:i2 score=m.score %}</div>
+      {% endwith %}
+      <div class="ob-label">
+        <strong>{{ m.user.get_full_name|default:m.user.username }}</strong>
+        <small>{% if m.group %}<span class="mt-class{% if m.same_class %} mine{% endif %}" title="{% if m.same_class %}Même classe que vous{% else %}Classe {{ m.group }}{% endif %}">🏫 {{ m.group }}</span>{% else %}{{ m.profile.get_academic_level_display }}{% endif %} · compatibilité {{ m.score }} %</small>
+        <span class="ob-pills"><span class="ob-pill {% if m.kind == 'Binôme d’entraide' %}is-ok{% elif m.kind == 'Profil similaire' %}is-info{% endif %}">{{ m.kind }}</span></span>
+        {% if m.reasons %}<ul class="ob-reasons">{% for reason in m.reasons|slice:":3" %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}
+        {% if m.profile.skill_list %}<div class="us-tags">{% for t in m.profile.skill_list|slice:":4" %}<span class="us-tag">{{ t }}</span>{% endfor %}</div>{% endif %}
+        <span class="ob-actions">
         {% if m.pair %}
-        <a href="{% url 'courses:pair_space' m.pair.pk %}" class="btn btn-sm {% if m.pair.is_active %}btn-primary{% else %}btn-secondary{% endif %}">
-          {% if m.pair.is_active %}🚀 Ouvrir notre espace{% elif m.pair.invitee_id == request.user.pk %}📩 Répondre à l’invitation{% else %}⏳ Invitation envoyée — voir l’espace{% endif %}
-        </a>
+          <a href="{% url 'courses:pair_space' m.pair.pk %}" class="btn btn-sm {% if m.pair.is_active %}btn-primary{% else %}btn-secondary{% endif %}">
+            {% if m.pair.is_active %}Ouvrir notre espace{% elif m.pair.invitee_id == request.user.pk %}Répondre à l’invitation{% else %}Invitation envoyée{% endif %}
+          </a>
         {% elif not m.accepts %}
-        <button type="button" class="btn btn-sm btn-secondary" disabled title="Ce camarade n’accepte pas de nouvelles invitations pour le moment">🔕 N’accepte pas d’invitation</button>
+          <button type="button" class="btn btn-sm btn-secondary" disabled title="Ce camarade n’accepte pas de nouvelles invitations pour le moment">N’accepte pas d’invitation</button>
         {% else %}
-        <form method="post" action="{% url 'courses:pair_invite' m.user.pk %}">
+        <form method="post" action="{% url 'courses:pair_invite' m.user.pk %}" class="mt-invite">
           {% csrf_token %}
-          <button type="submit" class="btn btn-sm btn-primary">🤝 Proposer de travailler ensemble</button>
+          <textarea name="message" rows="3" maxlength="300" class="form-control" placeholder="Petit message pour accompagner l’invitation (facultatif)…" aria-label="Message d’invitation" hidden></textarea>
+          <p class="mt-invite-why" data-ai-why hidden></p>
+          <div class="mt-invite-actions">
+            <button type="button" class="btn btn-sm btn-secondary" data-ai-invite="{% url 'courses:pair_ai_invite' m.user.pk %}" title="L’IA rédige un message d’invitation à partir de vos points communs">✨ Message IA</button>
+            <button type="submit" class="btn btn-sm btn-primary">🤝 Proposer de travailler ensemble</button>
+          </div>
         </form>
         {% endif %}
-      </footer>
-    </article>
+        </span>
+      </div>
+    </li>
     {% endfor %}
-  </div>
+  </ul>
   {% else %}
   <div class="empty-state">
     <div class="icon">🔍</div>
+    {% if filtered %}
+    <p><strong>Aucun camarade ne correspond à votre recherche.</strong></p>
+    <p><a href="{% url 'courses:student_matching' %}">Effacer les filtres</a></p>
+    {% else %}
     <p><strong>Aucun camarade trouvé pour le moment.</strong></p>
-    <p>Les suggestions apparaissent dès que d’autres étudiants de votre filière sont inscrits.</p>
+    <p>Les suggestions apparaissent dès que d’autres étudiants de votre parcours sont inscrits.</p>
+    {% endif %}
   </div>
   {% endif %}
 </div>
+<link rel="stylesheet" href="{% static 'css/ai-assist.css' %}?v=1">
+<script src="{% static 'js/ai-assist.js' %}?v=1" defer></script>
 {% endblock %}

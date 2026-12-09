@@ -503,11 +503,7 @@ class UniSphereLoginForm(AuthenticationForm):
 
     error_messages = {
         **AuthenticationForm.error_messages,
-        "invalid_login": (
-            "Identifiant ou mot de passe incorrect. "
-            "Vérifiez aussi le statut (Étudiant / Enseignant / Admin) : "
-            "ex. enseignant + edu2024, etudiant1 + etu2024, admin + Admin@2024."
-        ),
+        "invalid_login": "Identifiant ou mot de passe incorrect.",
         "inactive": (
             "Votre compte est désactivé. Veuillez contacter l’administrateur."
         ),
@@ -797,7 +793,11 @@ class StudentRegistrationForm(UserCreationForm):
         PendingRegistration.purge_expired()
         email = self.cleaned_data["email"]
         old = PendingRegistration.objects.filter(email__iexact=email).first()
-        if old:  # nouvelle tentative avec le même email : remplace l'ancienne
+        previous = []
+        if old:
+            # Nouvelle tentative avec le même email (double clic, ré-inscription) :
+            # les données sont remplacées, mais les liens déjà envoyés restent valables.
+            previous = old.known_token_hashes()
             old.delete_with_photo()
         token = secrets.token_urlsafe(32)
         pending = PendingRegistration.objects.create(
@@ -812,6 +812,7 @@ class StudentRegistrationForm(UserCreationForm):
             face_descriptor=self.cleaned_data.get("face_descriptors"),
             photo=self.cleaned_data.get("photo") or None,
             token_hash=PendingRegistration.hash_token(token),
+            previous_token_hashes=previous,
         )
         return pending, token
 
@@ -1322,6 +1323,22 @@ ChoiceFormSet = forms.inlineformset_factory(
 )
 
 
+def _mail_link_parts(protocol, domain):
+    """Protocole et domaine des liens envoyés par email.
+
+    Même règle que ``auth_views.site_link`` (voir ``security.email_base``) :
+    SITE_URL fixe, « auto » (IP actuelle du PC) ou adresse du navigateur avec
+    « 127.0.0.1 » remplacé par « localhost » (Outlook / Microsoft 365 met en
+    quarantaine les liens vers 127.0.0.1).
+    """
+    from urllib.parse import urlsplit
+
+    from .security import email_base
+
+    parts = urlsplit(email_base(protocol, domain))
+    return {"protocol": parts.scheme or protocol, "domain": parts.netloc or domain}
+
+
 class UniSpherePasswordResetForm(PasswordResetForm):
     """Mot de passe oublié : l'email du compte reçoit un lien sécurisé."""
 
@@ -1335,6 +1352,42 @@ class UniSpherePasswordResetForm(PasswordResetForm):
                 "autocomplete": "email",
             }
         )
+
+    def send_mail(self, subject_template_name, email_template_name, context,
+                  from_email, to_email, html_email_template_name=None):
+        """Envoi du lien avec une nouvelle tentative et un journal lisible.
+
+        Django masque toute erreur d'envoi (coupure SMTP passagère, etc.) : le
+        lien n'arrivait alors jamais sans aucune trace. On réessaie une fois et
+        on journalise le résultat, comme pour l'email de confirmation.
+        """
+        import logging
+        import time
+
+        from django.core.mail import EmailMultiAlternatives
+        from django.template import loader
+
+        log = logging.getLogger("unisphere.mail")
+        context = dict(context, **_mail_link_parts(context.get("protocol"), context.get("domain")))
+        subject = "".join(loader.render_to_string(subject_template_name, context).splitlines())
+        msg = EmailMultiAlternatives(
+            subject, loader.render_to_string(email_template_name, context), from_email, [to_email]
+        )
+        if html_email_template_name:
+            msg.attach_alternative(loader.render_to_string(html_email_template_name, context), "text/html")
+            from .mail_assets import attach_avatar
+
+            attach_avatar(msg, "avatar-key")
+        for attempt in (1, 2):
+            try:
+                msg.send()
+                log.info("📧 Email de réinitialisation envoyé à %s", to_email)
+                return
+            except Exception as exc:  # SMTP indisponible, connexion coupée…
+                log.error("❌ Échec d'envoi de l'email de réinitialisation à %s (essai %s) : %s",
+                          to_email, attempt, exc)
+                if attempt == 1:
+                    time.sleep(2)
 
 
 class UniSphereSetPasswordForm(SetPasswordForm):

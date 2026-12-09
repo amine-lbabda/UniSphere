@@ -35,6 +35,10 @@ class Group(models.Model):
 
     max_members = models.PositiveIntegerField(default=5)
 
+    # Classe du groupe (ex. 2A, 3INFO-SE) : seuls les étudiants de ce niveau
+    # le voient et le rejoignent. Vide = groupe d'encadrement (enseignant/admin).
+    academic_level = models.CharField('Niveau', max_length=30, blank=True, default='', db_index=True)
+
     status = models.CharField(
         max_length=10,
         choices=STATUS_CHOICES,

@@ -22,6 +22,8 @@ urlpatterns = [
     ),
     path("connexion/camera/", uni_auth.face_login, name="face_login"),
     path("securite/alerte/<str:token>/", security_views.login_alert_review, name="login_alert_review"),
+    path("carte/scanner/", security_views.card_scanner, name="card_scanner"),
+    path("carte/ouvrir/", security_views.card_scan_resume, name="card_scan_resume"),
     path("carte/verifier/<str:token>/", security_views.verify_student_card, name="verify_student_card"),
     # Vérification de l'email ESPRIT à l'inscription
     path("verification/envoyee/", uni_auth.verification_sent, name="verification_sent"),

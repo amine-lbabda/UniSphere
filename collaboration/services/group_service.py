@@ -12,7 +12,10 @@ def create_group(name, description, creator, max_members=5):
     if max_members < 1:
         raise ValueError("Le nombre maximal de membres doit être au moins égal à 1.")
 
+    from collaboration.levels import student_level
+
     group = Group.objects.create(
+        academic_level=student_level(creator),
         name=name,
         description=description,
         created_by=creator,

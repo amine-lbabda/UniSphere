@@ -73,6 +73,7 @@
 .ov-part--suivi { --p: #0d9488; }
 .ov-part--compte { --p: #059669; }
 .ov-part--utilisateurs { --p: #7c3aed; }
+.ov-part--projets { --p: #ea580c; }
 
 .ov-part-title {
   display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.6rem;

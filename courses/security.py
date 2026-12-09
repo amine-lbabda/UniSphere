@@ -60,22 +60,52 @@ def _lan_ip():
         return None
 
 
+def site_url_setting():
+    """SITE_URL du .env : une adresse fixe, « auto » (IP actuelle du PC) ou vide."""
+    return (getattr(settings, "SITE_URL", "") or "").strip().rstrip("/")
+
+
+def _with_lan_ip(host):
+    """« localhost:8000 » → « <IP actuelle du PC>:8000 » (autres adresses inchangées)."""
+    name, _, port = (host or "").partition(":")
+    if name in ("localhost", "127.0.0.1"):
+        ip = _lan_ip()
+        if ip:
+            return f"{ip}:{port}" if port else ip
+    return host
+
+
+def email_base(scheme, host):
+    """
+    Début (« http://hôte:port ») des liens envoyés par email.
+    - SITE_URL=https://… : adresse fixe (site déployé, tunnel ngrok…) ;
+    - SITE_URL=auto : IP ACTUELLE du PC sur le Wi-Fi, recalculée à chaque envoi
+      (le lien reste bon quand on change de réseau ; il faut lancer
+      « runserver 0.0.0.0:8000 » pour qu'un autre PC puisse l'ouvrir) ;
+    - vide : adresse du navigateur, « 127.0.0.1 » devenant « localhost »
+      (Outlook met en quarantaine les liens vers 127.0.0.1).
+    """
+    base = site_url_setting()
+    if base.lower() == "auto":
+        return f"{scheme}://{_with_lan_ip(host)}"
+    if base:
+        return base
+    host = host or ""
+    if host == "127.0.0.1" or host.startswith("127.0.0.1:"):
+        host = "localhost" + host[len("127.0.0.1"):]
+    return f"{scheme}://{host}"
+
+
 def public_base(request):
     """
     Adresse du site utilisable depuis un téléphone (QR codes).
     SITE_URL (.env) est prioritaire ; « localhost » est remplacé par l'IP du PC
     sur le réseau local, sinon le téléphone ne pourrait pas joindre le serveur.
     """
-    base = (getattr(settings, "SITE_URL", "") or "").rstrip("/")
-    if base:
+    base = site_url_setting()
+    if base and base.lower() != "auto":
         return base
-    host = request.get_host()
-    name, _, port = host.partition(":")
-    if name in ("localhost", "127.0.0.1"):
-        ip = _lan_ip()
-        if ip:
-            host = f"{ip}:{port}" if port else ip
-    return f"{request.scheme}://{host}"
+    return f"{request.scheme}://{_with_lan_ip(request.get_host())}"
 
 
 # ─── Connexions inhabituelles ─────────────────────────────
